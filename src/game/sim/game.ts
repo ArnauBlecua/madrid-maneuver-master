@@ -1,0 +1,593 @@
+// The whole simulation: player car, traffic, pedestrians, rule checks, exam route.
+import { CAR, carCircles, makeCar, stepCar, wrapAngle, type CarState, type DriveInput } from "./vehicle";
+import {
+  ARM_VEC,
+  CROSSINGS,
+  CROSSING_HALF,
+  JH,
+  JUNCTIONS,
+  PARK_TARGET,
+  PLAYER_START,
+  RW,
+  R_OUT,
+  armGroup,
+  crossingLocal,
+  expectedDir,
+  getObstacles,
+  junctionAt,
+  lightState,
+  locationName,
+  mulberry32,
+  speedLimitAt,
+  surfaceAt,
+  travelArm,
+  type Junction,
+  type Vec2,
+} from "./world";
+import { buildLoops, makeAI, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped } from "./traffic";
+import { EXAM_ROUTE, ROUTE_DEVIATION_M, distToPolyline } from "./route";
+import {
+  EVALUATION_CONFIG,
+  VIOLATIONS,
+  evaluate,
+  speedSeverity,
+  type FaultCounts,
+  type Severity,
+  type ViolationType,
+} from "./rules-config";
+
+export type Mode = "menu" | "exam" | "practice";
+export type CameraMode = "third" | "first";
+export type Indicator = "none" | "left" | "right";
+
+export interface Violation {
+  id: number;
+  type: ViolationType;
+  severity: Severity;
+  title: string;
+  explanation: string;
+  tip: string;
+  detail: string;
+  time: number;
+  location: string;
+  x: number;
+  z: number;
+}
+
+export interface Warning {
+  id: number;
+  title: string;
+  text: string;
+  severity: Severity;
+  until: number;
+}
+
+export interface ExamResult {
+  apto: boolean;
+  reason: string;
+  durationSec: number;
+  completed: boolean;
+  counts: FaultCounts;
+  violations: Violation[];
+  suggestions: string[];
+}
+
+const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f"];
+
+interface RuleState {
+  junction: Junction | null;
+  jEntryYaw: number;
+  jEntryT: number;
+  inRing: boolean;
+  ringEntryT: number;
+  stopMin: number;
+  offTimer: number;
+  onTimer: number;
+  offActive: boolean;
+  wrongTimer: number;
+  wrongActive: boolean;
+  overTimer: number;
+  overActive: boolean;
+  overMax: number;
+  overLimit: number;
+  overX: number;
+  overZ: number;
+  overT: number;
+  obstacleCd: number;
+  vehicleCd: number;
+  pedCd: number;
+  crossingsInside: boolean[];
+  legDeviated: boolean;
+  parkTimer: number;
+}
+
+function freshRules(): RuleState {
+  return {
+    junction: null, jEntryYaw: 0, jEntryT: 0, inRing: false, ringEntryT: 0, stopMin: Infinity,
+    offTimer: 0, onTimer: 0, offActive: false, wrongTimer: 0, wrongActive: false,
+    overTimer: 0, overActive: false, overMax: 0, overLimit: 50, overX: 0, overZ: 0, overT: 0,
+    obstacleCd: 0, vehicleCd: 0, pedCd: 0, crossingsInside: CROSSINGS.map(() => false),
+    legDeviated: false, parkTimer: 0,
+  };
+}
+
+export class Game {
+  mode: Mode = "menu";
+  paused = false;
+  t = 0;
+  examTime = 0;
+  car: CarState = makeCar(PLAYER_START.x, PLAYER_START.z, PLAYER_START.yaw);
+  keys = { up: false, down: false, left: false, right: false, space: false };
+  indicator: Indicator = "none";
+  lastLeftOn = -99;
+  lastRightOn = -99;
+  cameraMode: CameraMode = "third";
+  ai: AICar[] = [];
+  peds: Ped[] = [];
+  violations: Violation[] = [];
+  warnings: Warning[] = [];
+  legIndex = 0;
+  instruction = "";
+  finished = false;
+  result: ExamResult | null = null;
+  braking = false;
+  speedLimit = 50;
+  onSpeak: ((text: string) => void) | null = null;
+  onFinish: ((r: ExamResult) => void) | null = null;
+  onViolation: ((v: Violation) => void) | null = null;
+  private nextId = 1;
+  private rs: RuleState = freshRules();
+  private rng = mulberry32(99);
+  private loops = buildLoops();
+
+  constructor() {
+    this.start("menu");
+  }
+
+  start(mode: Mode) {
+    this.mode = mode;
+    this.paused = false;
+    this.examTime = 0;
+    this.car = makeCar(PLAYER_START.x, PLAYER_START.z, PLAYER_START.yaw);
+    this.keys = { up: false, down: false, left: false, right: false, space: false };
+    this.indicator = "none";
+    this.lastLeftOn = -99;
+    this.lastRightOn = -99;
+    this.violations = [];
+    this.warnings = [];
+    this.legIndex = 0;
+    this.finished = false;
+    this.result = null;
+    this.rs = freshRules();
+    this.rng = mulberry32(99);
+    const [loopA, cw, ccw] = this.loops as [typeof this.loops[0], typeof this.loops[0], typeof this.loops[0]];
+    this.ai = [
+      makeAI(1, loopA, 0, AI_COLORS[0]!, 0.85),
+      makeAI(2, loopA, loopA.length * 0.5, AI_COLORS[1]!, 0.9),
+      makeAI(3, cw, cw.length * 0.2, AI_COLORS[2]!, 0.88),
+      makeAI(4, cw, cw.length * 0.7, AI_COLORS[3]!, 0.92),
+      makeAI(5, ccw, ccw.length * 0.08, AI_COLORS[4]!, 0.86),
+      makeAI(6, ccw, ccw.length * 0.58, AI_COLORS[5]!, 0.9),
+    ];
+    const pedColors = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085"];
+    this.peds = CROSSINGS.map((_, i) => {
+      const p: Ped = { crossingIdx: i, side: i % 2 ? 1 : -1, prog: 0, state: "wait", timer: 3 + i * 2.5, x: 0, z: 0, yaw: 0, walk: 0, color: pedColors[i % pedColors.length]! };
+      placePed(p);
+      return p;
+    });
+    if (mode === "exam") this.say(EXAM_ROUTE[0]!.text);
+    else if (mode === "practice") this.say("Modo práctica. Conduce libremente por la ciudad: te avisaré cada vez que cometas un error.");
+    else this.instruction = "";
+  }
+
+  restart() {
+    this.start(this.mode);
+  }
+
+  say(text: string) {
+    this.instruction = text;
+    this.onSpeak?.(text);
+  }
+
+  toggleIndicator(side: "left" | "right") {
+    this.indicator = this.indicator === side ? "none" : side;
+  }
+
+  toggleCamera() {
+    this.cameraMode = this.cameraMode === "third" ? "first" : "third";
+  }
+
+  get active() {
+    return this.mode !== "menu" && !this.finished;
+  }
+
+  get speedKmh() {
+    return Math.abs(this.car.speed) * 3.6;
+  }
+
+  get currentLeg() {
+    return this.mode === "exam" ? EXAM_ROUTE[this.legIndex] ?? null : null;
+  }
+
+  step(rawDt: number) {
+    if (this.paused) return;
+    const dt = Math.min(rawDt, 0.05);
+    this.t += dt;
+    if (this.mode === "exam" && !this.finished) this.examTime += dt;
+    const k = this.keys;
+    const inp: DriveInput = this.active
+      ? { throttle: k.up ? 1 : 0, brake: k.down ? 1 : 0, steer: (k.left ? 1 : 0) - (k.right ? 1 : 0), handbrake: k.space }
+      : { throttle: 0, brake: 0, steer: 0, handbrake: true };
+    stepCar(this.car, inp, dt);
+    this.braking = (inp.brake > 0 && this.car.speed > 0.2) || inp.handbrake;
+
+    this.resolveCollisions(dt);
+
+    const player: Vec2 = { x: this.car.x, z: this.car.z };
+    for (const a of this.ai) {
+      const others: Vec2[] = [player];
+      for (const b of this.ai) if (b !== a) others.push(b);
+      stepAI(a, others, this.peds, this.t, dt);
+    }
+    for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
+
+    if (this.indicator === "left") this.lastLeftOn = this.t;
+    if (this.indicator === "right") this.lastRightOn = this.t;
+
+    if (this.active) {
+      this.updateRules(dt);
+      if (this.mode === "exam") {
+        this.updateRoute(dt);
+        if (this.examTime >= EVALUATION_CONFIG.examMaxSeconds) this.finish(false);
+      }
+    }
+    this.speedLimit = speedLimitAt(this.car.x, this.car.z);
+    this.warnings = this.warnings.filter((w) => w.until > this.t);
+  }
+
+  // ---------- collisions ----------
+  private resolveCollisions(dt: number) {
+    const c = this.car;
+    const rs = this.rs;
+    rs.obstacleCd -= dt;
+    rs.vehicleCd -= dt;
+    rs.pedCd -= dt;
+    const R = CAR.CIRCLE_R;
+    let hit = false;
+    let impact = 0;
+    for (const ob of getObstacles()) {
+      if (c.x < ob.x0 - 4 || c.x > ob.x1 + 4 || c.z < ob.z0 - 4 || c.z > ob.z1 + 4) continue;
+      for (const sgn of [1, -1]) {
+        const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const px = Math.max(ob.x0, Math.min(cx, ob.x1));
+        const pz = Math.max(ob.z0, Math.min(cz, ob.z1));
+        let dx = cx - px;
+        let dz = cz - pz;
+        let d = Math.hypot(dx, dz);
+        if (d >= R) continue;
+        if (d < 1e-4) {
+          // center inside the box: push out through the nearest face
+          const opts = [
+            { d: cx - ob.x0, x: -1, z: 0 },
+            { d: ob.x1 - cx, x: 1, z: 0 },
+            { d: cz - ob.z0, x: 0, z: -1 },
+            { d: ob.z1 - cz, x: 0, z: 1 },
+          ].sort((a, b) => a.d - b.d)[0]!;
+          dx = opts.x;
+          dz = opts.z;
+          d = -opts.d;
+          c.x += dx * (R - d);
+          c.z += dz * (R - d);
+        } else {
+          c.x += (dx / d) * (R - d);
+          c.z += (dz / d) * (R - d);
+        }
+        impact = Math.max(impact, Math.abs(c.speed));
+        hit = true;
+      }
+    }
+    if (hit) {
+      c.speed *= -0.2;
+      if (this.active && impact > 1.5 && rs.obstacleCd <= 0) {
+        this.addViolation("colision_obstaculo", `Impacto a ${Math.round(impact * 3.6)} km/h`);
+        rs.obstacleCd = 3;
+      }
+    }
+    const mine = carCircles(c.x, c.z, c.yaw);
+    for (const a of this.ai) {
+      if (Math.abs(a.x - c.x) > 8 || Math.abs(a.z - c.z) > 8) continue;
+      const theirs = carCircles(a.x, a.z, a.yaw);
+      for (const m of mine) {
+        for (const o of theirs) {
+          const dx = m.x - o.x;
+          const dz = m.z - o.z;
+          const d = Math.hypot(dx, dz);
+          if (d < R * 2 && d > 1e-4) {
+            const push = R * 2 - d;
+            c.x += (dx / d) * push;
+            c.z += (dz / d) * push;
+            const rel = Math.abs(c.speed) + a.speed;
+            c.speed *= -0.3;
+            a.speed = 0;
+            if (this.active && rs.vehicleCd <= 0 && rel > 0.8) {
+              this.addViolation("colision_vehiculo", `Choque a ${Math.round(rel * 3.6)} km/h relativos`);
+              rs.vehicleCd = 4;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- rule checks ----------
+  private updateRules(dt: number) {
+    const c = this.car;
+    const rs = this.rs;
+    const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
+    const speedAbs = Math.abs(c.speed);
+    const vdir = c.speed >= 0 ? fwd : { x: -fwd.x, z: -fwd.z };
+
+    // STOP approach tracking (before the junction box)
+    let inStopApproach = false;
+    for (const j of JUNCTIONS) {
+      if (j.type !== "stop" || !j.stem) continue;
+      const a = ARM_VEC[j.stem];
+      const along = (c.x - j.x) * a.x + (c.z - j.z) * a.z;
+      const lat = Math.abs((c.x - j.x) * a.z - (c.z - j.z) * a.x);
+      if (along > JH - 0.5 && along < 24 && lat <= RW + 0.5) {
+        inStopApproach = true;
+        rs.stopMin = Math.min(rs.stopMin, speedAbs);
+      }
+    }
+
+    // Junction boxes
+    const j = junctionAt(c.x, c.z);
+    if (j !== rs.junction) {
+      if (rs.junction) this.onJunctionExit();
+      if (j) this.onJunctionEnter(j, vdir, speedAbs);
+      rs.junction = j;
+    }
+    if (!inStopApproach && !rs.junction) rs.stopMin = Infinity;
+
+    // Roundabout
+    const r = Math.hypot(c.x, c.z);
+    const inRing = r < R_OUT;
+    if (inRing !== rs.inRing) {
+      if (inRing) {
+        rs.ringEntryT = this.t;
+        const yieldFail = this.ai.some((a) => {
+          if (Math.hypot(a.x, a.z) > R_OUT + 1 || a.speed < 1) return false;
+          const dx = c.x - a.x;
+          const dz = c.z - a.z;
+          return Math.hypot(dx, dz) < 14 && a.vx * dx + a.vz * dz > 0;
+        });
+        if (yieldFail && c.speed > 1) this.addViolation("ceder_paso", "Entrada en la rotonda sin ceder el paso a un vehículo que circulaba por ella");
+      } else if (this.t - rs.ringEntryT > 1.5 && c.speed > 0.5) {
+        if (this.lastRightOn < rs.ringEntryT - 1) this.addViolation("intermitente", "Salida de la rotonda sin intermitente derecho");
+        if (this.indicator === "right") this.indicator = "none";
+      }
+      rs.inRing = inRing;
+    }
+
+    // Wheels off the road
+    const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
+    let off = false;
+    for (const lon of [1.35, -1.35]) {
+      for (const lat of [0.8, -0.8]) {
+        const wx = c.x + fwd.x * lon + right.x * lat;
+        const wz = c.z + fwd.z * lon + right.z * lat;
+        if (surfaceAt(wx, wz) !== "road") off = true;
+      }
+    }
+    if (off && speedAbs > 0.3) {
+      rs.offTimer += dt;
+      rs.onTimer = 0;
+    } else if (!off) {
+      rs.offTimer = 0;
+      rs.onTimer += dt;
+      if (rs.onTimer > 1.5) rs.offActive = false;
+    }
+    if (rs.offTimer > 0.25 && !rs.offActive) {
+      rs.offActive = true;
+      const s = surfaceAt(c.x + fwd.x * 1.35, c.z + fwd.z * 1.35);
+      this.addViolation("acera", s === "island" ? "Invasión de la isleta central" : "Las ruedas han invadido la acera");
+    }
+
+    // Wrong way
+    const exp = expectedDir(c.x, c.z);
+    if (exp && c.speed > 2 && fwd.x * exp.x + fwd.z * exp.z < -0.5) rs.wrongTimer += dt;
+    else rs.wrongTimer = Math.max(0, rs.wrongTimer - dt);
+    if (rs.wrongTimer > 1.2 && !rs.wrongActive) {
+      rs.wrongActive = true;
+      this.addViolation("sentido_contrario", r < R_OUT + 1 ? "Circulación en sentido horario dentro de la rotonda" : "Circulación por el carril del sentido contrario");
+    }
+    if (rs.wrongTimer === 0) rs.wrongActive = false;
+
+    // Speed
+    const limit = speedLimitAt(c.x, c.z);
+    const kmh = speedAbs * 3.6;
+    const over = kmh - limit;
+    if (over > EVALUATION_CONFIG.speedTolerance) {
+      rs.overTimer += dt;
+      if (rs.overTimer > 1.5 && !rs.overActive) {
+        rs.overActive = true;
+        rs.overMax = over;
+        rs.overLimit = limit;
+        rs.overX = c.x;
+        rs.overZ = c.z;
+        rs.overT = this.mode === "exam" ? this.examTime : this.t;
+        if (this.mode === "practice")
+          this.warn("Exceso de velocidad", `Circulas a ${Math.round(kmh)} km/h en una vía limitada a ${limit} km/h. Reduce la velocidad.`, "leve");
+      }
+    } else rs.overTimer = 0;
+    if (rs.overActive) {
+      rs.overMax = Math.max(rs.overMax, over);
+      if (over <= 0) this.closeSpeedEpisode();
+    }
+
+    // Pedestrian crossings
+    CROSSINGS.forEach((cr, i) => {
+      const l = crossingLocal(cr, c.x, c.z);
+      const inside = Math.abs(l.along) < CROSSING_HALF + 0.3 && Math.abs(l.cross) < RW;
+      if (inside && !rs.crossingsInside[i] && speedAbs > 0.5) {
+        const ped = this.peds.find((p) => p.crossingIdx === i);
+        if (ped && pedOnRoad(ped)) this.addViolation("ceder_peaton", "Paso por el paso de peatones mientras un peatón cruzaba");
+      }
+      rs.crossingsInside[i] = inside;
+    });
+
+    // Hitting pedestrians
+    if (rs.pedCd <= 0) {
+      const circles = carCircles(c.x, c.z, c.yaw);
+      for (const p of this.peds) {
+        if (circles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < CAR.CIRCLE_R + 0.35) && speedAbs > 0.3) {
+          this.addViolation("atropello", "Contacto con un peatón");
+          rs.pedCd = 4;
+          p.state = "wait";
+          p.timer = 6;
+          placePed(p);
+          c.speed = 0;
+          break;
+        }
+      }
+    }
+  }
+
+  private closeSpeedEpisode() {
+    const rs = this.rs;
+    if (!rs.overActive) return;
+    rs.overActive = false;
+    const sev = speedSeverity(rs.overMax);
+    this.addViolation(
+      "velocidad",
+      `Velocidad máxima ${Math.round(rs.overLimit + rs.overMax)} km/h en una vía limitada a ${rs.overLimit} km/h`,
+      { severity: sev, x: rs.overX, z: rs.overZ, time: rs.overT, silent: true },
+    );
+  }
+
+  private onJunctionEnter(j: Junction, vdir: Vec2, speedAbs: number) {
+    const rs = this.rs;
+    rs.jEntryYaw = this.car.yaw;
+    rs.jEntryT = this.t;
+    if (speedAbs < 0.5) return;
+    const arm = travelArm(vdir);
+    if (j.type === "light") {
+      const state = lightState(j, armGroup(j, arm), this.t);
+      if (state === "red") this.addViolation("semaforo_rojo", `Semáforo en rojo en el ${j.name}`);
+    }
+    if (j.type === "stop" && arm === j.stem) {
+      if (rs.stopMin > 0.6) this.addViolation("stop", `Velocidad mínima antes de la línea: ${Math.round(rs.stopMin * 3.6)} km/h`);
+      const priority = this.ai.some((a) => {
+        if (a.speed < 1) return false;
+        const dx = j.x - a.x;
+        const dz = j.z - a.z;
+        return Math.hypot(dx, dz) < 24 && a.vx * dx + a.vz * dz > 0;
+      });
+      if (priority) this.addViolation("ceder_paso", "Incorporación desde el STOP con un vehículo con prioridad aproximándose");
+    }
+  }
+
+  private onJunctionExit() {
+    const rs = this.rs;
+    const c = this.car;
+    const d = wrapAngle(c.yaw - rs.jEntryYaw);
+    if (Math.abs(d) > 0.9 && c.speed > 0.5) {
+      const side = d > 0 ? "left" : "right";
+      const lastOn = side === "left" ? this.lastLeftOn : this.lastRightOn;
+      if (lastOn < rs.jEntryT - 5)
+        this.addViolation("intermitente", side === "left" ? "Giro a la izquierda sin intermitente" : "Giro a la derecha sin intermitente");
+      if (this.indicator === side) this.indicator = "none";
+    }
+  }
+
+  // ---------- exam route ----------
+  private updateRoute(dt: number) {
+    const leg = EXAM_ROUTE[this.legIndex];
+    if (!leg) return;
+    const c = this.car;
+    const rs = this.rs;
+    if (!rs.legDeviated && distToPolyline(c, leg.path) > ROUTE_DEVIATION_M) {
+      rs.legDeviated = true;
+      this.addViolation("instrucciones", `Desvío durante la indicación: «${leg.text}»`);
+      this.say("Se ha desviado del recorrido. Regrese a la ruta cuando sea posible; el punto verde del mapa le indica el destino.");
+    }
+    if (leg.park) {
+      const inside = c.x >= PARK_TARGET.x0 && c.x <= PARK_TARGET.x1 && c.z >= PARK_TARGET.z0 && c.z <= PARK_TARGET.z1;
+      const aligned = Math.abs(Math.sin(c.yaw)) < 0.26;
+      if (inside && aligned && Math.abs(c.speed) < 0.3) rs.parkTimer += dt;
+      else rs.parkTimer = 0;
+      if (rs.parkTimer > 1.5) {
+        this.say("Estacionamiento correcto. El examen ha terminado.");
+        this.finish(true);
+      }
+      return;
+    }
+    if (Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius) {
+      this.legIndex++;
+      rs.legDeviated = false;
+      const next = EXAM_ROUTE[this.legIndex];
+      if (next) this.say(next.text);
+    }
+  }
+
+  finish(completed: boolean) {
+    if (this.finished || this.mode !== "exam") return;
+    this.closeSpeedEpisode();
+    if (!completed) this.addViolation("recorrido_incompleto", this.examTime >= EVALUATION_CONFIG.examMaxSeconds ? "Tiempo máximo agotado" : "Examen finalizado antes de terminar la ruta");
+    const counts: FaultCounts = { leve: 0, deficiente: 0, eliminatoria: 0 };
+    for (const v of this.violations) counts[v.severity]++;
+    const ev = evaluate(counts);
+    const tips = [...new Set(this.violations.map((v) => v.tip))];
+    const suggestions = tips.length
+      ? tips
+      : ["¡Excelente conducción! Mantén la misma atención a las señales, la velocidad y los intermitentes el día del examen."];
+    this.result = {
+      apto: ev.apto,
+      reason: ev.reason,
+      durationSec: this.examTime,
+      completed,
+      counts,
+      violations: [...this.violations],
+      suggestions,
+    };
+    this.finished = true;
+    this.onFinish?.(this.result);
+  }
+
+  private warn(title: string, text: string, severity: Severity) {
+    this.warnings.push({ id: this.nextId++, title, text, severity, until: this.t + 6 });
+  }
+
+  private addViolation(
+    type: ViolationType,
+    detail: string,
+    opts: { severity?: Severity; x?: number; z?: number; time?: number; silent?: boolean } = {},
+  ) {
+    const def = VIOLATIONS[type];
+    const x = opts.x ?? this.car.x;
+    const z = opts.z ?? this.car.z;
+    const v: Violation = {
+      id: this.nextId++,
+      type,
+      severity: opts.severity ?? def.severity,
+      title: def.title,
+      explanation: def.explanation,
+      tip: def.tip,
+      detail,
+      time: opts.time ?? (this.mode === "exam" ? this.examTime : this.t),
+      location: locationName(x, z),
+      x,
+      z,
+    };
+    this.violations.push(v);
+    if (this.mode === "practice" && !opts.silent) this.warn(def.title, `${def.explanation} ${detail}.`, v.severity);
+    this.onViolation?.(v);
+  }
+
+  /** Fixed-step advance for tests and debugging. */
+  sim(seconds: number, dt = 1 / 60) {
+    const n = Math.round(seconds / dt);
+    for (let i = 0; i < n; i++) this.step(dt);
+  }
+}
