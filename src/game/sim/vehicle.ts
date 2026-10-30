@@ -1,0 +1,93 @@
+// Arcade bicycle-model car. Positive steer turns left (yaw increases).
+
+export const CAR = {
+  ACCEL: 3.4, // m/s² at low speed
+  BRAKE: 8.5, // m/s² service brake
+  REVERSE_ACCEL: 2.2,
+  MAX_REVERSE: 5, // m/s
+  MAX_SPEED: 38, // m/s
+  ROLL: 0.3, // rolling resistance m/s²
+  AIR: 0.0011, // aero drag coefficient (× v²)
+  COAST: 0.5, // engine braking when no pedal is pressed
+  HANDBRAKE: 9,
+  WHEELBASE: 2.6,
+  MAX_STEER: 0.62, // rad
+  STEER_RATE: 2.4, // rad/s while holding a key
+  STEER_RETURN: 3.5, // rad/s self-centering
+  STEER_SPEED_REF: 14, // steering lock shrinks with speed
+  REVERSE_DELAY: 0.3, // s of holding brake at a standstill before reverse engages
+  HALF_LEN: 2.1,
+  HALF_WID: 0.9,
+  CIRCLE_R: 1.0,
+  CIRCLE_OFF: 1.15,
+};
+
+export interface CarState {
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number; // signed longitudinal m/s
+  steer: number;
+  reverseHold: number;
+}
+
+export interface DriveInput {
+  throttle: number;
+  brake: number;
+  steer: number; // -1 right .. 1 left
+  handbrake: boolean;
+}
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+export function makeCar(x: number, z: number, yaw: number): CarState {
+  return { x, z, yaw, speed: 0, steer: 0, reverseHold: 0 };
+}
+
+export function stepCar(c: CarState, inp: DriveInput, dt: number) {
+  const sf = 1 / (1 + Math.abs(c.speed) / CAR.STEER_SPEED_REF);
+  const target = clamp(inp.steer, -1, 1) * CAR.MAX_STEER * sf;
+  const rate = inp.steer === 0 ? CAR.STEER_RETURN : CAR.STEER_RATE;
+  c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
+
+  let a = 0;
+  if (inp.throttle > 0) {
+    if (c.speed < -0.2) a += CAR.BRAKE;
+    else a += CAR.ACCEL * Math.max(0, 1 - c.speed / CAR.MAX_SPEED);
+  }
+  if (inp.brake > 0) {
+    if (c.speed > 0.2) {
+      a -= CAR.BRAKE;
+      c.reverseHold = 0;
+    } else {
+      c.reverseHold += dt;
+      if (c.reverseHold > CAR.REVERSE_DELAY) a -= CAR.REVERSE_ACCEL * Math.max(0, 1 + c.speed / CAR.MAX_REVERSE);
+    }
+  } else c.reverseHold = 0;
+  c.speed += a * dt;
+
+  const drag =
+    CAR.ROLL +
+    CAR.AIR * c.speed * c.speed +
+    (inp.throttle === 0 && inp.brake === 0 ? CAR.COAST : 0) +
+    (inp.handbrake ? CAR.HANDBRAKE : 0);
+  c.speed -= Math.sign(c.speed) * Math.min(drag * dt, Math.abs(c.speed));
+
+  c.yaw += ((c.speed * Math.tan(c.steer)) / CAR.WHEELBASE) * dt;
+  c.x += Math.sin(c.yaw) * c.speed * dt;
+  c.z += Math.cos(c.yaw) * c.speed * dt;
+}
+
+/** Two collision circles along the car's length. */
+export function carCircles(x: number, z: number, yaw: number) {
+  const fx = Math.sin(yaw) * CAR.CIRCLE_OFF;
+  const fz = Math.cos(yaw) * CAR.CIRCLE_OFF;
+  return [
+    { x: x + fx, z: z + fz },
+    { x: x - fx, z: z - fz },
+  ];
+}
+
+export function wrapAngle(a: number) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
