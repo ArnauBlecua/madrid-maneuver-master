@@ -16,14 +16,14 @@ export const GEARBOX = {
   WHEEL_RADIUS: 0.31,
   TORQUE_TO_ACCEL: 1.0, // m/s² per unit engine torque per unit gear ratio
   CLUTCH_PRESS_RATE: 6, // pedal travel per second while Shift is held
-  CLUTCH_RELEASE_RATE: 1.6, // pedal travel per second after Shift is released
+  CLUTCH_RELEASE_RATE: 2.2, // pedal travel per second after Shift is released
   BITE_START: 0.75, // pedal position where the clutch starts to grab
   BITE_FULL: 0.2, // pedal position where it is fully engaged
   CLUTCH_SLIP_RPM: 300,
   CLUTCH_CAPACITY: 1.5,
   ENGINE_RESPONSE: 2600, // rpm/s per unit of net torque
   ENGINE_FRICTION: 0.35,
-  IDLE_TORQUE: 1.0, // idle governor strength
+  IDLE_TORQUE: 0.45, // idle governor strength
   IDLE_GOVERNOR_RPM: 400, // full idle torque this far below idle
   SHIFT_CLUTCH_MIN: 0.7, // pedal travel needed to change gear
   AUTO_UP_RPM: 2000,
@@ -98,7 +98,7 @@ export function gearTopSpeed(gear: number) {
 /** Normalised engine torque curve (0..1). */
 export function torqueCurve(rpm: number) {
   if (rpm <= 0) return 0;
-  if (rpm < 1200) return 0.55 + 0.35 * (rpm / 1200);
+  if (rpm < 1200) return 0.3 + 0.6 * (rpm / 1200);
   if (rpm < 4200) return 0.9 + 0.1 * ((rpm - 1200) / 3000);
   if (rpm < GEARBOX.REDLINE_RPM) return 1 - 0.35 * ((rpm - 4200) / (GEARBOX.REDLINE_RPM - 4200));
   return 0;
@@ -160,7 +160,7 @@ function stepManual(p: Powertrain, inp: PowertrainInput, speed: number, dt: numb
   } else {
     const limit = p.gear < 0 ? G.REVERSE_LIMIT_RPM : G.REDLINE_RPM;
     const thr = p.rpm > limit ? 0 : inp.throttle;
-    const idle = p.rpm < G.IDLE_RPM ? G.IDLE_TORQUE * clamp((G.IDLE_RPM - p.rpm) / G.IDLE_GOVERNOR_RPM, 0, 1) : 0;
+    const idle = p.rpm < G.IDLE_RPM ? G.IDLE_TORQUE * (1 - thr) * clamp((G.IDLE_RPM - p.rpm) / G.IDLE_GOVERNOR_RPM, 0, 1) : 0;
     const friction = G.ENGINE_FRICTION * (p.rpm / G.REDLINE_RPM) * (1 - thr);
     const torque = torqueCurve(p.rpm) * thr + idle - friction;
     if (e > 0) tc = clamp((p.rpm - wEq) / G.CLUTCH_SLIP_RPM, -cap, cap);
