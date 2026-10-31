@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
+import type { MapId } from "../sim/maps";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
@@ -31,7 +32,8 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5 });
+  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat" });
+  const [mapId, setMapId] = useState<MapId>(game.map.id);
   const [settingsFrom, setSettingsFrom] = useState<Screen>("menu");
   const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
@@ -43,7 +45,13 @@ export function App() {
 
   useEffect(() => {
     setHistory(loadHistory());
-    setSettings(loadSettings());
+    const saved = loadSettings();
+    setSettings(saved);
+    if (game.mode === "menu" && game.mapId !== saved.map) {
+      game.mapId = saved.map;
+      game.start("menu");
+      setMapId(game.map.id);
+    }
     game.onSpeak = (t) => speak(t);
     game.onFinish = (r) => {
       const prev = loadHistory()[0] ?? null;
@@ -58,10 +66,19 @@ export function App() {
     };
   }, [game]);
 
-  const updateSettings = useCallback((s: Settings) => {
-    setSettings(s);
-    saveSettings(s);
-  }, []);
+  const updateSettings = useCallback(
+    (s: Settings) => {
+      setSettings(s);
+      saveSettings(s);
+      // preview the chosen area behind the menus
+      if (game.mode === "menu" && s.map !== game.mapId) {
+        game.mapId = s.map;
+        game.start("menu");
+        setMapId(game.map.id);
+      }
+    },
+    [game],
+  );
 
   const setPause = useCallback(
     (p: boolean) => {
@@ -76,7 +93,9 @@ export function App() {
       game.transmission = s.transmission;
       game.forwardGears = s.forwardGears;
       game.cameraMode = s.camera;
+      game.mapId = s.map;
       game.start(mode);
+      setMapId(game.map.id);
       setPause(false);
       setScreen("playing");
     },
@@ -137,6 +156,7 @@ export function App() {
 
   const toMenu = useCallback(() => {
     game.start("menu");
+    setMapId(game.map.id);
     setPause(false);
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     setScreen("menu");
@@ -228,7 +248,7 @@ export function App() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
-      <GameCanvas game={game} />
+      <GameCanvas game={game} mapId={mapId} />
       {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
         <PauseMenu
