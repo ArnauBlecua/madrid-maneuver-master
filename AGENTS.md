@@ -18,3 +18,6 @@
 - `sim/route.test.ts` drives the full exam route with a rule-abiding robot and expects zero faults; keep it passing after changing roads, route legs or rule checks. Why: catches false-positive faults.
 - Dev-only debug hook: `window.__game` (the live Game, with `sim(seconds)` for fixed-step advancing). Why: lets browser checks deep-link into states despite slow sandbox rendering.
 - The game route is client-only (`ssr: false` on `/`). Why: three.js canvas and browser APIs.
+- Powertrain lives in `sim/transmission.ts` (manual clutch/engine model and automatic P/R/N/D); `Game.step` feeds its acceleration into `stepCar` via `DriveInput.engine`, while the legacy pedal path in `stepCar` stays for tests and the menu car. Feel constants are in `GEARBOX`; `transmission.test.ts` pins stall/pull-away behaviour. Why: gearbox tuning must not silently break the exam route or rule checks.
+- First-person interior (`scene/Cockpit.tsx`) renders mirrors into small render targets, one mirror per frame, with shadow-map updates paused. Mouse look offsets live in `scene/look.ts`. Why: keeps the extra render cost low on integrated GPUs.
+- Player preferences (transmission, camera) persist in localStorage via `ui/services.ts` (`loadSettings`/`saveSettings`). Why: the camera choice must be remembered between sessions.
