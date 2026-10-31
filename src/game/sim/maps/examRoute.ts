@@ -64,7 +64,7 @@ function streetName(e: Edge) {
 }
 
 /** Points of the route from the start position (part of the first edge is skipped). */
-function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
+export function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
   const pts: Vec2[] = [{ x: net.start.x, z: net.start.z }];
   const first = net.edges[edges[0]!]!;
   // skip first-edge points behind the start

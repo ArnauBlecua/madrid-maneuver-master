@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Game, PULL_OVER } from "../game";
 import { santCugatMap, santCugatNetwork } from "./index";
-import { EXAM_TARGET, santCugatExam } from "./examRoute";
+import { EXAM_TARGET, routePoints, santCugatExam } from "./examRoute";
 import { lightState, type Vec2 } from "../world";
 import { wrapAngle } from "../vehicle";
 
@@ -10,11 +10,7 @@ const map = santCugatMap();
 const plan = santCugatExam(net)!;
 
 function routeLine(): Vec2[] {
-  const pts: Vec2[] = [];
-  for (const leg of plan.legs) for (const p of leg.path) {
-    const last = pts[pts.length - 1];
-    if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 0.3) pts.push(p);
-  }
+  const pts = routePoints(net, plan.edges);
   const out: Vec2[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i]!, b = pts[i + 1]!;
@@ -130,7 +126,7 @@ describe("Sant Cugat exam route", () => {
     g.ai = [];
     g.peds = [];
     autopilot(g, routeLine(), 1200);
-    const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location}`);
+    const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);
     expect(faults).toEqual([]);
     expect(g.finished).toBe(true);
     expect(g.result?.apto).toBe(true);
