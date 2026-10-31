@@ -513,7 +513,7 @@ export class RoadNetwork {
       const bx = qx + nx * off;
       const bz = qz + nz * off;
       if (this.busStops.some((b) => Math.hypot(b.x - bx, b.z - bz) < 12)) continue;
-      if (this.pushOut(bx, bz, 0.8)) continue;
+      if (this.pushOut(bx, bz, 0.8) || this.surfaceAt(bx, bz, 0) === "road" || this.junctionAt(bx, bz, 2, 0)) continue;
       const laneOff = s.road.hw - s.road.park - NET.LANE_W;
       this.busStops.push({ x: bx, z: bz, rotY: Math.atan2(-nx, -nz), name, roadX: qx + nx * laneOff, roadZ: qz + nz * laneOff });
     }
