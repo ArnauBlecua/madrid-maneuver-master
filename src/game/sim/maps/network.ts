@@ -183,7 +183,7 @@ export class RoadNetwork {
   readonly pedCrossings: Crossing[] = [];
   readonly barriers: AABB[] = [];
   readonly edges: Edge[] = [];
-  readonly outEdges: number[][];
+  outEdges: number[][] = [];
   readonly buildingEdges = new SpatialHash<{ ax: number; az: number; tx: number; tz: number; len: number; nx: number; nz: number }>(NET.CELL);
   readonly start: { x: number; z: number; yaw: number };
   private segHash = new SpatialHash<Seg>(NET.CELL);
@@ -387,7 +387,7 @@ export class RoadNetwork {
         }
       }
     }
-    (this as { outEdges: number[][] }).outEdges = this.nodes.map(() => []);
+    this.outEdges = this.nodes.map(() => []);
     for (const e of this.edges) this.outEdges[e.from]!.push(e.id);
     this.scc = this.largestScc();
   }
