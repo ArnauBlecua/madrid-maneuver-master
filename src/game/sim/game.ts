@@ -25,6 +25,17 @@ import {
   type Vec2,
 } from "./world";
 import { buildLoops, makeAI, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped } from "./traffic";
+import {
+  gearLabel,
+  makePowertrain,
+  requestGear,
+  requestSelector,
+  restartEngine,
+  stepPowertrain,
+  type AutoSelector,
+  type Powertrain,
+  type TransmissionType,
+} from "./transmission";
 import { EXAM_ROUTE, ROUTE_DEVIATION_M, distToPolyline } from "./route";
 import {
   EVALUATION_CONFIG,

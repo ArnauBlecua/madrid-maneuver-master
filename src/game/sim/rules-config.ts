@@ -16,7 +16,9 @@ export type ViolationType =
   | "ceder_paso"
   | "ceder_peaton"
   | "colision_obstaculo"
-  | "recorrido_incompleto";
+  | "recorrido_incompleto"
+  | "cambio_marcha"
+  | "calado";
 
 export interface ViolationDef {
   title: string;
@@ -103,6 +105,18 @@ export const VIOLATIONS: Record<ViolationType, ViolationDef> = {
     severity: "eliminatoria",
     explanation: "El recorrido del examen no se ha terminado.",
     tip: "Completa todas las indicaciones del examinador y estaciona al final.",
+  },
+  cambio_marcha: {
+    title: "Cambio de marcha incorrecto",
+    severity: "leve",
+    explanation: "Para cambiar de marcha hay que pisar a fondo el embrague, y la marcha atrás solo se engrana con el coche parado.",
+    tip: "Pisa el embrague (Shift), cambia de marcha y suelta el embrague de forma progresiva.",
+  },
+  calado: {
+    title: "Calar el motor",
+    severity: "leve",
+    explanation: "El motor se ha parado: se ha soltado el embrague con pocas revoluciones, con una marcha demasiado larga o al detenerse sin pisar el embrague.",
+    tip: "Al arrancar, da un poco de gas (W) mientras sueltas el embrague; al detenerte, pisa el embrague antes de parar.",
   },
 };
 
