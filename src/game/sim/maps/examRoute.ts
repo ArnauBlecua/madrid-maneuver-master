@@ -76,7 +76,27 @@ export function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
       if (Math.hypot(p.x - last.x, p.z - last.z) > 0.5) pts.push(p);
     }
   });
-  return smoothOpen(pts, 6);
+  return resampleOpen(smoothOpen(pts, 6), 1);
+}
+
+/** Evenly spaced points along an open polyline (keeps the last point). */
+export function resampleOpen(pts: Vec2[], step: number): Vec2[] {
+  const out: Vec2[] = [pts[0]!];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!;
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    let s = step - carry;
+    while (s <= l) {
+      out.push({ x: a.x + ((b.x - a.x) * s) / l, z: a.z + ((b.z - a.z) * s) / l });
+      s += step;
+    }
+    carry = l - (s - step);
+  }
+  const last = pts[pts.length - 1]!;
+  const tail = out[out.length - 1]!;
+  if (Math.hypot(last.x - tail.x, last.z - tail.z) > 0.2) out.push(last);
+  return out;
 }
 
 /** Rounds the corners of an open polyline (quadratic fillets up to `rad` metres), keeping both ends. */
