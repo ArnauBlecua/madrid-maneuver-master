@@ -97,6 +97,7 @@ describe("game", () => {
     // northbound on Calle Mayor towards the light at (0,-120) (phase B = stem)
     g.car.x = 2; g.car.z = -100; g.car.yaw = Math.PI; g.car.speed = 10;
     g.t = 0; // B is red at t = 0
+    g.ai = [];
     g.keys.up = true;
     g.sim(2.5);
     expect(g.violations.some((v) => v.type === "semaforo_rojo")).toBe(true);
