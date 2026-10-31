@@ -650,7 +650,6 @@ export class RoadNetwork {
       const p10 = d[Math.floor(d.length * 0.1)]!;
       const minHw = road.oneway ? NET.LANE_W + NET.EDGE_MARGIN : 2 * NET.LANE_W + 0.2;
       road.hw = Math.max(minHw, Math.min(road.hw, p10 - 0.4));
-      road.lanes = Math.max(1, Math.min(road.lanes, Math.floor((road.hw - NET.EDGE_MARGIN) / NET.LANE_W + 0.01)));
     }
   }
 
