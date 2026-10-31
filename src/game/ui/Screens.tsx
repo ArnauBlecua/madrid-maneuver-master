@@ -77,6 +77,80 @@ const CONTROLS: [string[], string][] = [
   [["Esc"], "Pausa"],
 ];
 
+const GEAR_CONTROLS_MANUAL: [string[], string][] = [
+  [["Shift"], "Embrague (mantener pisado)"],
+  [["1", "2", "3", "4", "5"], "Primera a quinta"],
+  [["0"], "Punto muerto (N)"],
+  [["X"], "Marcha atrás (R), con el coche parado"],
+  [["K"], "Arrancar el motor si se ha calado"],
+];
+
+const GEAR_CONTROLS_AUTO: [string[], string][] = [
+  [["P"], "Parking (con el coche parado)"],
+  [["X"], "Marcha atrás (R)"],
+  [["0"], "Punto muerto (N)"],
+  [["1"], "Conducción (D)"],
+];
+
+function ControlRow({ keys, label }: { keys: string[]; label: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-5 py-3">
+      <span className="text-lg">{label}</span>
+      <span className="flex flex-wrap justify-end gap-1.5">
+        {keys.map((k) => (
+          <span key={k} className="kbd">{k}</span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function Choice({ label, desc, selected, onClick }: { label: string; desc: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`hud-panel relative flex flex-col items-start gap-1 p-5 text-left transition-colors ${selected ? "border-primary ring-2 ring-primary" : "hover:bg-secondary"}`}
+    >
+      {selected && <Check className="absolute right-4 top-4 h-5 w-5 text-primary" />}
+      <span className="font-display text-2xl font-bold uppercase">{label}</span>
+      <span className="text-sm text-muted-foreground">{desc}</span>
+    </button>
+  );
+}
+
+export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mode: "exam" | "practice" | null; settings: Settings; onChange: (s: Settings) => void; onStart: () => void; onBack: () => void }) {
+  const title = mode === "exam" ? "Preparar examen" : mode === "practice" ? "Preparar práctica" : "Seleccionar coche";
+  return (
+    <Panel title={title} onBack={onBack}>
+      <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Transmisión</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <Choice label="Manual" desc="Embrague (Shift), cinco marchas y marcha atrás. El motor se puede calar." selected={settings.transmission === "manual"} onClick={() => onChange({ ...settings, transmission: "manual" })} />
+        <Choice label="Automático" desc="P · R · N · D. Solo acelerar, frenar y girar; las marchas cambian solas." selected={settings.transmission === "automatic"} onClick={() => onChange({ ...settings, transmission: "automatic" })} />
+      </div>
+      <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cámara</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <Choice label="Primera persona" desc="Desde el asiento del conductor: volante, cuadro, espejos. Arrastra el ratón para mirar." selected={settings.camera === "first"} onClick={() => onChange({ ...settings, camera: "first" })} />
+        <Choice label="Tercera persona" desc="Detrás y por encima del coche, siguiéndolo con suavidad." selected={settings.camera === "third"} onClick={() => onChange({ ...settings, camera: "third" })} />
+      </div>
+      <p className="mt-4 text-sm text-muted-foreground">Puedes cambiar de cámara en cualquier momento con la tecla C. Recordaremos tu elección.</p>
+      <button className="btn btn-primary mt-8 px-7 py-4 text-2xl" onClick={onStart}>
+        {mode ? (
+          <>
+            <Play className="h-6 w-6" /> Empezar
+          </>
+        ) : (
+          <>
+            <Check className="h-6 w-6" /> Guardar
+          </>
+        )}
+      </button>
+    </Panel>
+  );
+}
+
+
 export function ControlsScreen({ onBack }: { onBack: () => void }) {
   return (
     <Panel title="Controles" onBack={onBack}>
