@@ -6,6 +6,7 @@ import { lightState } from "../sim/world";
 import { CarModel, emptyParts, type CarParts } from "./CarModel";
 import { Cockpit } from "./Cockpit";
 import { feel } from "./feel";
+import { BusModel, MotoModel } from "./VehicleModels";
 
 const BLINK = 0.75; // s per on/off cycle
 
@@ -21,8 +22,10 @@ export function PlayerCar({ game }: { game: Game }) {
     const g = group.current;
     if (!g) return;
     const c = game.car;
-    g.position.set(c.x, 0, c.z);
-    g.rotation.y = c.yaw;
+    g.position.set(c.x, game.carY, c.z);
+    // yaw, then the road slope (nose up on climbs)
+    g.rotation.order = "YXZ";
+    g.rotation.set(-Math.atan(game.carGrade), c.yaw, 0);
     // body leans on its springs (pivot near the ground); local +X is the car's left
     if (body.current) {
       body.current.rotation.x = feel.pitch;
@@ -62,8 +65,9 @@ function AICarView({ game, index }: { game: Game; index: number }) {
     // far-away traffic is not drawn
     g.visible = Math.abs(a.x - game.car.x) < AI_VIEW && Math.abs(a.z - game.car.z) < AI_VIEW;
     if (!g.visible) return;
-    g.position.set(a.x, 0, a.z);
-    g.rotation.y = a.yaw;
+    g.position.set(a.x, a.y, a.z);
+    g.rotation.order = "YXZ";
+    g.rotation.set(-Math.atan(a.grade), a.yaw, 0);
     if (body.current && dt > 0) {
       const acc = (a.speed - lastSpeed.current) / Math.min(dt, 0.1);
       lastSpeed.current = a.speed;
@@ -74,7 +78,13 @@ function AICarView({ game, index }: { game: Game; index: number }) {
   return (
     <group ref={group}>
       <group ref={body}>
-        <CarModel color={color} parts={parts} variant={variant} />
+        {variant === "bus" ? (
+          <BusModel color={color} parts={parts} />
+        ) : variant === "moto" ? (
+          <MotoModel color={color} parts={parts} />
+        ) : (
+          <CarModel color={color} parts={parts} variant={variant} />
+        )}
       </group>
     </group>
   );
