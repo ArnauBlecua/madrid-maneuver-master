@@ -117,6 +117,7 @@ interface RuleState {
   crossingsInside: boolean[];
   legDeviated: boolean;
   parkTimer: number;
+  gearCd: number;
 }
 
 function freshRules(): RuleState {
@@ -125,9 +126,11 @@ function freshRules(): RuleState {
     offTimer: 0, onTimer: 0, offActive: false, wrongTimer: 0, wrongActive: false,
     overTimer: 0, overActive: false, overMax: 0, overLimit: 50, overX: 0, overZ: 0, overT: 0,
     obstacleCd: 0, vehicleCd: 0, pedCd: 0, crossingsInside: CROSSINGS.map(() => false),
-    legDeviated: false, parkTimer: 0,
+    legDeviated: false, parkTimer: 0, gearCd: 0,
   };
 }
+
+const GEAR_NAMES: Record<number, string> = { [-1]: "marcha atrás", 0: "punto muerto", 1: "primera", 2: "segunda", 3: "tercera", 4: "cuarta", 5: "quinta" };
 
 export class Game {
   mode: Mode = "menu";
