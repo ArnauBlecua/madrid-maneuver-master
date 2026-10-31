@@ -127,6 +127,9 @@ function CameraRig({ game }: { game: Game }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const lookAt = useRef(new THREE.Vector3());
   const last = useRef<string>("");
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __camera: unknown }).__camera = camera;
+  }, [camera]);
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const c = game.car;

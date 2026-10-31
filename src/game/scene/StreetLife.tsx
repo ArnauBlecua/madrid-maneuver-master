@@ -45,7 +45,14 @@ export function ParkedCars({ game, list }: { game: Game; list: ParkedCar[] }) {
   const color = useMemo(() => new THREE.Color(), []);
   useLayoutEffect(() => {
     timer.current = 99;
-  }, [list]);
+    // create the per-instance colour buffers before the first render so the shader is compiled with them
+    for (const m of [body.current, roof.current]) {
+      if (!m) continue;
+      for (let i = 0; i < MAX_PARKED; i++) m.setColorAt(i, color.set("#cccccc"));
+      m.count = 0;
+    }
+    for (const m of [glass.current, wheels.current, lights.current]) if (m) m.count = 0;
+  }, [list, color]);
   useFrame((_, dt) => {
     timer.current += dt;
     if (timer.current < 0.5) return;
