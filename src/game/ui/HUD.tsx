@@ -292,7 +292,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       <div className="absolute bottom-4 left-4 hud-panel p-2">
         <Minimap game={game} />
         <div className="mt-1 text-center font-display text-[11px] uppercase tracking-widest text-muted-foreground">
-          {exam ? "Punto verde: destino de la indicación" : "Mapa de la ciudad"}
+          {exam ? "Punto verde: destino de la indicación" : game.map.id === "santcugat" ? "Sant Cugat · © OpenStreetMap" : "Mapa de la ciudad"}
         </div>
       </div>
 
