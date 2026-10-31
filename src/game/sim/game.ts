@@ -622,6 +622,8 @@ export class Game {
       counts,
       violations: [...this.violations],
       suggestions,
+      transmission: this.pt.type,
+      camera: this.cameraMode,
     };
     this.finished = true;
     this.onFinish?.(this.result);
