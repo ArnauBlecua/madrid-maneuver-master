@@ -1,3 +1,4 @@
+import { tallyFaults, type FaultTally, type PracticePlan } from "../coach/plan";
 // Browser-side helpers: speech, indicator tick, results history.
 import type { CameraMode, ExamResult } from "../sim/game";
 import type { TransmissionType } from "../sim/transmission";
@@ -83,6 +84,8 @@ export interface HistoryEntry {
   total: number;
   transmission?: TransmissionType;
   camera?: CameraMode;
+  /** Per-type fault tallies (added with the AI practice plan; older entries lack it). */
+  faults?: FaultTally[];
 }
 
 const KEY = "autoescuela3d.history.v1";
@@ -107,10 +110,36 @@ export function saveResult(r: ExamResult): HistoryEntry[] {
     total: r.violations.length,
     transmission: r.transmission,
     camera: r.camera,
+    faults: tallyFaults(r.violations),
   };
   const list = [entry, ...loadHistory()].slice(0, 50);
   localStorage.setItem(KEY, JSON.stringify(list));
   return list;
+}
+
+const PLAN_KEY = "autoescuela3d.plan.v1";
+
+export interface SavedPlan {
+  createdAt: string;
+  examCount: number;
+  plan: PracticePlan;
+}
+
+export function loadPlan(): SavedPlan | null {
+  try {
+    const raw = localStorage.getItem(PLAN_KEY);
+    return raw ? (JSON.parse(raw) as SavedPlan) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlan(p: SavedPlan) {
+  try {
+    localStorage.setItem(PLAN_KEY, JSON.stringify(p));
+  } catch {
+    /* storage full / unavailable */
+  }
 }
 
 export function clearHistory() {

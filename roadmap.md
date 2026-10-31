@@ -14,3 +14,5 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] C3 — Hardware abstraction, steering wheel / pedal / H-shifter calibration screen, diagnostic screen, 5 or 6 gears, analog clutch
 - [ ] C3b — Native hardware bridge for devices the browser cannot see (design only so far)
 - [ ] C4 — Physics refinements and force-feedback/vibration investigation (waits on user go-ahead)
+
+- [x] AI practice plan: submit exam results, get a personalised plan (Lovable AI)

@@ -1,4 +1,4 @@
-import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
 import type { ExamResult } from "../sim/game";
@@ -44,7 +44,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void }) {
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -67,6 +67,9 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
             <span className="ml-auto text-sm font-medium normal-case tracking-normal text-muted-foreground">
               {TRANSMISSION_LABEL[settings.transmission]} · {CAMERA_LABEL[settings.camera]}
             </span>
+          </button>
+          <button className="btn btn-ghost px-7 py-3 text-lg" onClick={onCoach}>
+            <Sparkles className="h-5 w-5 text-primary" /> Plan de práctica con IA
           </button>
           <div className="grid grid-cols-2 gap-3">
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onControls}>
@@ -396,7 +399,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-export function ResultsScreen({ result, previous, onRetry, onMenu }: { result: ExamResult; previous: HistoryEntry | null; onRetry: () => void; onMenu: () => void }) {
+export function ResultsScreen({ result, previous, onRetry, onMenu, onCoach }: { result: ExamResult; previous: HistoryEntry | null; onRetry: () => void; onMenu: () => void; onCoach: () => void }) {
   const total = result.violations.length;
   return (
     <div className="menu-backdrop absolute inset-0 overflow-y-auto">
@@ -463,6 +466,9 @@ export function ResultsScreen({ result, previous, onRetry, onMenu }: { result: E
         <div className="mt-8 flex flex-wrap gap-3 pb-10">
           <button className="btn btn-primary px-6 py-3 text-xl" onClick={onRetry}>
             <RotateCcw className="h-5 w-5" /> Repetir examen
+          </button>
+          <button className="btn btn-ghost px-6 py-3 text-xl" onClick={onCoach}>
+            <Sparkles className="h-5 w-5 text-primary" /> Crear plan de práctica
           </button>
           <button className="btn btn-ghost px-6 py-3 text-xl" onClick={onMenu}>
             <Home className="h-5 w-5" /> Menú principal
