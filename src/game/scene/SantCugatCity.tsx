@@ -255,7 +255,6 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
         const outSign = area > 0 ? 1 : -1;
         const nx = tz * outSign, nz = -tx * outSign;
         const u1 = Math.max(1, Math.round(len / 4));
-        const v1 = h / 3.2;
         // (b - a) × up points along (-tz, tx): use that winding when it is the outward side
         const ccw = nx * -tz + nz * tx > 0;
         // ground floor (shops / portals, darker) and upper floors (facade with windows)
@@ -268,7 +267,6 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
           const quad = ccw ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
           for (const q of quad) push(q[0], q[1], q[2], nx, 0, nz, q[3], q[4], cc);
         }
-        void v1;
       }
       const contour: THREE.Vector2[] = [];
       for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(p[i * 2]!, p[i * 2 + 1]!));
@@ -339,21 +337,9 @@ function Kerbs({ net }: { net: RoadNetwork }) {
           const ez = sg.az + sg.tz * um + nz * (o1 + 0.3 * side);
           if (net.surfaceAt(ex, ez) === "road") continue;
           const P = (u: number, o: number, y: number) => [sg.ax + sg.tx * u + nx * o, y, sg.az + sg.tz * u + nz * o];
-          // top face
-          const t = side > 0 ? [P(u0, o0, H), P(u0, o1, H), P(u1, o1, H), P(u1, o0, H)] : [P(u0, o1, H), P(u0, o0, H), P(u1, o0, H), P(u1, o1, H)];
-          const up = [0, 1, 0];
-          const ccw = (a: number[], b: number[], c: number[]) => (b[2]! - a[2]!) * (c[0]! - a[0]!) - (b[0]! - a[0]!) * (c[2]! - a[2]!) > 0;
-          if (ccw(t[0]!, t[1]!, t[2]!)) quad(t[0]!, t[1]!, t[2]!, t[3]!, up);
-          else quad(t[0]!, t[3]!, t[2]!, t[1]!, up);
-          // face towards the road
-          const f = [P(u0, o0, 0.02), P(u1, o0, 0.02), P(u1, o0, H), P(u0, o0, H)];
-          const inward = [-nx * side, 0, -nz * side];
-          // (b - a) × (d - a) must point towards the road
-          const ax = f[1]![0]! - f[0]![0]!, az = f[1]![2]! - f[0]![2]!;
-          const crossX = az * H; // (ax,0,az) × (0,H,0) = (-az*H... ) sign check below
-          const crossZ = -ax * H;
-          if (-crossX * inward[0]! - crossZ * inward[2]! > 0) quad(f[0]!, f[1]!, f[2]!, f[3]!, inward);
-          else quad(f[0]!, f[3]!, f[2]!, f[1]!, inward);
+          // top face, then the face towards the road (material is double-sided, normals set explicitly)
+          quad(P(u0, o0, H), P(u0, o1, H), P(u1, o1, H), P(u1, o0, H), [0, 1, 0]);
+          quad(P(u0, o0, 0.02), P(u1, o0, 0.02), P(u1, o0, H), P(u0, o0, H), [-nx * side, 0, -nz * side]);
         }
       }
     }
@@ -363,7 +349,7 @@ function Kerbs({ net }: { net: RoadNetwork }) {
     g.computeBoundingSphere();
     return g;
   }, [net]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#bdb8ae", roughness: 0.9 }), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#bdb8ae", roughness: 0.9, side: THREE.DoubleSide }), []);
   return <mesh geometry={geo} material={mat} receiveShadow />;
 }
 
