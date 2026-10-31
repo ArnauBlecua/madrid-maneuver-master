@@ -24,6 +24,7 @@ export type KeyAction =
   | "indicatorRight"
   | "headlights"
   | "hazard"
+  | "horn"
   | "camera"
   | "restart"
   | "pause";
@@ -67,6 +68,7 @@ export const KEY_GROUPS: { title: string; actions: { action: KeyAction; label: s
       { action: "indicatorRight", label: "Intermitente derecho" },
       { action: "headlights", label: "Luces" },
       { action: "hazard", label: "Luces de emergencia" },
+      { action: "horn", label: "Claxon (mantener)" },
     ],
   },
   {
@@ -102,6 +104,7 @@ export const DEFAULT_KEYS: Record<KeyAction, KeySlots> = {
   indicatorRight: ["KeyE", null],
   headlights: ["KeyL", null],
   hazard: ["KeyH", null],
+  horn: ["KeyB", null],
   camera: ["KeyC", null],
   restart: ["KeyR", null],
   pause: [PAUSE_KEY, null],
