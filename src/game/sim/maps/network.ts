@@ -106,6 +106,7 @@ export const NET = {
   LANE_W: 1.7, // half-width per lane
   EDGE_MARGIN: 0.6,
   LINE_BACK: 7, // stop line distance before a signalled junction node
+  CORNER_INSET: 1.5, // junction disc radius = junction radius - inset
 };
 
 const hashKey = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
@@ -188,7 +189,10 @@ export class RoadNetwork {
   readonly start: { x: number; z: number; yaw: number };
   private segHash = new SpatialHash<Seg>(NET.CELL);
   private junctionHash = new SpatialHash<NetJunction>(NET.CELL);
-  private scc = new Set<number>();
+  /** Nodes of the largest strongly connected part of the network (every node reachable from every other). */
+  scc = new Set<number>();
+  /** Edge the player starts on (exam routes begin here). */
+  startEdge = -1;
   private loopCache: Path[] | null = null;
 
   constructor(raw: RawMap) {
@@ -250,6 +254,9 @@ export class RoadNetwork {
   }
 
   surfaceAt(x: number, z: number): Surface {
+    // junction corners are rounded: the area close to a junction node is carriageway
+    const j = this.junctionAt(x, z, -NET.CORNER_INSET);
+    if (j && !j.roundabout) return "road";
     const n = this.nearest(x, z);
     if (!n) return "block";
     const e = n.d - n.seg.road.hw;
@@ -264,9 +271,23 @@ export class RoadNetwork {
   }
 
   onRoundabout(x: number, z: number): boolean {
-    const n = this.nearest(x, z);
-    return !!n && n.seg.road.roundabout && n.d <= n.seg.road.hw + 0.5;
+    // any roundabout carriageway counts (approach arms overlap the ring near its nodes)
+    for (const sg of this.segHash.at(x, z)) {
+      if (!sg.road.roundabout) continue;
+      if (segDist(sg, x, z).d <= sg.road.hw + 0.3) return true;
+    }
+    return false;
   }
+
+  /** Distance from (x, z) to the right-hand kerb for a car heading `yaw` (null off the road). */
+  kerbGap(x: number, z: number, yaw: number): number | null {
+    const n = this.nearest(x, z);
+    if (!n || n.d > n.seg.road.hw + 0.5) return null;
+    const along = Math.sin(yaw) * n.seg.tx + Math.cos(yaw) * n.seg.tz;
+    const latRight = along >= 0 ? n.lat : -n.lat;
+    return n.seg.road.hw - latRight;
+  }
+
 
   expectedDir(x: number, z: number): Vec2 | null {
     const n = this.nearest(x, z);
@@ -642,13 +663,17 @@ export class RoadNetwork {
             const f = (e.len / 2 - acc) / l;
             const x = a.x + (b.x - a.x) * f;
             const z = a.z + (b.z - a.z) * f;
-            if (this.surfaceAt(x, z) === "road" && !this.pushOut(x, z, 1.2)) return { x, z, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+            if (this.surfaceAt(x, z) === "road" && !this.pushOut(x, z, 1.2)) {
+              this.startEdge = e.id;
+              return { x, z, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+            }
           }
           acc += l;
         }
       }
     }
     const e = this.edges.find((x) => this.scc.has(x.from))!;
+    this.startEdge = e.id;
     const a = e.pts[0]!;
     const b = e.pts[1]!;
     return { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
@@ -687,7 +712,7 @@ export class RoadNetwork {
   };
 
   /** Shortest edge sequence (no U-turns) from after edge `fromEdge` back into edge `goal`. */
-  private routeBack(fromEdge: number, goal: number): number[] | null {
+  routeBack(fromEdge: number, goal: number): number[] | null {
     const dist = new Map<number, number>();
     const prev = new Map<number, number>();
     const open: [number, number][] = [[0, fromEdge]];
