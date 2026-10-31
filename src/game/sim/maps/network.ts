@@ -265,6 +265,8 @@ export class RoadNetwork {
   readonly roads: NetRoad[];
   readonly segs: Seg[] = [];
   readonly degree: number[];
+  /** Road surface height of every node (m, ground = 0). */
+  nodeH: Float32Array = new Float32Array(0);
   readonly junctions: NetJunction[] = [];
   readonly junctionOf = new Map<number, NetJunction>();
   readonly stopLines: StopLine[] = [];
@@ -277,6 +279,8 @@ export class RoadNetwork {
   /** Street lamps (on the pavement, arm pointing over the road) and street trees along avenues. */
   readonly lamps: { x: number; z: number; rotY: number }[] = [];
   readonly streetTrees: Vec2[] = [];
+  readonly rails: RailLine[] = [];
+  readonly busStops: BusStop[] = [];
   readonly edges: Edge[] = [];
   outEdges: number[][] = [];
   readonly buildingEdges = new SpatialHash<{ ax: number; az: number; tx: number; tz: number; len: number; nx: number; nz: number }>(NET.CELL);
@@ -288,8 +292,9 @@ export class RoadNetwork {
   /** Edge the player starts on (exam routes begin here). */
   startEdge = -1;
   private loopCache: Path[] | null = null;
+  private parkedCache: ParkedCar[] | null = null;
 
-  constructor(raw: RawMap) {
+  constructor(raw: RawMap, extra?: RawExtra) {
     this.raw = raw;
     this.nodes = raw.nodes.map((n) => ({ x: n[0]!, z: n[1]! }));
     this.roads = raw.roads.map((r, id) => {
@@ -306,10 +311,13 @@ export class RoadNetwork {
       return {
         id, name: r.n, kind: r.h, oneway, lanes, hw,
         limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
+        layer: r.y ?? 0, bridge: false, flatBridge: false, tunnel: false, park: 0,
       };
     });
+    this.computeHeights(extra);
     this.buildBuildingEdges();
     this.fitWidthsToBuildings();
+    this.addParking();
     this.degree = this.nodes.map(() => 0);
     for (const road of this.roads) {
       for (let i = 0; i < road.nodes.length - 1; i++) {
@@ -319,7 +327,10 @@ export class RoadNetwork {
         const b = this.nodes[bi]!;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
         if (len < 0.05) continue;
-        const s: Seg = { road, ai, bi, ax: a.x, az: a.z, bx: b.x, bz: b.z, tx: (b.x - a.x) / len, tz: (b.z - a.z) / len, len };
+        const s: Seg = {
+          road, ai, bi, ax: a.x, az: a.z, bx: b.x, bz: b.z, tx: (b.x - a.x) / len, tz: (b.z - a.z) / len, len,
+          ha: this.nodeH[ai]!, hb: this.nodeH[bi]!,
+        };
         this.segs.push(s);
         this.degree[ai]!++;
         this.degree[bi]!++;
@@ -334,7 +345,203 @@ export class RoadNetwork {
     this.buildCrossings();
     this.buildBarriers();
     this.start = this.pickStart();
+    this.buildBusStops(extra);
     this.buildStreetFurniture();
+  }
+
+  /** Height of a segment's road surface `u` metres from its start. */
+  static segH(s: Seg, u: number) {
+    return s.ha + (s.hb - s.ha) * (s.len > 0 ? u / s.len : 0);
+  }
+
+  /** True when no node of the road leaves ground level. */
+  isFlat(road: NetRoad) {
+    return road.nodes.every((n) => Math.abs(this.nodeH[n]!) < 0.05);
+  }
+
+  // ---------- heights (bridges, tunnels, ramps) ----------
+  private computeHeights(extra?: RawExtra) {
+    type S = { ax: number; az: number; bx: number; bz: number; road: number; a: number; b: number; layer: number };
+    const CELL = 60;
+    const grid = new Map<number, S[]>();
+    const cellsOf = (ax: number, az: number, bx: number, bz: number, f: (k: number) => void) => {
+      for (let cx = Math.floor(Math.min(ax, bx) / CELL); cx <= Math.floor(Math.max(ax, bx) / CELL); cx++)
+        for (let cz = Math.floor(Math.min(az, bz) / CELL); cz <= Math.floor(Math.max(az, bz) / CELL); cz++) f(hashKey(cx, cz));
+    };
+    const add = (s: S) =>
+      cellsOf(s.ax, s.az, s.bx, s.bz, (k) => {
+        let a = grid.get(k);
+        if (!a) grid.set(k, (a = []));
+        a.push(s);
+      });
+    for (const r of this.roads)
+      for (let i = 0; i < r.nodes.length - 1; i++) {
+        const a = this.nodes[r.nodes[i]!]!;
+        const b = this.nodes[r.nodes[i + 1]!]!;
+        add({ ax: a.x, az: a.z, bx: b.x, bz: b.z, road: r.id, a: r.nodes[i]!, b: r.nodes[i + 1]!, layer: r.layer });
+      }
+    const railPts = (extra?.rails ?? []).map((w) => {
+      const pts: Vec2[] = [];
+      for (let i = 0; i < w.p.length; i += 2) pts.push({ x: w.p[i]!, z: w.p[i + 1]! });
+      return pts;
+    });
+    railPts.forEach((pts, ri) => {
+      if (extra!.rails[ri]!.t !== 0) return; // only railways at ground level are crossed over
+      for (let i = 0; i < pts.length - 1; i++)
+        add({ ax: pts[i]!.x, az: pts[i]!.z, bx: pts[i + 1]!.x, bz: pts[i + 1]!.z, road: -1, a: -1, b: -1, layer: 0 });
+    });
+    /** Does the polyline cross (in plan) a road or railway on a lower layer? */
+    const crossesBelow = (pts: Vec2[], layer: number, self: number, roadsOnly = false) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i]!;
+        const q = pts[i + 1]!;
+        let hit = false;
+        cellsOf(p.x, p.z, q.x, q.z, (k) => {
+          if (hit) return;
+          for (const s of grid.get(k) ?? []) {
+            if (s.road === self && self >= 0) continue;
+            if (roadsOnly && s.road < 0) continue;
+            if (s.layer >= layer || s.layer < 0) continue;
+            if (segmentsCross(p.x, p.z, q.x, q.z, s.ax, s.az, s.bx, s.bz)) {
+              hit = true;
+              return;
+            }
+          }
+        });
+        if (hit) return true;
+      }
+      return false;
+    };
+    const pins = new Map<number, number>();
+    const pin = (n: number, h: number) => {
+      const old = pins.get(n);
+      if (old === undefined || Math.abs(h) > Math.abs(old)) pins.set(n, h);
+    };
+    const edges: GraphEdge[] = [];
+    for (const r of this.roads) {
+      const fast = this.isFast(r);
+      const pts = r.nodes.map((n) => this.nodes[n]!);
+      if (r.layer < 0) {
+        r.tunnel = true;
+        const d = (fast ? ELEV.TUNNEL_D : ELEV.TUNNEL_D_URBAN) * Math.min(2, -r.layer);
+        for (const n of r.nodes) pin(n, -d);
+      } else if (r.layer > 0) {
+        if (crossesBelow(pts, r.layer, r.id)) {
+          r.bridge = true;
+          for (const n of r.nodes) pin(n, ELEV.BRIDGE_H * Math.min(2, r.layer));
+        } else r.flatBridge = true;
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.z - pts[i]!.z);
+        edges.push({ a: r.nodes[i]!, b: r.nodes[i + 1]!, len, grade: fast ? ELEV.GRADE_FAST : ELEV.GRADE_URBAN });
+      }
+    }
+    this.nodeH = propagateHeights(this.nodes.length, edges, pins);
+
+    // railways: their own graph (ways joined at shared points), tunnels lowered, bridges over roads lifted
+    if (!extra) return;
+    const ids = new Map<string, number>();
+    const idOf = (p: Vec2) => {
+      const k = `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+      let i = ids.get(k);
+      if (i === undefined) ids.set(k, (i = ids.size));
+      return i;
+    };
+    const rNodes = railPts.map((pts) => pts.map(idOf));
+    const rPins = new Map<number, number>();
+    const rEdges: GraphEdge[] = [];
+    const bridges = extra.rails.map((w, ri) => w.t === 2 && crossesBelow(railPts[ri]!, 1, -1, true));
+    railPts.forEach((pts, ri) => {
+      const w = extra.rails[ri]!;
+      const ns = rNodes[ri]!;
+      if (w.t === 1) for (const n of ns) rPins.set(n, -ELEV.TUNNEL_D_URBAN);
+      if (bridges[ri]) for (const n of ns) rPins.set(n, ELEV.BRIDGE_H);
+      for (let i = 0; i < pts.length - 1; i++)
+        rEdges.push({ a: ns[i]!, b: ns[i + 1]!, len: Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.z - pts[i]!.z), grade: ELEV.GRADE_RAIL });
+    });
+    const rh = propagateHeights(ids.size, rEdges, rPins);
+    railPts.forEach((pts, ri) => {
+      this.rails.push({ pts, hs: rNodes[ri]!.map((n) => rh[n]!), tunnel: extra.rails[ri]!.t === 1, bridge: bridges[ri]! });
+    });
+  }
+
+  /** Parking strips on both sides of wide-enough residential / local streets at ground level (simulated: OSM rarely maps street parking). */
+  private addParking() {
+    const kinds = new Set(["residential", "tertiary", "unclassified"]);
+    for (const road of this.roads) {
+      if (!kinds.has(road.kind) || road.roundabout || road.layer !== 0 || !this.isFlat(road)) continue;
+      // a quarter of the streets without parking (yellow lines, loading zones, bus lanes...)
+      if (hash01(road.id * 13 + 5) < 0.25) continue;
+      const d: number[] = [];
+      let total = 0;
+      for (let i = 0; i < road.nodes.length - 1; i++) {
+        const a = this.nodes[road.nodes[i]!]!;
+        const b = this.nodes[road.nodes[i + 1]!]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        total += len;
+        for (let s = 2; s < len - 2; s += 5) d.push(this.wallDist(a.x + ((b.x - a.x) * s) / len, a.z + ((b.z - a.z) * s) / len, 14));
+      }
+      if (total < 50 || !d.length) continue;
+      d.sort((p, q) => p - q);
+      const p10 = d[Math.floor(d.length * 0.1)]!;
+      // façades must leave a pavement beyond the parked cars
+      if (p10 - 0.4 < road.hw + NET.PARK_W + 1.8) continue;
+      road.park = NET.PARK_W;
+      road.hw += NET.PARK_W;
+    }
+  }
+
+  /** OSM bus stops moved to the kerb of the nearest street, shelter facing the road. */
+  private buildBusStops(extra?: RawExtra) {
+    if (!extra) return;
+    for (const [x, z, name] of extra.busStops) {
+      const n = this.nearest(x, z, 0);
+      if (!n || this.isFast(n.seg.road) || n.d > n.seg.road.hw + 14 || this.junctionAt(x, z, 4, 0)) continue;
+      const s = n.seg;
+      const side = n.lat >= 0 ? 1 : -1; // right (1) or left of a→b
+      const nx = -s.tz * side;
+      const nz = s.tx * side;
+      const qx = s.ax + s.tx * n.u;
+      const qz = s.az + s.tz * n.u;
+      const off = s.road.hw + 1.3;
+      const bx = qx + nx * off;
+      const bz = qz + nz * off;
+      if (this.busStops.some((b) => Math.hypot(b.x - bx, b.z - bz) < 12)) continue;
+      if (this.pushOut(bx, bz, 0.8)) continue;
+      const laneOff = s.road.hw - s.road.park - NET.LANE_W;
+      this.busStops.push({ x: bx, z: bz, rotY: Math.atan2(-nx, -nz), name, roadX: qx + nx * laneOff, roadZ: qz + nz * laneOff });
+    }
+  }
+
+  /** Parked cars along parking strips, kept clear of junctions, crossings, stops and `exclude` points (deterministic). */
+  parkedCars(exclude: Vec2[] = []): ParkedCar[] {
+    if (this.parkedCache) return this.parkedCache;
+    const rng = mulberry32(5150);
+    const out: ParkedCar[] = [];
+    const near = (list: { x: number; z: number }[], x: number, z: number, d: number) => list.some((p) => Math.abs(p.x - x) < d && Math.abs(p.z - z) < d);
+    for (const s of this.segs) {
+      const r = s.road;
+      if (!r.park || s.len < 8) continue;
+      for (const side of [1, -1] as const) {
+        const off = r.hw - r.park / 2 - 0.05;
+        // two-way streets: the left-hand row faces the other way (parked with the traffic)
+        const back = r.oneway ? r.oneway === -1 : side === -1;
+        const yaw = back ? Math.atan2(-s.tx, -s.tz) : Math.atan2(s.tx, s.tz);
+        for (let u = 3.2; u < s.len - 3.2; u += NET.PARK_PITCH) {
+          const x = s.ax + s.tx * u - s.tz * off * side;
+          const z = s.az + s.tz * u + s.tx * off * side;
+          if (rng() < 0.3) continue; // free spaces
+          if (this.junctionAt(x, z, 5)) continue;
+          if (near(this.zebras, x, z, 7) || near(this.stopLines, x, z, 10) || near(this.busStops, x, z, 14)) continue;
+          if (near(this.lightPosts, x, z, 3) || near(this.signs, x, z, 3) || near(exclude, x, z, 45)) continue;
+          if (Math.hypot(x - this.start.x, z - this.start.z) < 25) continue;
+          if (this.pushOut(x, z, 1.1)) continue;
+          out.push({ x, z, yaw, color: PARKED_COLORS[Math.floor(rng() * PARKED_COLORS.length)]!, van: rng() < 0.12 });
+        }
+      }
+    }
+    this.parkedCache = out;
+    return out;
   }
 
   // ---------- spatial queries ----------
