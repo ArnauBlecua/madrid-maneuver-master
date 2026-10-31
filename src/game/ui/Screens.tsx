@@ -191,12 +191,12 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
   const title = mode === "exam" ? "Preparar examen" : mode === "practice" ? "Preparar práctica" : "Seleccionar coche";
   return (
     <Panel title={title} onBack={onBack}>
-      {mode === "practice" && (
+      {mode !== null && (
         <>
           <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Zona</h3>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
-            <Choice label="Sant Cugat · Centro" desc="Calles reales del centro de Sant Cugat del Vallès: Rambla del Celler, Rius i Taulet, Cerdanyola, Pl. d'Octavià…" selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
-            <Choice label="Circuito de práctica" desc="La ciudad de cuadrícula original, con la rotonda central y el recorrido de examen." selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
+            <Choice label="Sant Cugat · Centro" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Calles reales del centro de Sant Cugat del Vallès: Rambla del Celler, Rius i Taulet, Cerdanyola, Pl. d'Octavià…"} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
+            <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en batería." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
             <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
             <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
           </div>
@@ -209,12 +209,6 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
           )}
           <div className="mt-8" />
         </>
-      )}
-      {mode === "exam" && (
-        <p className="hud-panel mb-6 p-4 text-sm text-muted-foreground">
-          El examen se realiza en el <strong className="text-foreground">Circuito de práctica</strong>. Los recorridos de examen por Sant
-          Cugat llegarán en la próxima fase; mientras tanto puedes practicar allí en <strong className="text-foreground">Modo práctica</strong>.
-        </p>
       )}
       <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Transmisión</h3>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
