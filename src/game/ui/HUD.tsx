@@ -236,7 +236,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
           <div className="hud-panel px-4 py-2 text-right">
             <div className="font-display text-xs uppercase tracking-[0.2em] text-muted-foreground">Tiempo de examen</div>
             <div className="font-display text-3xl font-bold tabular-nums">{fmtTime(game.examTime)}</div>
-            <div className="text-xs text-muted-foreground">Duración prevista {fmtTime(EVALUATION_CONFIG.examTargetSeconds)}</div>
+            <div className="text-xs text-muted-foreground">Duración prevista {fmtTime(game.examTarget)}</div>
           </div>
         )}
         {!exam && (

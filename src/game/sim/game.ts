@@ -317,6 +317,11 @@ export class Game {
     return this.map.id === "circuito" ? EVALUATION_CONFIG.examMaxSeconds : EVALUATION_CONFIG.examMaxSecondsRealStreets;
   }
 
+  /** Expected exam duration for the active map (seconds). */
+  get examTarget() {
+    return this.map.id === "circuito" ? EVALUATION_CONFIG.examTargetSeconds : EVALUATION_CONFIG.examTargetSecondsRealStreets;
+  }
+
   get currentLeg() {
     return this.mode === "exam" ? this.route[this.legIndex] ?? null : null;
   }

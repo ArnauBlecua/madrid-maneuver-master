@@ -6,7 +6,8 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [ ] Phase 2 — PRACTICAR APARCAMIENTO (parallel, perpendicular fwd/rev, leaving a space), parking evaluation, guides in practice only (waits on user go-ahead)
 - [x] Phase 3 — Sant Cugat del Vallès real road network from OpenStreetMap (centre), zone choice in practice setup (Residencial / Rotondas shown as unavailable)
 - [x] Fix: AI cars freezing face to face / at junctions
-- [ ] Phase 4 — Sant Cugat exam routes, richer examiner instructions, clickable fault locations on a map (waits on user go-ahead)
+- [x] Phase 4a — Sant Cugat exam route on real streets (generated instructions, pull-over at the kerb, 25 min limit)
+- [ ] Phase 4b — Results with transmission/camera and clickable fault locations on a map (waits on user go-ahead)
 - [ ] Later — full main menu rework (EXAMEN PRÁCTICO, CONDUCCIÓN LIBRE, …), extra faults (inappropriate gear, unsafe reversing, lane position)
 
 ## Controllers brief (separate track)
