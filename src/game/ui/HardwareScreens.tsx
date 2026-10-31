@@ -231,7 +231,8 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
           return;
         }
         const v = best.device.axes[best.axis] ?? 0;
-        setListen({ ...l, phase: "press", device: best.device.id, axis: best.axis, base, extreme: v, last: v, stableSince: now });
+        listenRef.current = { ...l, phase: "press", device: best.device.id, axis: best.axis, base, extreme: v, last: v, stableSince: now };
+        setListen(listenRef.current);
         return;
       }
       // pedal: track the deepest point, finish once released and steady
@@ -262,7 +263,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
   const resolved = resolveInput(devices, cfg);
   const isListening = (t: Target) => !!listen && JSON.stringify(listen.target) === JSON.stringify(t);
 
-  const AssignButton = ({ target }: { target: Target }) =>
+  const assignButton = (target: Target) =>
     isListening(target) ? (
       <button className="btn btn-primary px-3 py-1.5 text-sm" onClick={() => setListen(null)}>
         <X className="h-4 w-4" /> Cancelar
@@ -293,7 +294,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
                 Invertir
               </button>
             )}
-            <AssignButton target={{ kind: "pedal", pedal: k }} />
+            {assignButton({ kind: "pedal", pedal: k })}
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -361,7 +362,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
                 Invertir
               </button>
             )}
-            <AssignButton target={{ kind: "steer" }} />
+            {assignButton({ kind: "steer" })}
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -416,7 +417,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
             <div key={s} className={`flex flex-col items-center gap-2 rounded-md border p-2 ${active ? "border-primary bg-primary/15" : "border-border"}`}>
               <span className="font-display text-3xl font-extrabold">{SLOT_LABEL[s]}</span>
               <span className="text-center text-[11px] text-muted-foreground">{b ? `Botón ${b.button}` : "—"}</span>
-              <AssignButton target={{ kind: "shifter", slot: s }} />
+              {assignButton({ kind: "shifter", slot: s })}
             </div>
           );
         })}
@@ -443,7 +444,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}
-                <AssignButton target={{ kind: "action", action: a }} />
+                {assignButton({ kind: "action", action: a })}
               </span>
             </div>
           );
