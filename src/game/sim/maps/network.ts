@@ -538,11 +538,22 @@ export class RoadNetwork {
 
   private addLine(x: number, z: number, t: Vec2, road: NetRoad, junction: Junction | null, group: LightGroup, name: string) {
     this.stopLines.push({ x, z, tx: t.x, tz: t.z, hw: road.hw, junction, group, name });
-    const sx = x + -t.z * (road.hw + 0.9);
-    const sz = z + t.x * (road.hw + 0.9);
+    const { x: sx, z: sz } = this.postSpot(x, z, t, road.hw);
     const rotY = Math.atan2(-t.x, -t.z);
     if (junction) this.lightPosts.push({ junction, group, x: sx, z: sz, rotY });
     else this.signs.push({ kind: "stop", x: sx, z: sz, rotY });
+  }
+
+  /** Kerbside spot for a sign / signal post: right of the line, moved back if that would be on a carriageway. */
+  private postSpot(x: number, z: number, t: Vec2, hw: number): Vec2 {
+    for (const back of [0, 2, 4, 6, 9, 12]) {
+      for (const extra of [0.9, 1.6, 2.4]) {
+        const px = x - t.x * back - t.z * (hw + extra);
+        const pz = z - t.z * back + t.x * (hw + extra);
+        if (this.surfaceAt(px, pz) !== "road") return { x: px, z: pz };
+      }
+    }
+    return { x: x - t.z * (hw + 0.9), z: z + t.x * (hw + 0.9) };
   }
 
   private buildSignals() {
@@ -627,7 +638,8 @@ export class RoadNetwork {
       const tan = this.tangentAt(road, k);
       const sign = road.oneway === -1 ? -1 : 1;
       const t = { x: tan.x * sign, z: tan.z * sign };
-      this.signs.push({ kind: "yield", x: p.x - t.z * (road.hw + 0.9), z: p.z + t.x * (road.hw + 0.9), rotY: Math.atan2(-t.x, -t.z) });
+      const spot = this.postSpot(p.x, p.z, t, road.hw);
+      this.signs.push({ kind: "yield", x: spot.x, z: spot.z, rotY: Math.atan2(-t.x, -t.z) });
     }
   }
 
