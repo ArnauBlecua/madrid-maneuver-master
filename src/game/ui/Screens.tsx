@@ -284,7 +284,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="hud-panel p-4">
       <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">{label}</div>
-      <div className="font-display text-4xl font-bold">{value}</div>
+      <div className={`font-display font-bold ${typeof value === "string" && value.length > 8 ? "text-2xl leading-10" : "text-4xl"}`}>{value}</div>
     </div>
   );
 }
