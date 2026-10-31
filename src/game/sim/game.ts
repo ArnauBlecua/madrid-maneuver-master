@@ -16,7 +16,7 @@ import {
   type Junction,
   type Vec2,
 } from "./world";
-import { AI, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
+import { AI, VEHICLE, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
 import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
@@ -486,7 +486,7 @@ export class Game {
     const player: RoadUser = { x: this.car.x, z: this.car.z, y: this.carY, half: 2.1 };
     for (const a of this.ai) {
       const others: RoadUser[] = [player];
-      for (const b of this.ai) if (b !== a) others.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: AI_HALF[b.kind] });
+      for (const b of this.ai) if (b !== a) others.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: VEHICLE[b.kind].half });
       stepAI(a, others, this.peds, this.t, dt, this.map.aiEnv);
     }
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
