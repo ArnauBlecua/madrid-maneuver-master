@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
-import { NET, offsetPolyline, type RoadNetwork } from "../sim/maps/network";
+import { NET, RoadNetwork, offsetPolyline } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
@@ -374,8 +374,8 @@ function Kerbs({ net }: { net: RoadNetwork }) {
           // skip where this edge runs into another carriageway or a junction mouth
           const ex = sg.ax + sg.tx * um + nx * (o1 + 0.3 * side);
           const ez = sg.az + sg.tz * um + nz * (o1 + 0.3 * side);
-          if (net.surfaceAt(ex, ez) === "road") continue;
-          const P = (u: number, o: number, y: number) => [sg.ax + sg.tx * u + nx * o, y, sg.az + sg.tz * u + nz * o];
+          if (net.surfaceAt(ex, ez, RoadNetwork.segH(sg, um)) === "road") continue;
+          const P = (u: number, o: number, y: number) => [sg.ax + sg.tx * u + nx * o, y + RoadNetwork.segH(sg, u), sg.az + sg.tz * u + nz * o];
           // top face, then the face towards the road (material is double-sided, normals set explicitly)
           quad(P(u0, o0, H), P(u0, o1, H), P(u1, o1, H), P(u1, o0, H), [0, 1, 0]);
           quad(P(u0, o0, 0.02), P(u1, o0, 0.02), P(u1, o0, H), P(u0, o0, H), [-nx * side, 0, -nz * side]);
