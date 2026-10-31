@@ -80,6 +80,7 @@ const CONTROLS: [string[], string][] = [
 export function ControlsScreen({ onBack }: { onBack: () => void }) {
   return (
     <Panel title="Controles" onBack={onBack}>
+
       <div className="hud-panel divide-y divide-border">
         {CONTROLS.map(([keys, label]) => (
           <div key={label} className="flex items-center justify-between px-5 py-3">
@@ -91,6 +92,26 @@ export function ControlsScreen({ onBack }: { onBack: () => void }) {
             </span>
           </div>
         ))}
+      </div>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="hud-panel divide-y divide-border">
+          <h3 className="px-5 pt-4 pb-2 font-display text-xl font-bold uppercase text-primary">Coche manual</h3>
+          {GEAR_CONTROLS_MANUAL.map(([keys, label]) => (
+            <ControlRow key={label} keys={keys} label={label} />
+          ))}
+        </div>
+        <div className="hud-panel divide-y divide-border">
+          <h3 className="px-5 pt-4 pb-2 font-display text-xl font-bold uppercase text-primary">Coche automático</h3>
+          {GEAR_CONTROLS_AUTO.map(([keys, label]) => (
+            <ControlRow key={label} keys={keys} label={label} />
+          ))}
+          <p className="px-5 py-3 text-sm text-muted-foreground">Las marchas suben y bajan solas. Pulsa W para salir de P.</p>
+        </div>
+      </div>
+      <div className="mt-4 hud-panel p-5 text-muted-foreground">
+        <span className="font-display font-bold uppercase text-foreground">Cómo salir con el manual: </span>
+        pisa el embrague (mantén Shift), mete primera (1), mantén W y suelta Shift. Si sueltas el embrague sin dar gas, el motor
+        se cala. Al frenar hasta parar, pisa también el embrague.
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <div className="hud-panel p-5">
