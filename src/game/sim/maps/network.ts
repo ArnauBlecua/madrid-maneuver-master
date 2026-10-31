@@ -619,9 +619,9 @@ export class RoadNetwork {
         if (len < 0.05) continue;
         const tx = (bx - ax) / len;
         const tz = (bz - az) / len;
-        // left normal of a clockwise ring points outwards
-        const nx = tz * outSign * -1;
-        const nz = -tx * outSign * -1;
+        // for a clockwise ring (seen from above) the outward normal is (tz, -tx)
+        const nx = tz * outSign;
+        const nz = -tx * outSign;
         this.buildingEdges.insert({ ax, az, tx, tz, len, nx, nz }, Math.min(ax, bx) - 2, Math.min(az, bz) - 2, Math.max(ax, bx) + 2, Math.max(az, bz) + 2);
       }
     }
