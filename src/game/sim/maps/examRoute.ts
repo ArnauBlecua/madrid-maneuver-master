@@ -219,7 +219,7 @@ export function revisits(pts: Vec2[]): boolean {
   for (let i = 0; i < samples.length; i++)
     for (let j = 0; j < i; j++) {
       if (samples[i]!.s - samples[j]!.s < 150) break; // later samples are even closer along the route
-      if (Math.hypot(samples[i]!.p.x - samples[j]!.p.x, samples[i]!.p.z - samples[j]!.p.z) < 14) return true;
+      if (Math.hypot(samples[i]!.p.x - samples[j]!.p.x, samples[i]!.p.z - samples[j]!.p.z) < 30) return true;
     }
   return false;
 }
