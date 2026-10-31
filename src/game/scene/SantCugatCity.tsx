@@ -243,7 +243,9 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
       const contour: THREE.Vector2[] = [];
       for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(p[i * 2]!, p[i * 2 + 1]!));
       for (const f of THREE.ShapeUtils.triangulateShape(contour, [])) {
-        let [a, bb, cc] = f.map((i) => contour[i]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+        const a = contour[f[0]!]!;
+        let bb = contour[f[1]!]!;
+        let cc = contour[f[2]!]!;
         // upward normal needs (b-a)×(c-a) with positive Y: (bz-az)(cx-ax) - (bx-ax)(cz-az) > 0
         if ((bb.y - a.y) * (cc.x - a.x) - (bb.x - a.x) * (cc.y - a.y) < 0) [bb, cc] = [cc, bb];
         for (const v of [a, bb, cc]) push(v.x, h, v.y, 0, 1, 0, 0.06, 0.06, roof);
