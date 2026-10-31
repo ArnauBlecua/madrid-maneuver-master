@@ -109,6 +109,8 @@ function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
 }
 
 /** Builds the deterministic Sant Cugat itinerary: start edge → 3 main streets → a calm street to pull over. */
+export const DIAG: Record<string, number> = {};
+const d = (k: string) => (DIAG[k] = (DIAG[k] ?? 0) + 1);
 export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[]; features: ExamFeatures } | null {
   const rng = mulberry32(seed);
   const usable = (e: Edge) => net.scc.has(e.from) && net.scc.has(e.to) && !e.road.roundabout;
@@ -135,6 +137,7 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
       if (g === last) continue;
       const mid = net.routeBack(last, g);
       if (!mid) {
+        d("noroute");
         ok = false;
         break;
       }
@@ -142,12 +145,12 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     }
     if (!ok) continue;
     // drive every street segment only once, and never straight back the way we came
-    if (new Set(edges).size !== edges.length) continue;
+    if (new Set(edges).size !== edges.length) { d('dup'); continue; }
     const rp = routePoints(net, edges);
-    if (revisits(rp) || hasUTurn(net, rp)) continue;
+    if (revisits(rp)) { d('rev'); continue; } if (hasUTurn(net, rp)) { d('u'); continue; }
     const f = countFeatures(net, edges);
-    if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) continue;
-    if (f.roundabouts < 1 || f.turns < 5) continue;
+    if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) { d('len' + Math.round(f.length/500)); continue; }
+    if (f.roundabouts < 1 || f.turns < 5) { d('feat'); continue; }
     const score =
       f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 10) * 0.3 - Math.max(0, f.turns - 12) * 0.5 -
       Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
