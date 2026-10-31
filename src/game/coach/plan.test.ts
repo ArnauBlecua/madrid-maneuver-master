@@ -44,3 +44,10 @@ describe("practice plan helpers", () => {
     expect(plan?.sesiones[0]?.duracionMin).toBe(90);
   });
 });
+
+describe("session titles", () => {
+  it("drops the model's own numbering so the UI doesn't show it twice", () => {
+    const plan = normalizePlan({ resumen: "R", prioridades: [], consejoExamen: "", sesiones: [{ titulo: "1. STOP y embrague", objetivo: "", modo: "practica", duracionMin: 20, ejercicios: ["a"], criterioExito: "" }] });
+    expect(plan?.sesiones[0]?.titulo).toBe("STOP y embrague");
+  });
+});

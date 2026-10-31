@@ -91,7 +91,7 @@ export function normalizePlan(raw: unknown): PracticePlan | null {
   const sesiones = (Array.isArray(r.sesiones) ? r.sesiones : [])
     .slice(0, PLAN_LIMITS.MAX_SESSIONS)
     .map((s: RawSession | null) => ({
-      titulo: str(s?.titulo, 120),
+      titulo: str(s?.titulo, 120).replace(/^(sesi[oó]n\s*)?\d+\s*[.:)·-]\s*/i, ""),
       objetivo: str(s?.objetivo, 400),
       modo: s?.modo === "examen" ? ("examen" as const) : ("practica" as const),
       duracionMin: Math.min(90, Math.max(5, Math.round(Number(s?.duracionMin) || 20))),

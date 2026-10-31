@@ -82,7 +82,7 @@ export function CoachScreen({ history, onBack, onPractice, onExam }: { history: 
               const top = aggregateFaults([toSubmitted(h)]).slice(0, 3);
               return (
                 <label key={h.date} className="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-secondary/40">
-                  <input type="checkbox" className="mt-1.5 h-5 w-5 accent-[hsl(var(--primary))]" checked={selected.has(h.date)} onChange={() => toggle(h.date)} disabled={busy} />
+                  <input type="checkbox" className="mt-1.5 h-5 w-5 accent-primary" checked={selected.has(h.date)} onChange={() => toggle(h.date)} disabled={busy} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-3">
                       <span className={`font-display text-lg font-bold ${h.apto ? "text-success" : "text-destructive"}`}>{h.apto ? "APTO" : "NO APTO"}</span>
