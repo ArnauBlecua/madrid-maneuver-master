@@ -2,13 +2,13 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
-import { NET, RoadNetwork, offsetPolyline } from "../sim/maps/network";
+import { NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
 import { Flat, GROUND_STENCIL } from "./geom";
 import { Structures } from "./Structures";
-import { BusStops, ParkedCars } from "./StreetLife";
+import { BusStops } from "./StreetLife";
 import type { PaintRect, RoadText } from "./markings";
 
 const FACADES = ["#ecdcb4", "#dca36b", "#f3e9d4", "#c98a5c", "#efe0a6", "#e7c6a3", "#bfc9b2", "#f5f0e6", "#d9b58c", "#e9b98f"];
@@ -392,7 +392,7 @@ function parkTrees(net: RoadNetwork): Vec2[] {
 export function SantCugatCity() {
   const net = useMemo(() => santCugatNetwork(), []);
   const trees = useMemo(() => [...net.streetTrees, ...parkTrees(net)], [net]);
-  const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, rotY: s.rotY })), [net]);
+  const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, y: s.y, rotY: s.rotY })), [net]);
   return (
     <group>
       <Ground net={net} />
@@ -404,6 +404,8 @@ export function SantCugatCity() {
       <Kerbs net={net} />
       <Lamps net={net} />
       <Barriers net={net} />
+      <Structures net={net} />
+      <BusStops net={net} />
     </group>
   );
 }

@@ -186,7 +186,7 @@ export function TrafficLights({ game }: { game: Game }) {
   return (
     <>
       {posts.map((p, i) => (
-        <group key={i} position={[p.x, 0, p.z]} rotation={[0, p.rotY, 0]}>
+        <group key={i} position={[p.x, p.y ?? 0, p.z]} rotation={[0, p.rotY, 0]}>
           <mesh material={pole} position={[0, 1.6, 0]} castShadow>
             <cylinderGeometry args={[0.07, 0.07, 3.2, 8]} />
           </mesh>
