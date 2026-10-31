@@ -263,16 +263,18 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
   const resolved = resolveInput(devices, cfg);
   const isListening = (t: Target) => !!listen && JSON.stringify(listen.target) === JSON.stringify(t);
 
-  const assignButton = (target: Target) =>
-    isListening(target) ? (
-      <button className="btn btn-primary px-3 py-1.5 text-sm" onClick={() => setListen(null)}>
-        <X className="h-4 w-4" /> Cancelar
+  const assignButton = (target: Target, compact = false) => {
+    const size = compact ? "w-full justify-center px-1 py-1 text-xs" : "px-3 py-1.5 text-sm";
+    return isListening(target) ? (
+      <button className={`btn btn-primary ${size}`} onClick={() => setListen(null)}>
+        <X className="h-4 w-4" /> {compact ? "" : "Cancelar"}
       </button>
     ) : (
-      <button className="btn btn-ghost px-3 py-1.5 text-sm" onClick={() => start(target)} disabled={!!listen}>
-        <Crosshair className="h-4 w-4" /> Asignar
+      <button className={`btn btn-ghost ${size}`} onClick={() => start(target)} disabled={!!listen} aria-label="Asignar">
+        <Crosshair className="h-4 w-4" /> {compact ? "" : "Asignar"}
       </button>
     );
+  };
 
   const pedalRow = (k: PedalKey) => {
     const p = cfg[k];
@@ -417,7 +419,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
             <div key={s} className={`flex flex-col items-center gap-2 rounded-md border p-2 ${active ? "border-primary bg-primary/15" : "border-border"}`}>
               <span className="font-display text-3xl font-extrabold">{SLOT_LABEL[s]}</span>
               <span className="text-center text-[11px] text-muted-foreground">{b ? `Botón ${b.button}` : "—"}</span>
-              {assignButton({ kind: "shifter", slot: s })}
+              {assignButton({ kind: "shifter", slot: s }, true)}
             </div>
           );
         })}
@@ -482,7 +484,7 @@ export function DiagnosticScreen({ onBack, onCalibrate }: { onBack: () => void; 
       </div>
       <h3 className="font-display text-2xl font-bold uppercase">Lo que recibe el coche</h3>
       <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
-        {stat("Dirección", `${Math.round(-i.steer * 100)}%`, -i.steer, true)}
+        {stat("Dirección", i.steer === 0 ? "0%" : `${Math.round(Math.abs(i.steer) * 100)}% ${i.steer > 0 ? "izq." : "der."}`, -i.steer, true)}
         {stat("Ángulo volante", i.wheelAngleDeg == null ? "—" : `${Math.round(i.wheelAngleDeg)}°`)}
         {stat("Acelerador", `${Math.round(i.throttle * 100)}%`, i.throttle)}
         {stat("Freno", `${Math.round(i.brake * 100)}%`, i.brake)}
