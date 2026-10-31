@@ -106,7 +106,7 @@ export const NET = {
   LANE_W: 1.7, // half-width per lane
   EDGE_MARGIN: 0.6,
   LINE_BACK: 7, // stop line distance before a signalled junction node
-  CORNER_INSET: 1.5, // junction disc radius = junction radius - inset
+  CORNER_INSET: 0.5, // junction disc radius = junction radius - inset (rounded kerbs)
 };
 
 const hashKey = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
