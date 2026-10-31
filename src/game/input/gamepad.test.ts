@@ -41,3 +41,39 @@ describe("gamepad mapping", () => {
     expect(justPressed(now, now)).toEqual([]);
   });
 });
+
+import { Game } from "../sim/game";
+
+describe("analog controller driving", () => {
+  const drive = (throttle: number) => {
+    const g = new Game();
+    g.transmission = "automatic";
+    g.start("practice");
+    g.ai = [];
+    g.pad = { steer: 0, throttle, brake: 0, clutch: false, handbrake: false };
+    g.sim(3);
+    return g.car.speed;
+  };
+  it("half trigger accelerates less than full trigger", () => {
+    const half = drive(0.5);
+    const full = drive(1);
+    expect(half).toBeGreaterThan(1);
+    expect(full).toBeGreaterThan(half * 1.3);
+  });
+  it("a partial stick input steers gently, not to full lock", () => {
+    const g = new Game();
+    g.start("practice");
+    g.pad = { steer: 0.3, throttle: 0, brake: 0, clutch: false, handbrake: false };
+    g.sim(2);
+    expect(g.car.steer).toBeGreaterThan(0.05);
+    expect(g.car.steer).toBeLessThan(0.62 * 0.5);
+  });
+  it("hazard lights do not count as signalling a turn", () => {
+    const g = new Game();
+    g.start("practice");
+    g.toggleHazard();
+    g.sim(1);
+    expect(g.lastLeftOn).toBe(-99);
+    expect(g.lastRightOn).toBe(-99);
+  });
+});
