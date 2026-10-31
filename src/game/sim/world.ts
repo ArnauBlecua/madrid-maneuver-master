@@ -172,17 +172,22 @@ export const PARK_TARGET = { x0: -126.4, x1: -124.6, z0: 69.8, z1: 78.2 };
 // ---------- Pedestrian crossings ----------
 export interface Crossing {
   id: string;
-  road: Road;
+  road?: Road; // circuit crossings only
   along: number;
   x: number;
   z: number;
+  /** Unit road direction through the crossing. */
+  tx: number;
+  tz: number;
+  /** Road half width at the crossing. */
+  hw: number;
 }
 
 function mkCrossing(id: string, roadId: string, along: number): Crossing {
   const road = roadById(roadId);
   return road.axis === "v"
-    ? { id, road, along, x: road.c, z: along }
-    : { id, road, along, x: along, z: road.c };
+    ? { id, road, along, x: road.c, z: along, tx: 0, tz: 1, hw: RW }
+    : { id, road, along, x: along, z: road.c, tx: 1, tz: 0, hw: RW };
 }
 
 export const CROSSINGS: Crossing[] = [
@@ -196,7 +201,9 @@ export const CROSSING_HALF = 2; // half length of zebra along the road
 
 /** Position in crossing-local coordinates: along (road direction) and cross (across the road). */
 export function crossingLocal(c: Crossing, x: number, z: number) {
-  return c.road.axis === "v" ? { along: z - c.z, cross: x - c.x } : { along: x - c.x, cross: z - c.z };
+  const dx = x - c.x;
+  const dz = z - c.z;
+  return { along: dx * c.tx + dz * c.tz, cross: dx * c.tz - dz * c.tx };
 }
 
 // ---------- Speed limits ----------

@@ -1,0 +1,106 @@
+import xml.etree.ElementTree as ET, json, math
+t=ET.parse('map.osm').getroot()
+LAT0,LON0=41.47357,2.08580  # Plaça d'Octavià (monastery)
+KX=math.cos(math.radians(LAT0))*111320; KZ=110574
+B=dict(lat0=41.4662,lat1=41.4783,lon0=2.0755,lon1=2.0935)
+def P(lat,lon): return ((lon-LON0)*KX, -(lat-LAT0)*KZ)
+X0,Z1=P(B['lat0'],B['lon0']); X1,Z0=P(B['lat1'],B['lon1'])
+nodes={};ntags={}
+for n in t.iter('node'):
+    nodes[n.get('id')]=P(float(n.get('lat')),float(n.get('lon')))
+    tg={x.get('k'):x.get('v') for x in n.iter('tag')}
+    if tg: ntags[n.get('id')]=tg
+ways=[]
+for w in t.iter('way'):
+    tg={x.get('k'):x.get('v') for x in w.iter('tag')}
+    ways.append(([x.get('ref') for x in w.iter('nd')],tg))
+inside=lambda p: X0<=p[0]<=X1 and Z0<=p[1]<=Z1
+DRIVE={'primary','secondary','tertiary','residential','unclassified','living_street','primary_link','secondary_link','tertiary_link'}
+idx={};outn=[]
+def ni(ref,pt=None):
+    key=ref if pt is None else ('cut',ref,round(pt[0],1),round(pt[1],1))
+    if key not in idx:
+        p=pt if pt is not None else nodes[ref]
+        idx[key]=len(outn); outn.append([round(p[0],1),round(p[1],1)])
+    return idx[key]
+def clip(a,b):
+    # point where segment a->b leaves the box (a inside, b outside)
+    lo,hi=0.0,1.0
+    for _ in range(30):
+        m=(lo+hi)/2; q=(a[0]+(b[0]-a[0])*m,a[1]+(b[1]-a[1])*m)
+        if inside(q): lo=m
+        else: hi=m
+    return (a[0]+(b[0]-a[0])*lo,a[1]+(b[1]-a[1])*lo)
+roads=[];peds=[]
+for refs,tg in ways:
+    h=tg.get('highway')
+    if not h: continue
+    acc=tg.get('motor_vehicle') or tg.get('access')
+    drive = h in DRIVE and acc not in ('no','private') and tg.get('area')!='yes'
+    ped = h in ('pedestrian','footway') and tg.get('footway') not in ('crossing','sidewalk')
+    if not (drive or ped): continue
+    pts=[nodes[r] for r in refs if r in nodes]
+    if len(pts)<2: continue
+    # split into inside runs
+    runs=[];cur=[]
+    for i,r in enumerate(refs):
+        p=nodes[r]
+        if inside(p):
+            if not cur and i>0 and not inside(nodes[refs[i-1]]):
+                cur.append(ni(refs[i-1],clip(p,nodes[refs[i-1]])))
+            cur.append(ni(r))
+        else:
+            if cur:
+                cur.append(ni(r,clip(nodes[refs[i-1]],p))); runs.append(cur); cur=[]
+    if cur: runs.append(cur)
+    for run in runs:
+        if len(run)<2: continue
+        if drive:
+            ow=tg.get('oneway'); jn=tg.get('junction')
+            o=1 if ow in('yes','1','true') or jn in('roundabout','circular') else (-1 if ow=='-1' else 0)
+            ms=tg.get('maxspeed'); ms=int(ms) if ms and ms.isdigit() else None
+            ln=tg.get('lanes'); ln=int(ln) if ln and ln.isdigit() else None
+            roads.append(dict(n=tg.get('name',''),h=h,o=o,l=ln,s=ms,r=1 if jn in('roundabout','circular') else 0,p=run))
+        else:
+            peds.append(dict(n=tg.get('name',''),p=run))
+used=set(i for r in roads for i in r['p'])
+rev={v:k for k,v in idx.items() if not isinstance(k,tuple)}
+sig=[];stop=[];gw=[];cross=[]
+for i in used:
+    ref=rev.get(i)
+    if not ref or ref not in ntags: continue
+    tg=ntags[ref]; h=tg.get('highway')
+    if h=='traffic_signals': sig.append(i)
+    elif h=='stop': stop.append(i)
+    elif h=='give_way': gw.append(i)
+    elif h=='crossing' or tg.get('crossing'):
+        c=tg.get('crossing'); cm=tg.get('crossing:markings')
+        if c in ('zebra','marked','uncontrolled') or tg.get('crossing_ref')=='zebra' or cm in('zebra','yes'): cross.append([i,1])
+        elif c=='traffic_signals': cross.append([i,2])
+        else: cross.append([i,0])
+blds=[];parks=[]
+def poly(refs):
+    pts=[nodes[r] for r in refs if r in nodes]
+    if len(pts)<4: return None
+    if not any(inside(p) for p in pts): return None
+    if not all(X0-60<=p[0]<=X1+60 and Z0-60<=p[1]<=Z1+60 for p in pts): return None
+    pts=pts[:-1] if pts[0]==pts[-1] else pts
+    out=[]
+    for p in pts: out+= [round(p[0],1),round(p[1],1)]
+    return out
+for refs,tg in ways:
+    if 'building' in tg and refs[0]==refs[-1]:
+        pp=poly(refs)
+        if not pp: continue
+        lv=tg.get('building:levels'); lv=int(lv) if lv and lv.isdigit() else None
+        k=tg.get('building'); k='church' if k in('church','cathedral','monastery') or tg.get('amenity')=='place_of_worship' else ''
+        blds.append(dict(p=pp,l=lv,k=k,n=tg.get('name','')))
+    elif (tg.get('leisure') in('park','garden','playground') or tg.get('landuse') in('grass','meadow','forest','recreation_ground')) and refs[0]==refs[-1]:
+        pp=poly(refs)
+        if pp: parks.append(pp)
+data=dict(attribution='© OpenStreetMap contributors (ODbL)',origin=dict(lat=LAT0,lon=LON0),bounds=dict(x0=round(X0,1),x1=round(X1,1),z0=round(Z0,1),z1=round(Z1,1)),
+ nodes=outn,roads=roads,peds=peds,signals=sig,stops=stop,giveways=gw,crossings=cross,buildings=blds,parks=parks)
+s=json.dumps(data,separators=(',',':'),ensure_ascii=False)
+open('santcugat.json','w').write(s)
+print(len(s)//1024,'KB',len(outn),'nodes',len(roads),'roads',len(peds),'peds',len(blds),'blds',len(parks),'parks',len(sig),len(stop),len(gw),len(cross), data['bounds'])
+from collections import Counter;print(Counter(c[1] for c in cross))
