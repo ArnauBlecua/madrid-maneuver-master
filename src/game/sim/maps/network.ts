@@ -11,6 +11,7 @@ export interface RawRoad {
   l: number | null; // lanes tag
   s: number | null; // maxspeed tag
   r: number; // 1 = roundabout
+  y?: number; // OSM layer (bridges > 0, tunnels < 0)
   p: number[]; // node indices
 }
 export interface RawBuilding {
@@ -109,6 +110,45 @@ export const NET = {
   CORNER_INSET: 0.5, // junction disc radius = junction radius - inset (rounded kerbs)
 };
 
+/** Minimal binary min-heap of [priority, value] pairs (Dijkstra open set). */
+export class MinHeap {
+  private a: [number, number][] = [];
+  get size() {
+    return this.a.length;
+  }
+  push(p: number, v: number) {
+    const a = this.a;
+    a.push([p, v]);
+    let i = a.length - 1;
+    while (i > 0) {
+      const j = (i - 1) >> 1;
+      if (a[j]![0] <= a[i]![0]) break;
+      [a[i], a[j]] = [a[j]!, a[i]!];
+      i = j;
+    }
+  }
+  pop(): [number, number] {
+    const a = this.a;
+    const top = a[0]!;
+    const last = a.pop()!;
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < a.length && a[l]![0] < a[m]![0]) m = l;
+        if (r < a.length && a[r]![0] < a[m]![0]) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m]!, a[i]!];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
 const hashKey = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 
 class SpatialHash<T> {
@@ -200,12 +240,15 @@ export class RoadNetwork {
     this.nodes = raw.nodes.map((n) => ({ x: n[0]!, z: n[1]! }));
     this.roads = raw.roads.map((r, id) => {
       const oneway = (r.o === 1 ? 1 : r.o === -1 ? -1 : 0) as 0 | 1 | -1;
-      const major = r.h.startsWith("primary") || r.h.startsWith("secondary");
+      const major = r.h.startsWith("primary") || r.h.startsWith("secondary") || r.h === "motorway" || r.h === "trunk";
       const lanes = Math.max(1, r.l ?? (oneway ? (major ? 2 : 1) : 2));
       let hw = lanes * NET.LANE_W + NET.EDGE_MARGIN;
       if (r.r) hw = Math.max(hw, 3.2);
       const perDir = oneway ? lanes : lanes / 2;
-      const generic = r.h === "living_street" ? 20 : perDir >= 2 ? 50 : 30;
+      const fast = r.h === "motorway" || r.h === "trunk";
+      const link = r.h === "motorway_link" || r.h === "trunk_link";
+      // generic limits: autopista/autovía 120, slip roads (simulated) 80, urban by lanes per direction
+      const generic = fast ? 120 : link ? 80 : r.h === "living_street" ? 20 : perDir >= 2 ? 50 : 30;
       return {
         id, name: r.n, kind: r.h, oneway, lanes, hw,
         limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
@@ -246,7 +289,10 @@ export class RoadNetwork {
     for (const s of this.segHash.at(x, z)) {
       const r = segDist(s, x, z);
       const e = r.d - s.road.hw;
-      if (e < bestEdge) {
+      // overlapping carriageways (junction mouths, bridges over streets): prefer the faster road, so a
+      // motorway over a 30 km/h street never inherits the street's limit
+      const covers = e <= 0 && bestEdge <= 0;
+      if (covers ? s.road.limit > best!.seg.road.limit || (s.road.limit === best!.seg.road.limit && e < bestEdge) : e < bestEdge) {
         bestEdge = e;
         best = { seg: s, ...r };
       }
@@ -492,11 +538,22 @@ export class RoadNetwork {
 
   private addLine(x: number, z: number, t: Vec2, road: NetRoad, junction: Junction | null, group: LightGroup, name: string) {
     this.stopLines.push({ x, z, tx: t.x, tz: t.z, hw: road.hw, junction, group, name });
-    const sx = x + -t.z * (road.hw + 0.9);
-    const sz = z + t.x * (road.hw + 0.9);
+    const { x: sx, z: sz } = this.postSpot(x, z, t, road.hw);
     const rotY = Math.atan2(-t.x, -t.z);
     if (junction) this.lightPosts.push({ junction, group, x: sx, z: sz, rotY });
     else this.signs.push({ kind: "stop", x: sx, z: sz, rotY });
+  }
+
+  /** Kerbside spot for a sign / signal post: right of the line, moved back if that would be on a carriageway. */
+  private postSpot(x: number, z: number, t: Vec2, hw: number): Vec2 {
+    for (const back of [0, 2, 4, 6, 9, 12]) {
+      for (const extra of [0.9, 1.6, 2.4]) {
+        const px = x - t.x * back - t.z * (hw + extra);
+        const pz = z - t.z * back + t.x * (hw + extra);
+        if (this.surfaceAt(px, pz) !== "road") return { x: px, z: pz };
+      }
+    }
+    return { x: x - t.z * (hw + 0.9), z: z + t.x * (hw + 0.9) };
   }
 
   private buildSignals() {
@@ -581,7 +638,8 @@ export class RoadNetwork {
       const tan = this.tangentAt(road, k);
       const sign = road.oneway === -1 ? -1 : 1;
       const t = { x: tan.x * sign, z: tan.z * sign };
-      this.signs.push({ kind: "yield", x: p.x - t.z * (road.hw + 0.9), z: p.z + t.x * (road.hw + 0.9), rotY: Math.atan2(-t.x, -t.z) });
+      const spot = this.postSpot(p.x, p.z, t, road.hw);
+      this.signs.push({ kind: "yield", x: spot.x, z: spot.z, rotY: Math.atan2(-t.x, -t.z) });
     }
   }
 
@@ -771,11 +829,11 @@ export class RoadNetwork {
   routeBack(fromEdge: number, goal: number): number[] | null {
     const dist = new Map<number, number>();
     const prev = new Map<number, number>();
-    const open: [number, number][] = [[0, fromEdge]];
+    const open = new MinHeap();
+    open.push(0, fromEdge);
     dist.set(fromEdge, 0);
-    while (open.length) {
-      open.sort((a, b) => b[0] - a[0]);
-      const [d, eid] = open.pop()!;
+    while (open.size) {
+      const [d, eid] = open.pop();
       if (d > (dist.get(eid) ?? Infinity)) continue;
       const e = this.edges[eid]!;
       for (const nid of this.outEdges[e.to]!) {
@@ -795,7 +853,7 @@ export class RoadNetwork {
         if (nd < (dist.get(nid) ?? Infinity)) {
           dist.set(nid, nd);
           prev.set(nid, eid);
-          open.push([nd, nid]);
+          open.push(nd, nid);
         }
       }
     }
@@ -803,14 +861,17 @@ export class RoadNetwork {
   }
 
   /** Closed driving loops through the real network for AI traffic (deterministic). */
-  buildLoops(count = 7): Path[] {
+  buildLoops(count = 12): Path[] {
     if (this.loopCache) return this.loopCache;
     const rng = mulberry32(4207);
     const ok = this.edges.filter((e) => this.scc.has(e.from) && this.scc.has(e.to) && e.len > 15 && !e.road.roundabout);
+    const fast = ok.filter((e) => e.road.kind === "motorway" || e.road.kind === "trunk");
     const loops: Path[] = [];
     let tries = 0;
     while (loops.length < count && tries++ < 200) {
-      const e0 = ok[Math.floor(rng() * ok.length)]!;
+      // a third of the loops start on the motorway so there is traffic there too
+      const pool = fast.length && loops.length % 3 === 0 ? fast : ok;
+      const e0 = pool[Math.floor(rng() * pool.length)]!;
       const seq = [e0.id];
       let cur = e0;
       let dead = false;
@@ -822,6 +883,7 @@ export class RoadNetwork {
         }
         const w = opts.map((id) => {
           const r = this.edges[id]!.road;
+          if (r.kind.startsWith("motorway") || r.kind.startsWith("trunk")) return 6;
           return r.kind.startsWith("secondary") || r.kind.startsWith("tertiary") || r.roundabout ? 3 : 1;
         });
         let pick = rng() * w.reduce((a, b) => a + b, 0);
@@ -843,7 +905,7 @@ export class RoadNetwork {
       const pts: Vec2[] = [];
       for (const id of all) pts.push(...this.trimmedPts(this.edges[id]!, true, true));
       const total = all.reduce((a, id) => a + this.edges[id]!.len, 0);
-      if (total < 300 || total > 3500) continue;
+      if (total < 300 || total > 7000) continue;
       loops.push(buildPath(pts, 5, this.stopFinder));
     }
     this.loopCache = loops;

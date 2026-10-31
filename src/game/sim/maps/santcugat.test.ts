@@ -44,11 +44,13 @@ describe("Sant Cugat road network (OpenStreetMap)", () => {
     expect(onLeft.x * seg.tx + onLeft.z * seg.tz).toBeCloseTo(-1);
   });
 
-  it("uses OSM speed limits, or the Spanish urban default of 30 km/h on single-lane streets", () => {
+  it("uses OSM speed limits, or generic ones: 120 motorway, 80 slip road (simulated), 30/50 urban by lanes, 20 living street", () => {
     for (const r of net.roads) {
       if (r.limitTagged) continue;
       const perDir = r.oneway ? r.lanes : r.lanes / 2;
-      if (r.kind === "living_street") expect(r.limit).toBe(20);
+      if (r.kind === "motorway" || r.kind === "trunk") expect(r.limit).toBe(120);
+      else if (r.kind === "motorway_link" || r.kind === "trunk_link") expect(r.limit).toBe(80);
+      else if (r.kind === "living_street") expect(r.limit).toBe(20);
       else expect(r.limit).toBe(perDir >= 2 ? 50 : 30);
     }
   });

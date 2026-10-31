@@ -4,7 +4,7 @@
 import { mulberry32, type Vec2 } from "../world";
 import { wrapAngle } from "../vehicle";
 import type { Leg } from "../route";
-import type { Edge, RoadNetwork } from "./network";
+import { MinHeap, type Edge, type RoadNetwork } from "./network";
 
 export interface ExamFeatures {
   length: number;
@@ -154,12 +154,10 @@ function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
 export function routeAvoiding(net: RoadNetwork, from: number, goal: number, banned: Set<number>): number[] | null {
   const dist = new Map<number, number>([[from, 0]]);
   const prev = new Map<number, number>();
-  const open: [number, number][] = [[0, from]];
-  while (open.length) {
-    let bi = 0;
-    for (let k = 1; k < open.length; k++) if (open[k]![0] < open[bi]![0]) bi = k;
-    const [d, eid] = open[bi]!;
-    open.splice(bi, 1);
+  const open = new MinHeap();
+  open.push(0, from);
+  while (open.size) {
+    const [d, eid] = open.pop();
     if (d > (dist.get(eid) ?? Infinity)) continue;
     const e = net.edges[eid]!;
     for (const nid of net.outEdges[e.to]!) {
@@ -180,7 +178,7 @@ export function routeAvoiding(net: RoadNetwork, from: number, goal: number, bann
       if (nd < (dist.get(nid) ?? Infinity)) {
         dist.set(nid, nd);
         prev.set(nid, eid);
-        open.push([nd, nid]);
+        open.push(nd, nid);
       }
     }
   }
@@ -196,7 +194,8 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
   const calm = net.edges.filter((e) => usable(e) && e.len > 70 && (e.road.kind === "residential" || e.road.kind === "tertiary") && e.road.limit <= 30);
   const streets = WAYPOINT_STREETS.filter((n) => byStreet.get(n)!.length);
   let best: { edges: number[]; features: ExamFeatures; score: number } | null = null;
-  for (let attempt = 0; attempt < 1500; attempt++) {
+  let valid = 0;
+  for (let attempt = 0; attempt < 700; attempt++) {
     const names: string[] = [];
     const want = 2 + (attempt % 2);
     while (names.length < want) {
@@ -233,6 +232,12 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     if (!ok) continue;
     // drive every street segment only once, and never straight back the way we came
     if (new Set(edges).size !== edges.length) continue;
+    // cheap checks first (length from edges, roundabouts), geometry checks last
+    const roughLen = edges.reduce((acc, id) => acc + net.edges[id]!.len, 0);
+    if (roughLen < EXAM_TARGET.minLength * 0.9 || roughLen > EXAM_TARGET.maxLength * 1.1) continue;
+    let rb = 0;
+    for (let k = 1; k < edges.length; k++) if (net.edges[edges[k]!]!.road.roundabout && !net.edges[edges[k - 1]!]!.road.roundabout) rb++;
+    if (rb < 1) continue;
     const rp = routePoints(net, edges);
     if (revisits(rp) || hasUTurn(net, rp)) continue;
     const f = countFeatures(net, edges);
@@ -242,27 +247,32 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
       f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 10) * 0.3 - Math.max(0, f.turns - 12) * 0.5 -
       Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
     if (!best || score > best.score) best = { edges, features: f, score };
+    if (++valid >= 25) break; // enough good candidates: keep start-up fast
   }
   return best && { edges: best.edges, features: best.features };
 }
 
 /** True when the route comes back within a few metres of a point it passed much earlier (driving round a block). */
 export function revisits(pts: Vec2[]): boolean {
-  const samples: { p: Vec2; s: number }[] = [];
+  const cell = 30;
+  const grid = new Map<number, { p: Vec2; s: number }[]>();
+  const key = (x: number, z: number) => (Math.floor(x / cell) + 1000) * 4096 + Math.floor(z / cell) + 1000;
   let acc = 0;
   let lastS = -Infinity;
   for (let i = 0; i < pts.length; i++) {
     if (i) acc += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
-    if (acc - lastS >= 5) {
-      samples.push({ p: pts[i]!, s: acc });
-      lastS = acc;
-    }
+    if (acc - lastS < 5) continue;
+    lastS = acc;
+    const p = pts[i]!;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const o of grid.get(key(p.x + dx * cell, p.z + dz * cell)) ?? [])
+          if (acc - o.s >= 150 && Math.hypot(p.x - o.p.x, p.z - o.p.z) < 30) return true;
+    const k = key(p.x, p.z);
+    const list = grid.get(k) ?? [];
+    list.push({ p, s: acc });
+    grid.set(k, list);
   }
-  for (let i = 0; i < samples.length; i++)
-    for (let j = 0; j < i; j++) {
-      if (samples[i]!.s - samples[j]!.s < 150) break; // later samples are even closer along the route
-      if (Math.hypot(samples[i]!.p.x - samples[j]!.p.x, samples[i]!.p.z - samples[j]!.p.z) < 30) return true;
-    }
   return false;
 }
 

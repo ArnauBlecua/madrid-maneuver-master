@@ -198,7 +198,7 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
         <>
           <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Zona</h3>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
-            <Choice label="Sant Cugat · Centro" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Calles reales del centro de Sant Cugat del Vallès: Rambla del Celler, Rius i Taulet, Cerdanyola, Pl. d'Octavià…"} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
+            <Choice label="Sant Cugat · Centro" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Unos 3,5 × 3,5 km de calles reales: el centro (Rambla del Celler, Rius i Taulet, Pl. d'Octavià…), Valldoreix, Mira-sol y las autopistas C-16, AP-7 y B-30 con sus enlaces."} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
             <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en línea." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
             <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
             <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />

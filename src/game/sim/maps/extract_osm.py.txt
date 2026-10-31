@@ -1,8 +1,9 @@
 import xml.etree.ElementTree as ET, json, math
-t=ET.parse('map.osm').getroot()
+import sys
+t=ET.parse(sys.argv[1] if len(sys.argv)>1 else 'map.osm').getroot()
 LAT0,LON0=41.47357,2.08580  # Plaça d'Octavià (monastery)
 KX=math.cos(math.radians(LAT0))*111320; KZ=110574
-B=dict(lat0=41.4662,lat1=41.4783,lon0=2.0755,lon1=2.0935)
+B=dict(lat0=41.4590,lat1=41.4912,lon0=2.0560,lon1=2.0990)
 def P(lat,lon): return ((lon-LON0)*KX, -(lat-LAT0)*KZ)
 X0,Z1=P(B['lat0'],B['lon0']); X1,Z0=P(B['lat1'],B['lon1'])
 nodes={};ntags={}
@@ -15,7 +16,7 @@ for w in t.iter('way'):
     tg={x.get('k'):x.get('v') for x in w.iter('tag')}
     ways.append(([x.get('ref') for x in w.iter('nd')],tg))
 inside=lambda p: X0<=p[0]<=X1 and Z0<=p[1]<=Z1
-DRIVE={'primary','secondary','tertiary','residential','unclassified','living_street','primary_link','secondary_link','tertiary_link'}
+DRIVE={'motorway','motorway_link','trunk','trunk_link','primary','secondary','tertiary','residential','unclassified','living_street','primary_link','secondary_link','tertiary_link'}
 idx={};outn=[]
 def ni(ref,pt=None):
     key=ref if pt is None else ('cut',ref,round(pt[0],1),round(pt[1],1))
@@ -60,7 +61,11 @@ for refs,tg in ways:
             o=1 if ow in('yes','1','true') or jn in('roundabout','circular') else (-1 if ow=='-1' else 0)
             ms=tg.get('maxspeed'); ms=int(ms) if ms and ms.isdigit() else None
             ln=tg.get('lanes'); ln=int(ln) if ln and ln.isdigit() else None
-            roads.append(dict(n=tg.get('name',''),h=h,o=o,l=ln,s=ms,r=1 if jn in('roundabout','circular') else 0,p=run))
+            lay=tg.get('layer'); lay=int(lay) if lay and lay.lstrip('-').isdigit() else (1 if tg.get('bridge') else (-1 if tg.get('tunnel') else 0))
+            if h in('motorway','motorway_link','trunk_link') and ow is None: o=1
+            nm=tg.get('name','') or tg.get('ref','')
+            if tg.get('ref') and h.startswith('motorway') and tg.get('ref') not in nm: nm=f"{tg.get('ref')} · {nm}" if nm else tg.get('ref')
+            roads.append(dict(n=nm,h=h,o=o,l=ln,s=ms,r=1 if jn in('roundabout','circular') else 0,y=lay,p=run))
         else:
             peds.append(dict(n=tg.get('name',''),p=run))
 used=set(i for r in roads for i in r['p'])
@@ -92,6 +97,10 @@ for refs,tg in ways:
     if 'building' in tg and refs[0]==refs[-1]:
         pp=poly(refs)
         if not pp: continue
+        ar=0
+        for i in range(0,len(pp),2):
+            j=(i+2)%len(pp); ar+=pp[i]*pp[j+1]-pp[j]*pp[i+1]
+        if abs(ar)/2<18: continue
         lv=tg.get('building:levels'); lv=int(lv) if lv and lv.isdigit() else None
         k=tg.get('building'); k='church' if k in('church','cathedral','monastery') or tg.get('amenity')=='place_of_worship' else ''
         blds.append(dict(p=pp,l=lv,k=k,n=tg.get('name','')))
