@@ -58,7 +58,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
         const a = ARM_VEC[arm];
         const along = (c.x - j.x) * a.x + (c.z - j.z) * a.z;
         const lat = Math.abs((c.x - j.x) * a.z - (c.z - j.z) * a.x);
-        if (lat < RW && along > JH && along < 30 && lightState(j, armGroup(j, arm), g.t + 1.5) !== "green") target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.5 * (along - 9))));
+        if (lat < RW && along > JH && along < 30 && (lightState(j, armGroup(j, arm), g.t) !== "green" || lightState(j, armGroup(j, arm), g.t + 2) !== "green")) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.5 * (along - 9))));
       }
     }
     if (parkLeg) {
