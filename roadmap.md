@@ -7,3 +7,9 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [ ] Phase 3 — Sant Cugat del Vallès real road network (OpenStreetMap geometry if Google Maps terms forbid reuse), zone selection screen (waits on user go-ahead)
 - [ ] Phase 4 — Sant Cugat exam routes, richer examiner instructions, clickable fault locations on a map (waits on user go-ahead)
 - [ ] Later — full main menu rework (EXAMEN PRÁCTICO, CONDUCCIÓN LIBRE, …), extra faults (inappropriate gear, unsafe reversing, lane position)
+
+## Controllers brief (separate track)
+- [x] C1 — Gamepad API, PlayStation/Xbox detection ("Mando conectado"), analog stick/triggers, default bindings, pause on disconnect, headlights + hazard lights
+- [ ] C2 — Custom bindings, calibration (sensitivity, dead zones, inversion), CONFIGURACIÓN DE CONTROLES, live diagnostic screen (waits on user go-ahead)
+- [ ] C3 — Steering wheels (G29/G920/G923/T300), pedal calibration, H-shifter mapping, 5 or 6 gears option (waits on user go-ahead)
+- [ ] C4 — Physics refinements and force-feedback/vibration investigation (waits on user go-ahead)
