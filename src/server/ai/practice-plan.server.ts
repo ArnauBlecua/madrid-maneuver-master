@@ -79,7 +79,7 @@ ${exams}
 Faltas acumuladas con su explicación:
 ${catalogue || "- Ninguna falta registrada."}
 
-Criterio provisional del simulador: NO APTO con ${cfg.maxEliminatoria} eliminatoria(s), ${cfg.maxDeficientes} deficientes o ${cfg.maxLeves} leves.
+Criterio provisional del simulador: NO APTO con ${cfg.maxEliminatorias} eliminatoria(s), ${cfg.maxDeficientes} deficientes, ${cfg.deficientesConLeves.deficientes} deficiente junto a ${cfg.deficientesConLeves.leves} leves, o ${cfg.maxLeves} leves.
 
 Notas del alumno: ${req.notes.trim() || "(ninguna)"}`;
 }
