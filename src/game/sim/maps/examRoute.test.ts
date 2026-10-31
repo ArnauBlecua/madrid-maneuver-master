@@ -24,6 +24,7 @@ function routeLine(): Vec2[] {
 /** Careful robot driver on a real-street map: lane line, limits, lights, STOP, indicators, pull-over. */
 function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
   let idx = 0;
+  let slowUntil = -1;
   const stopDone = new Set<number>();
   const dt = 1 / 30;
   const lines = map.stopLines!;
@@ -58,8 +59,11 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
       const a = line[Math.min(line.length - 1, idx + k)]!;
       const b = line[Math.min(line.length - 1, idx + k + 2)]!;
       if (a === b) break;
-      sharp = Math.max(sharp, Math.abs(wrapAngle(Math.atan2(b.x - a.x, b.z - a.z) - h0)));
+      const dh = Math.abs(wrapAngle(Math.atan2(b.x - a.x, b.z - a.z) - h0));
+      sharp = Math.max(sharp, dh);
+      if (dh > 1.0) slowUntil = Math.max(slowUntil, idx + k + 10);
     }
+    if (idx < slowUntil) sharp = Math.max(sharp, 1.01);
     let target = Math.min(sharp > 1.0 ? 2.6 : sharp > 0.5 || inRing ? 3.6 : Math.abs(turn) > 0.35 ? 5 : 9.5, (map.speedLimitAt(c.x, c.z) - 3) / 3.6);
     if (Math.abs(turn) > 0.5 && !inRing) g.indicator = turn > 0 ? "left" : "right";
     if (inRing && !map.ringAt(far.x, far.z) && Math.abs(turn) > 0.2) g.indicator = "right";
