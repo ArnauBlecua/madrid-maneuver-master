@@ -77,7 +77,7 @@ function Bar({ value, min = 0, max = 1, center = false }: { value: number; min?:
   );
 }
 
-function Range({ label, value, min, max, step, onChange, format }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format: (v: number) => string }) {
+export function Range({ label, value, min, max, step, onChange, format }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format: (v: number) => string }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="flex justify-between text-muted-foreground">
