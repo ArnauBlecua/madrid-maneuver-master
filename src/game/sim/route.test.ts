@@ -87,5 +87,6 @@ describe("exam route", () => {
     expect(g.finished).toBe(true);
     expect(g.result?.apto).toBe(true);
     expect(g.legIndex).toBe(EXAM_ROUTE.length - 1);
+    console.log("route seconds", Math.round(g.examTime));
   });
 });
