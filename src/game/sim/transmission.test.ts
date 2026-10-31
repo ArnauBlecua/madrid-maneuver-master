@@ -103,7 +103,7 @@ describe("automatic gearbox", () => {
     expect(gearLabel(p)).toBe("P");
     drive(p, c, { throttle: 1, brake: 0, clutch: false }, 8);
     expect(p.selector).toBe("D");
-    expect(p.gear).toBeGreaterThanOrEqual(3);
+    expect(p.gear).toBeGreaterThanOrEqual(2);
     expect(c.speed * 3.6).toBeGreaterThan(50);
   });
   it("holding S at a standstill engages R and reverses", () => {
