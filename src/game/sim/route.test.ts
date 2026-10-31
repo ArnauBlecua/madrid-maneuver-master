@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Game } from "./game";
 import { EXAM_ROUTE } from "./route";
-import { JUNCTIONS, ARM_VEC, JH, RW, armGroup, lightState, travelArm, type Vec2 } from "./world";
+import { JUNCTIONS, ARM_VEC, JH, RW, armGroup, lightState, speedLimitAt, travelArm, type Vec2 } from "./world";
 import { wrapAngle } from "./vehicle";
 
 /** Dense polyline of the whole exam route. */
@@ -21,7 +21,7 @@ function routeLine(): Vec2[] {
 /** A careful robot driver that follows the planned route and obeys the rules. */
 function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
   let idx = 0;
-  let stopDone = false;
+  const stopDone = new Set<string>();
   const dt = 1 / 30;
   for (let t = 0; t < maxSeconds && !g.finished; t += dt) {
     const c = g.car;
@@ -38,7 +38,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     const h2 = Math.atan2(far.x - mid.x, far.z - mid.z);
     const turn = wrapAngle(h2 - h1);
     const inRing = Math.hypot(c.x, c.z) < 16;
-    let target = Math.abs(turn) > 0.35 || inRing ? 4.5 : 9.5;
+    let target = Math.min(Math.abs(turn) > 0.35 || inRing ? 4.5 : 9.5, (speedLimitAt(c.x, c.z) - 2) / 3.6);
     if (Math.abs(turn) > 0.5 && !inRing) g.indicator = turn > 0 ? "left" : "right";
     if (inRing && Math.hypot(far.x, far.z) > 16 && Math.abs(turn) > 0.2) g.indicator = "right";
     // STOP signs
@@ -48,9 +48,9 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
         const along = (c.x - j.x) * a.x + (c.z - j.z) * a.z;
         const lat = Math.abs((c.x - j.x) * a.z - (c.z - j.z) * a.x);
         if (lat < RW && along > JH && along < 22) {
-          if (!stopDone) target = along < 9.5 ? 0 : Math.min(target, 3);
-          if (Math.abs(c.speed) < 0.05 && along < 10) stopDone = true;
-        } else if (along > 30 || along < 0) stopDone = false;
+          if (!stopDone.has(j.id)) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.5 * (along - 9))));
+          if (Math.abs(c.speed) < 0.05 && along < 10.5) stopDone.add(j.id);
+        } else if (along > 30) stopDone.delete(j.id);
       }
       if (j.type === "light") {
         const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
@@ -58,7 +58,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
         const a = ARM_VEC[arm];
         const along = (c.x - j.x) * a.x + (c.z - j.z) * a.z;
         const lat = Math.abs((c.x - j.x) * a.z - (c.z - j.z) * a.x);
-        if (lat < RW && along > JH && along < 30 && lightState(j, armGroup(j, arm), g.t + 2) !== "green") target = along < 10 ? 0 : 3;
+        if (lat < RW && along > JH && along < 30 && lightState(j, armGroup(j, arm), g.t + 1.5) !== "green") target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.5 * (along - 9))));
       }
     }
     if (parkLeg) {
