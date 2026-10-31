@@ -51,9 +51,12 @@ interface Props {
   lite?: boolean;
   player?: boolean;
   parts?: RefObject<CarParts>;
+  /** "van": taller, boxier body (same footprint). */
+  variant?: "car" | "van";
 }
 
-export function CarModel({ color, lite, player, parts }: Props) {
+export function CarModel({ color, lite, player, parts, variant = "car" }: Props) {
+  const van = variant === "van";
   const m = mats();
   const body = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 }), [color]);
   const brake = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7a0b0b", emissive: "#ff1a1a", emissiveIntensity: 0.6 }), []);
@@ -73,24 +76,24 @@ export function CarModel({ color, lite, player, parts }: Props) {
 
   return (
     <group>
-      <mesh material={body} position={[0, 0.6, 0]} castShadow>
-        <boxGeometry args={[1.8, 0.55, 4.2]} />
+      <mesh material={body} position={[0, van ? 0.85 : 0.6, 0]} castShadow>
+        <boxGeometry args={van ? [1.86, 1.05, 4.3] : [1.8, 0.55, 4.2]} />
       </mesh>
       <mesh material={body} position={[0, 0.9, 1.45]} rotation={[0.12, 0, 0]} castShadow>
         <boxGeometry args={[1.76, 0.08, 1.2]} />
       </mesh>
-      <mesh material={m.glass} position={[0, 1.13, -0.25]} castShadow>
-        <boxGeometry args={[1.58, 0.52, 2.2]} />
+      <mesh material={m.glass} position={van ? [0, 1.62, 0.25] : [0, 1.13, -0.25]} castShadow>
+        <boxGeometry args={van ? [1.7, 0.5, 3.2] : [1.58, 0.52, 2.2]} />
       </mesh>
       <mesh
         material={body}
-        position={[0, 1.42, -0.32]}
+        position={van ? [0, 1.9, 0.1] : [0, 1.42, -0.32]}
         castShadow
         ref={(o) => {
           if (o && parts?.current) parts.current.roof = o;
         }}
       >
-        <boxGeometry args={[1.62, 0.07, 1.86]} />
+        <boxGeometry args={van ? [1.82, 0.1, 3.9] : [1.62, 0.07, 1.86]} />
       </mesh>
       <mesh material={m.trim} position={[0, 0.42, 2.13]}>
         <boxGeometry args={[1.84, 0.2, 0.16]} />

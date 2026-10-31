@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
@@ -11,7 +11,6 @@ import { LOOK, look } from "./look";
 import { FEEL, feel } from "./feel";
 import { carAudio, ensureCarAudio } from "../audio/carAudio";
 import { isMuted } from "../ui/services";
-import { useEffect } from "react";
 
 /** Measures the player's accelerations once per frame and springs the car body towards pitch / roll. */
 function VehicleFeel({ game }: { game: Game }) {
