@@ -26,6 +26,7 @@ import {
 } from "./world";
 import { buildLoops, makeAI, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped } from "./traffic";
 import {
+  GEARBOX,
   gearLabel,
   makePowertrain,
   requestGear,
@@ -130,7 +131,26 @@ function freshRules(): RuleState {
   };
 }
 
-const GEAR_NAMES: Record<number, string> = { [-1]: "marcha atrás", 0: "punto muerto", 1: "primera", 2: "segunda", 3: "tercera", 4: "cuarta", 5: "quinta" };
+const GEAR_NAMES: Record<number, string> = { [-1]: "marcha atrás", 0: "punto muerto", 1: "primera", 2: "segunda", 3: "tercera", 4: "cuarta", 5: "quinta", 6: "sexta" };
+
+/** Driver inputs coming from controllers / steering wheels (merged with the keyboard each step). */
+export interface HardwareInput {
+  steer: number; // -1 right .. 1 left
+  throttle: number; // 0..1
+  brake: number; // 0..1
+  clutch: boolean; // digital clutch (pad button)
+  handbrake: boolean;
+  /** Analog clutch pedal travel 0..1 (null when no pedal is mapped). */
+  clutchPedal?: number | null;
+  /** True when `steer` comes from a physical steering wheel (absolute position). */
+  steerAbsolute?: boolean;
+  /** H-shifter lever position: -1 R, 0 neutral, 1..6 (null when no shifter is mapped). */
+  shifterGear?: number | null;
+  /** Physical wheel angle in degrees, left positive (for the on-screen wheel). */
+  wheelAngleDeg?: number | null;
+}
+
+const NO_HW: HardwareInput = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
 
 export class Game {
   mode: Mode = "menu";
@@ -148,7 +168,9 @@ export class Game {
   pt: Powertrain = makePowertrain("automatic");
   notice: Notice | null = null;
   /** Analog inputs from a game controller (merged with the keyboard each step). */
-  pad = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
+  pad: HardwareInput = { ...NO_HW };
+  /** Manual boxes: 5 or 6 forward gears (chosen before a session). */
+  forwardGears: 5 | 6 = 5;
   headlights = false;
   hazard = false;
   ai: AICar[] = [];
@@ -179,9 +201,10 @@ export class Game {
     this.examTime = 0;
     this.car = makeCar(PLAYER_START.x, PLAYER_START.z, PLAYER_START.yaw);
     this.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
-    this.pt = makePowertrain(this.transmission);
+    this.pt = makePowertrain(this.transmission, this.forwardGears);
     this.notice = null;
-    this.pad = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
+    this.pad = { ...NO_HW };
+    this.shifterLast = NaN;
     this.headlights = false;
     this.hazard = false;
     this.indicator = "none";
@@ -282,20 +305,62 @@ export class Game {
   }
 
   // ---------- transmission ----------
-  /** Manual gear request: -1 = R, 0 = N, 1..5. */
-  shift(gear: number) {
-    if (this.pt.type !== "manual" || !this.active) return;
-    // holding Shift counts as clutch down even if the pedal is still travelling
-    if (this.keys.clutch || this.pad.clutch) this.pt.clutch = Math.max(this.pt.clutch, 1);
-    const r = requestGear(this.pt, gear, this.car.speed);
-    if (r.ok) return;
+  private shifterLast = NaN;
+
+  private get clutchHeld() {
+    if (this.keys.clutch || this.pad.clutch) return true;
+    const pedal = this.pad.clutchPedal;
+    return (pedal ?? this.pt.clutch) >= GEARBOX.SHIFT_CLUTCH_MIN;
+  }
+
+  private gearFault(gear: number, reason: "sin_embrague" | "en_movimiento" | "no_existe") {
+    if (reason === "no_existe") {
+      this.notify(`Este coche solo tiene ${this.pt.forwardGears} marchas.`);
+      return;
+    }
     if (this.rs.gearCd > 0) return;
     this.rs.gearCd = 2;
     this.addViolation(
       "cambio_marcha",
-      r.reason === "sin_embrague" ? `Intento de meter ${GEAR_NAMES[gear]} sin pisar el embrague` : `Intento de meter ${GEAR_NAMES[gear]} con el coche en movimiento`,
+      reason === "sin_embrague" ? `Intento de meter ${GEAR_NAMES[gear]} sin pisar el embrague` : `Intento de meter ${GEAR_NAMES[gear]} con el coche en movimiento`,
     );
-    this.notify(r.reason === "sin_embrague" ? "¡Crac! Pisa el embrague (Shift) para cambiar de marcha." : "Detén el coche antes de cambiar el sentido de la marcha.");
+    this.notify(reason === "sin_embrague" ? "¡Crac! Pisa el embrague a fondo para cambiar de marcha." : "Detén el coche antes de cambiar el sentido de la marcha.");
+  }
+
+  /** Manual gear request: -1 = R, 0 = N, 1..6. */
+  shift(gear: number) {
+    if (this.pt.type !== "manual" || !this.active) return;
+    // a held clutch key / pedal counts as clutch down even if the simulated pedal is still travelling
+    if (this.clutchHeld) this.pt.clutch = Math.max(this.pt.clutch, GEARBOX.SHIFT_CLUTCH_MIN, this.pad.clutchPedal ?? 0);
+    const r = requestGear(this.pt, gear, this.car.speed);
+    if (!r.ok) this.gearFault(gear, r.reason);
+  }
+
+  /** H-pattern shifter: the lever position is the wanted gear; engaging needs the clutch down. */
+  private applyShifter(target: number) {
+    const pt = this.pt;
+    if (pt.type !== "manual") return;
+    if (Number.isNaN(this.shifterLast)) {
+      // first reading of a session: never fault for where the lever was left
+      this.shifterLast = target;
+      if (target !== 0 && target !== pt.gear) this.notify("Pon la palanca en punto muerto y pisa el embrague para empezar.");
+      return;
+    }
+    const moved = target !== this.shifterLast;
+    this.shifterLast = target;
+    if (target === pt.gear) return;
+    if (target === 0) {
+      pt.gear = 0; // taking it out of gear works without the clutch
+      return;
+    }
+    if (this.clutchHeld) {
+      pt.clutch = Math.max(pt.clutch, this.pad.clutchPedal ?? 1);
+      const r = requestGear(pt, target, this.car.speed);
+      if (!r.ok && moved) this.gearFault(target, r.reason);
+    } else {
+      pt.gear = 0; // grinds and stays in neutral until the clutch is pressed
+      if (moved) this.gearFault(target, "sin_embrague");
+    }
   }
 
   /** Automatic selector request (P / R / N / D). */
@@ -325,13 +390,22 @@ export class Game {
     if (this.active) {
       const pad = this.pad;
       const keySteer = (k.left ? 1 : 0) - (k.right ? 1 : 0);
+      if (pad.shifterGear != null) this.applyShifter(pad.shifterGear);
       const out = stepPowertrain(
         this.pt,
-        { throttle: Math.max(k.up ? 1 : 0, pad.throttle), brake: Math.max(k.down ? 1 : 0, pad.brake), clutch: k.clutch || pad.clutch },
+        { throttle: Math.max(k.up ? 1 : 0, pad.throttle), brake: Math.max(k.down ? 1 : 0, pad.brake), clutch: k.clutch || pad.clutch, clutchPedal: pad.clutchPedal ?? null },
         this.car.speed,
         dt,
       );
-      inp = { throttle: 0, brake: out.brake, steer: keySteer !== 0 ? keySteer : pad.steer, handbrake: this.handbrakeOn || out.park, engine: out.accel };
+      const wheel = keySteer === 0 && !!pad.steerAbsolute;
+      inp = {
+        throttle: 0,
+        brake: out.brake,
+        steer: keySteer !== 0 ? keySteer : pad.steer,
+        handbrake: this.handbrakeOn || out.park,
+        engine: out.accel,
+        steerAbsolute: wheel,
+      };
       if (out.stalled) {
         this.addViolation("calado", `Motor calado en ${GEAR_NAMES[this.pt.gear]}`);
         this.notify("Motor calado. Pisa el embrague y pulsa K (o ARRANCAR) para volver a arrancar.");
