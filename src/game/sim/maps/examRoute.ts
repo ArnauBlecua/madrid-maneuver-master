@@ -195,7 +195,7 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
   const streets = WAYPOINT_STREETS.filter((n) => byStreet.get(n)!.length);
   let best: { edges: number[]; features: ExamFeatures; score: number } | null = null;
   let valid = 0;
-  for (let attempt = 0; attempt < 1500; attempt++) {
+  for (let attempt = 0; attempt < 700; attempt++) {
     const names: string[] = [];
     const want = 2 + (attempt % 2);
     while (names.length < want) {
@@ -247,7 +247,7 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
       f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 10) * 0.3 - Math.max(0, f.turns - 12) * 0.5 -
       Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
     if (!best || score > best.score) best = { edges, features: f, score };
-    if (++valid >= 40) break; // enough good candidates: keep start-up fast
+    if (++valid >= 25) break; // enough good candidates: keep start-up fast
   }
   return best && { edges: best.edges, features: best.features };
 }
