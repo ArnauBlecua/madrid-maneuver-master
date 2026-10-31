@@ -18,29 +18,34 @@ function worldTex(make: () => THREE.Texture, tile: number) {
   return t;
 }
 
-/** Flat geometry builder: triangles in the XZ plane at height y, UVs in world metres. */
-class Flat {
+type P3 = Vec2 & { y?: number };
+
+/** Surface geometry builder: upward-facing triangles (heights per vertex), UVs in world metres. */
+export class Flat {
   pos: number[] = [];
-  tri(a: Vec2, b: Vec2, c: Vec2) {
+  tri(a: P3, b: P3, c: P3) {
     // keep every triangle facing up
     const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
-    if (cross > 0) this.pos.push(a.x, a.z, c.x, c.z, b.x, b.z);
-    else this.pos.push(a.x, a.z, b.x, b.z, c.x, c.z);
+    const [p, q] = cross > 0 ? [c, b] : [b, c];
+    this.pos.push(a.x, a.y ?? 0, a.z, p.x, p.y ?? 0, p.z, q.x, q.y ?? 0, q.z);
   }
-  ribbon(pts: Vec2[], hw: number) {
+  /** Strip `hw` either side of a polyline; optional heights per point; `from`..`to` lateral range instead of ±hw. */
+  ribbon(pts: Vec2[], hw: number, hs?: number[], from = -hw, to = hw) {
     if (pts.length < 2) return;
-    const L = offsetPolyline(pts, -hw);
-    const R = offsetPolyline(pts, hw);
+    const L = offsetPolyline(pts, from);
+    const R = offsetPolyline(pts, to);
+    const y = (i: number) => hs?.[i] ?? 0;
     for (let i = 0; i < pts.length - 1; i++) {
-      this.tri(L[i]!, R[i]!, R[i + 1]!);
-      this.tri(L[i]!, R[i + 1]!, L[i + 1]!);
+      const l0 = { ...L[i]!, y: y(i) }, r0 = { ...R[i]!, y: y(i) }, l1 = { ...L[i + 1]!, y: y(i + 1) }, r1 = { ...R[i + 1]!, y: y(i + 1) };
+      this.tri(l0, r0, r1);
+      this.tri(l0, r1, l1);
     }
   }
-  disc(c: Vec2, r: number, n = 14) {
+  disc(c: Vec2, r: number, n = 14, y = 0) {
     for (let k = 0; k < n; k++) {
       const a0 = (k / n) * Math.PI * 2;
       const a1 = ((k + 1) / n) * Math.PI * 2;
-      this.tri(c, { x: c.x + Math.cos(a0) * r, z: c.z + Math.sin(a0) * r }, { x: c.x + Math.cos(a1) * r, z: c.z + Math.sin(a1) * r });
+      this.tri({ ...c, y }, { x: c.x + Math.cos(a0) * r, z: c.z + Math.sin(a0) * r, y }, { x: c.x + Math.cos(a1) * r, z: c.z + Math.sin(a1) * r, y });
     }
   }
   polygon(flat: number[]) {
@@ -51,15 +56,16 @@ class Flat {
       this.tri(a, b, c);
     }
   }
-  geometry(y: number) {
-    const n = this.pos.length / 2;
+  geometry(yOff: number) {
+    const n = this.pos.length / 3;
     const p = new Float32Array(n * 3);
     const uv = new Float32Array(n * 2);
     const nm = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      const x = this.pos[i * 2]!;
-      const z = this.pos[i * 2 + 1]!;
-      p.set([x, y, z], i * 3);
+      const x = this.pos[i * 3]!;
+      const y = this.pos[i * 3 + 1]!;
+      const z = this.pos[i * 3 + 2]!;
+      p.set([x, y + yOff, z], i * 3);
       uv.set([x, -z], i * 2);
       nm.set([0, 1, 0], i * 3);
     }
@@ -67,16 +73,27 @@ class Flat {
     g.setAttribute("position", new THREE.BufferAttribute(p, 3));
     g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     g.setAttribute("normal", new THREE.BufferAttribute(nm, 3));
+    g.computeBoundingSphere();
     return g;
   }
 }
+
+/** Ground-level surfaces skip pixels where a cutting / trench mask was drawn (stencil = 1). */
+export const GROUND_STENCIL = {
+  stencilWrite: true,
+  stencilRef: 1,
+  stencilFunc: THREE.NotEqualStencilFunc,
+  stencilFail: THREE.KeepStencilOp,
+  stencilZFail: THREE.KeepStencilOp,
+  stencilZPass: THREE.KeepStencilOp,
+} as const;
 
 function Ground({ net }: { net: RoadNetwork }) {
   const b = net.raw.bounds;
   const w = b.x1 - b.x0 + 120;
   const d = b.z1 - b.z0 + 120;
-  const side = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(sidewalkTex(), w / 4, d / 4), roughness: 0.95 }), [w, d]);
-  const far = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b7a27f", roughness: 1 }), []);
+  const side = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(sidewalkTex(), w / 4, d / 4), roughness: 0.95, ...GROUND_STENCIL }), [w, d]);
+  const far = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b7a27f", roughness: 1, ...GROUND_STENCIL }), []);
   return (
     <>
       <mesh material={side} rotation={[-Math.PI / 2, 0, 0]} position={[(b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2]} receiveShadow>
@@ -94,15 +111,16 @@ function Surfaces({ net }: { net: RoadNetwork }) {
     const r = new Flat();
     for (const road of net.roads) {
       const pts = road.nodes.map((n) => net.nodes[n]!);
-      r.ribbon(pts, road.hw);
+      const hs = road.nodes.map((n) => net.nodeH[n]!);
+      r.ribbon(pts, road.hw, hs);
       for (let i = 0; i < pts.length; i++) {
         const n = road.nodes[i]!;
         // round joints at bends, junctions and street ends
-        if (i === 0 || i === pts.length - 1 || net.degree[n]! >= 3 || pts.length > 2) r.disc(pts[i]!, road.hw);
+        if (i === 0 || i === pts.length - 1 || net.degree[n]! >= 3 || pts.length > 2) r.disc(pts[i]!, road.hw, 14, hs[i]);
       }
     }
     // rounded kerbs at junctions (same area the rules treat as carriageway)
-    for (const j of net.junctions) if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20);
+    for (const j of net.junctions) if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20, j.y);
     const p = new Flat();
     for (const w of net.raw.peds) {
       const pts = w.p.map((n) => net.nodes[n]!);
@@ -113,8 +131,8 @@ function Surfaces({ net }: { net: RoadNetwork }) {
     return { roads: r.geometry(0.03), peds: p.geometry(0.018), parks: g.geometry(0.012) };
   }, [net]);
   const asphalt = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), roughness: 0.92 }), []);
-  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85 }), []);
-  const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1 }), []);
+  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85, ...GROUND_STENCIL }), []);
+  const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1, ...GROUND_STENCIL }), []);
   return (
     <>
       <mesh geometry={parks} material={grass} receiveShadow />
