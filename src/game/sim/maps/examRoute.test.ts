@@ -38,7 +38,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     const lastLeg = g.legIndex === plan.legs.length - 1;
     const tgt = plan.legs[plan.legs.length - 1]!.target;
     const dEnd = Math.hypot(c.x - tgt.x, c.z - tgt.z);
-    let look = line[Math.min(line.length - 1, idx + 4)]!;
+    let look = line[Math.min(line.length - 1, idx + (Math.abs(c.speed) < 4 ? 3 : 5))]!;
     if (lastLeg && dEnd < 45) {
       // ease towards the right kerb
       const gap = map.kerbGap!(c.x, c.z, c.yaw) ?? 2;
@@ -51,7 +51,16 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     const mid = line[Math.min(line.length - 1, idx + 11)]!;
     const turn = wrapAngle(Math.atan2(far.x - mid.x, far.z - mid.z) - Math.atan2(mid.x - c.x, mid.z - c.z));
     const inRing = map.ringAt(c.x, c.z);
-    let target = Math.min(Math.abs(turn) > 0.35 || inRing ? 4 : 9.5, (map.speedLimitAt(c.x, c.z) - 3) / 3.6);
+    // sharpest heading change over the next 18 m sets the cornering speed
+    let sharp = 0;
+    const h0 = Math.atan2(line[Math.min(line.length - 1, idx + 2)]!.x - line[idx]!.x, line[Math.min(line.length - 1, idx + 2)]!.z - line[idx]!.z);
+    for (let k = 3; k < 18; k += 3) {
+      const a = line[Math.min(line.length - 1, idx + k)]!;
+      const b = line[Math.min(line.length - 1, idx + k + 2)]!;
+      if (a === b) break;
+      sharp = Math.max(sharp, Math.abs(wrapAngle(Math.atan2(b.x - a.x, b.z - a.z) - h0)));
+    }
+    let target = Math.min(sharp > 1.0 ? 2.6 : sharp > 0.5 || inRing ? 3.6 : Math.abs(turn) > 0.35 ? 5 : 9.5, (map.speedLimitAt(c.x, c.z) - 3) / 3.6);
     if (Math.abs(turn) > 0.5 && !inRing) g.indicator = turn > 0 ? "left" : "right";
     if (inRing && !map.ringAt(far.x, far.z) && Math.abs(turn) > 0.2) g.indicator = "right";
     const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
