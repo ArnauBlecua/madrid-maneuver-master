@@ -143,7 +143,8 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     if (!ok) continue;
     // drive every street segment only once, and never straight back the way we came
     if (new Set(edges).size !== edges.length) continue;
-    if (revisits(routePoints(net, edges))) continue;
+    const rp = routePoints(net, edges);
+    if (revisits(rp) || hasUTurn(net, rp)) continue;
     const f = countFeatures(net, edges);
     if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) continue;
     if (f.roundabouts < 1 || f.turns < 5) continue;
@@ -172,6 +173,27 @@ export function revisits(pts: Vec2[]): boolean {
       if (samples[i]!.s - samples[j]!.s < 150) break; // later samples are even closer along the route
       if (Math.hypot(samples[i]!.p.x - samples[j]!.p.x, samples[i]!.p.z - samples[j]!.p.z) < 14) return true;
     }
+  return false;
+}
+
+/** True when the heading reverses (> ~150°) within 80 m outside roundabouts: a U-turn through a median gap. */
+export function hasUTurn(net: RoadNetwork, pts: Vec2[]): boolean {
+  const hs: { s: number; h: number }[] = [];
+  let acc = 0;
+  let lastS = -Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    acc += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+    if (acc - lastS < 4) continue;
+    lastS = acc;
+    if (net.onRoundabout(pts[i]!.x, pts[i]!.z)) {
+      hs.length = 0; // a roundabout legitimately turns a lot
+      continue;
+    }
+    const h = Math.atan2(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+    hs.push({ s: acc, h });
+    while (hs.length && acc - hs[0]!.s > 80) hs.shift();
+    for (const o of hs) if (Math.abs(wrapAngle(h - o.h)) > 2.6) return true;
+  }
   return false;
 }
 
