@@ -79,6 +79,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
       } else if (along > 10) stopDone.delete(li);
     });
     if (lastLeg && dEnd < 45) target = dEnd < 2 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
+    if (Math.hypot(c.x + 283, c.z - 339) < 25 && Math.round(t * 30) % 6 === 0) console.log("TR", c.x.toFixed(1), c.z.toFixed(1), "v", c.speed.toFixed(2), "tgt", target.toFixed(2), "sharp", sharp.toFixed(2), "err", err.toFixed(2), "idx", idx, "gear", g.gearLabel);
     // analog steering (as with a controller) for a smooth line through tight old-town corners
     g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
     g.keys.up = c.speed < target - 0.2;
