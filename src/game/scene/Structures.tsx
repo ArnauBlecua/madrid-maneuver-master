@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { RoadNetwork } from "../sim/maps/network";
 import { ELEV } from "../sim/maps/elevation";
 import type { Vec2 } from "../sim/world";
-import { Flat } from "./SantCugatCity";
+import { Flat } from "./geom";
 import { offsetPolyline } from "../sim/maps/network";
 
 interface Way {
@@ -85,12 +85,7 @@ function build(net: RoadNetwork) {
     const j = net.junctionAt(x, z, 0, h);
     return !!j;
   };
-  const tunnelEnds = new Set<string>();
   const key = (p: Vec2) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
-  for (const w of ways) if (w.tunnel) {
-    tunnelEnds.add(key(w.pts[0]!) + (w.rail ? "r" : ""));
-    tunnelEnds.add(key(w.pts[w.pts.length - 1]!) + (w.rail ? "r" : ""));
-  }
   const endCount = new Map<string, number>();
   for (const w of ways) if (w.tunnel) for (const p of [w.pts[0]!, w.pts[w.pts.length - 1]!]) {
     const k = key(p) + (w.rail ? "r" : "");
@@ -189,12 +184,8 @@ function build(net: RoadNetwork) {
             if (y < 2) continue;
             if (net.surfaceAt(c.x, c.z, 0) === "road") continue;
             if (net.rails.some((r) => r.pts.some((p) => Math.abs(p.x - c.x) < 6 && Math.abs(p.z - c.z) < 6))) continue;
-            const p0 = at(u - 0.6, -(hw * 0.7)), p1 = at(u - 0.6, hw * 0.7);
-            const q0 = at(u + 0.6, -(hw * 0.7));
-            const thick = Math.hypot(q0.x - p0.x, q0.z - p0.z);
             const m0 = at(u, -(hw * 0.7)), m1 = at(u, hw * 0.7);
-            void p1;
-            concrete.wallBox(m0.x, m0.z, m1.x, m1.z, thick, 0, y);
+            concrete.wallBox(m0.x, m0.z, m1.x, m1.z, 1.2, 0, y);
           }
         }
       }
@@ -295,4 +286,3 @@ export function Structures({ net }: { net: RoadNetwork }) {
   );
 }
 
-export { RoadNetwork };
