@@ -1,0 +1,7 @@
+# Input rules (src/game/input)
+
+Paths are relative to `src/game/`.
+
+- Controller input: `src/game/input/gamepad.ts` holds pure Gamepad-API mapping (standard layout, dead zones, curves, default bindings); `ui/useGamepads.ts` polls once per frame and writes analog values to `Game.pad`, which `Game.step` merges with the keyboard (keyboard steer wins when pressed). Why: one physics path for keyboard and pads, and mapping stays unit-testable.
+- Hardware abstraction: every device is a `RawDevice` (axes/buttons) from a `RawDeviceProvider` (`ui/hardwareStore.ts`: Gamepad API now; a native bridge provider can be appended). `input/hardware.ts` maps raw channels via a saved `HardwareConfig` (wheel axis + 180/540/900 range, calibrated pedal rest/full travel, H-shifter buttons, wheel buttons) into `HardwareInput` (`Game.pad`). Real pedals set `clutchPedal` (direct pedal travel), wheels set `steerAbsolute` (no speed-based lock reduction), shifters set `shifterGear` (engage only with clutch down; grind = fault + neutral). Why: keyboard, pads and wheels share one physics path, and new hardware only needs a provider.
+- Remappable controls: `input/controls.ts` (pure) owns key actions, default keys, pad button bindings, steering settings, conflict rules (a key does one thing; pad buttons swap; Escape always pauses) and `sanitizeControls`. `ui/controlsStore.ts` persists them and feeds the keyboard handler (`buildKeyMap`), `resolveInput` (pad bindings + stick tuning) and `Game.steerTuning`. Why: every input path reads one saved config and remapping stays unit-testable.
