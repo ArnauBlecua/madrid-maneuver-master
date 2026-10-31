@@ -1,9 +1,12 @@
-import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check } from "lucide-react";
 import type { ExamResult } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
-import { clearHistory, fmtTime, type HistoryEntry } from "./services";
+import { clearHistory, fmtTime, type HistoryEntry, type Settings } from "./services";
 
-export function MainMenu({ onExam, onPractice, onControls, onHistory }: { onExam: () => void; onPractice: () => void; onControls: () => void; onHistory: () => void }) {
+const TRANSMISSION_LABEL = { manual: "Manual", automatic: "Automático" } as const;
+const CAMERA_LABEL = { first: "Primera persona", third: "Tercera persona" } as const;
+
+export function MainMenu({ settings, onExam, onPractice, onCar, onControls, onHistory }: { settings: Settings; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHistory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -20,6 +23,12 @@ export function MainMenu({ onExam, onPractice, onControls, onHistory }: { onExam
           </button>
           <button className="btn btn-ghost px-7 py-3.5 text-xl" onClick={onPractice}>
             <Car className="h-6 w-6" /> Modo práctica
+          </button>
+          <button className="btn btn-ghost px-7 py-3 text-lg" onClick={onCar}>
+            <Settings2 className="h-5 w-5" /> Seleccionar coche
+            <span className="ml-auto text-sm font-medium normal-case tracking-normal text-muted-foreground">
+              {TRANSMISSION_LABEL[settings.transmission]} · {CAMERA_LABEL[settings.camera]}
+            </span>
           </button>
           <div className="grid grid-cols-2 gap-3">
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onControls}>
@@ -56,13 +65,14 @@ function Panel({ title, onBack, children }: { title: string; onBack: () => void;
 
 const CONTROLS: [string[], string][] = [
   [["W", "↑"], "Acelerar"],
-  [["S", "↓"], "Frenar / marcha atrás (mantener parado)"],
+  [["S", "↓"], "Frenar (automático: mantener parado para marcha atrás)"],
   [["A", "←"], "Girar a la izquierda"],
   [["D", "→"], "Girar a la derecha"],
   [["Q"], "Intermitente izquierdo"],
   [["E"], "Intermitente derecho"],
   [["Espacio"], "Freno de mano"],
-  [["C"], "Cambiar cámara (exterior / conductor)"],
+  [["C"], "Cambiar cámara (primera / tercera persona)"],
+  [["Ratón"], "Arrastrar para mirar alrededor (primera persona)"],
   [["R"], "Reiniciar examen"],
   [["Esc"], "Pausa"],
 ];
