@@ -18,6 +18,7 @@ import {
 } from "./world";
 import { makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped, type RoadUser } from "./traffic";
 import { getMap, type MapId, type WorldMap } from "./maps";
+import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, StopLine } from "./maps/network";
 import {
   GEARBOX,
@@ -152,6 +153,9 @@ export interface HardwareInput {
 /** Final pull-over: distance from the car's centre to the right kerb (car half width ≈ 0.9 m). */
 export const PULL_OVER = { MIN_GAP: 0.85, MAX_GAP: 1.7 };
 
+/** Pavement pedestrians kept around the player on real-street maps. */
+export const WALKERS_NEAR = 45;
+
 const NO_HW: HardwareInput = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
 
 export class Game {
@@ -182,6 +186,11 @@ export class Game {
   hazard = false;
   ai: AICar[] = [];
   peds: Ped[] = [];
+  /** Pedestrians strolling on the pavements (real-street maps only). */
+  walkers: Walker[] = [];
+  /** Horn held down (sound only). */
+  horn = false;
+  private walkerCd = 0;
   violations: Violation[] = [];
   warnings: Warning[] = [];
   legIndex = 0;
@@ -241,6 +250,11 @@ export class Game {
     }
     const pedColors = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085"];
     this.peds = map.crossings.map((c, i) => makePed(c, i, pedColors[i % pedColors.length]!));
+    this.ai.forEach((a, i) => {
+      if (i % 4 === 3) a.kind = "van";
+    });
+    this.walkers = map.network ? makeWalkers(map.network, this.rng, WALKERS_NEAR, this.car, 260) : [];
+    this.horn = false;
     this.route = mode === "exam" ? map.examRoute() ?? [] : [];
     this.pullOverHint = false;
     if (mode === "exam" && this.route[0]) this.say(this.route[0].text);
@@ -454,6 +468,23 @@ export class Game {
       stepAI(a, others, this.peds, this.t, dt, this.map.aiEnv);
     }
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
+    const net = this.map.network;
+    if (net && this.walkers.length) {
+      const vehicles: Vec2[] = [player, ...this.ai];
+      for (const w of this.walkers) stepWalker(w, net, vehicles, this.rng, dt);
+      // keep pedestrians around the player: walkers left far behind reappear nearby, out of sight range
+      this.walkerCd -= dt;
+      if (this.walkerCd <= 0) {
+        this.walkerCd = 1;
+        for (let i = 0; i < this.walkers.length; i++) {
+          const w = this.walkers[i]!;
+          if (Math.hypot(w.x - player.x, w.z - player.z) < WALKER.VIEW_RADIUS + 80) continue;
+          const fresh = makeWalkers(net, this.rng, 1, player, WALKER.VIEW_RADIUS)[0];
+          if (fresh && Math.hypot(fresh.x - player.x, fresh.z - player.z) > 90) this.walkers[i] = fresh;
+          break; // at most one per second
+        }
+      }
+    }
 
     if (this.indicator === "left") this.lastLeftOn = this.t;
     if (this.indicator === "right") this.lastRightOn = this.t;
@@ -679,8 +710,9 @@ export class Game {
     // Hitting pedestrians
     if (rs.pedCd <= 0) {
       const circles = carCircles(c.x, c.z, c.yaw);
+      const hit = (q: { x: number; z: number }) => circles.some((k) => Math.hypot(k.x - q.x, k.z - q.z) < CAR.CIRCLE_R + 0.35) && speedAbs > 0.3;
       for (const p of this.peds) {
-        if (circles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < CAR.CIRCLE_R + 0.35) && speedAbs > 0.3) {
+        if (hit(p)) {
           this.addViolation("atropello", "Contacto con un peatón");
           rs.pedCd = 4;
           p.state = "wait";
@@ -689,6 +721,13 @@ export class Game {
           c.speed = 0;
           break;
         }
+      }
+      const w = rs.pedCd <= 0 ? this.walkers.find(hit) : undefined;
+      if (w) {
+        this.addViolation("atropello", "Contacto con un peatón en la acera o al cruzar");
+        rs.pedCd = 4;
+        w.dir = (w.dir === 1 ? -1 : 1) as 1 | -1;
+        c.speed = 0;
       }
     }
   }

@@ -226,6 +226,7 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
     const col: number[] = [];
     const c = new THREE.Color();
     const roof = new THREE.Color("#9b8f80");
+    const shop = new THREE.Color();
     net.raw.buildings.forEach((b, bi) => {
       const p = b.p;
       const n = p.length / 2;
@@ -233,6 +234,7 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
       const floors = b.l ?? 2 + Math.floor(hash(bi) * 4); // OSM levels, otherwise simulated 2–5 floors
       const h = b.k === "church" ? 16 : Math.max(1, floors) * 3.2 + 1;
       c.set(FACADES[Math.floor(hash(bi * 7 + 3) * FACADES.length)]!);
+      shop.copy(c).multiplyScalar(0.62);
       let area = 0;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
@@ -253,12 +255,18 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
         const outSign = area > 0 ? 1 : -1;
         const nx = tz * outSign, nz = -tx * outSign;
         const u1 = Math.max(1, Math.round(len / 4));
-        const v1 = h / 3.2;
         // (b - a) × up points along (-tz, tx): use that winding when it is the outward side
         const ccw = nx * -tz + nz * tx > 0;
-        const A0 = [ax, 0, az, 0, 0] as const, B0 = [bx, 0, bz, u1, 0] as const, B1 = [bx, h, bz, u1, v1] as const, A1 = [ax, h, az, 0, v1] as const;
-        const quad = ccw ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
-        for (const q of quad) push(q[0], q[1], q[2], nx, 0, nz, q[3], q[4], c);
+        // ground floor (shops / portals, darker) and upper floors (facade with windows)
+        const g0 = Math.min(3.6, h * 0.45);
+        const bands: [number, number, THREE.Color][] = h > 5 ? [[0, g0, shop], [g0, h, c]] : [[0, h, c]];
+        for (const [y0, y1, cc] of bands) {
+          const v0 = y0 / 3.2;
+          const vv = y1 / 3.2;
+          const A0 = [ax, y0, az, 0, v0] as const, B0 = [bx, y0, bz, u1, v0] as const, B1 = [bx, y1, bz, u1, vv] as const, A1 = [ax, y1, az, 0, vv] as const;
+          const quad = ccw ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
+          for (const q of quad) push(q[0], q[1], q[2], nx, 0, nz, q[3], q[4], cc);
+        }
       }
       const contour: THREE.Vector2[] = [];
       for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(p[i * 2]!, p[i * 2 + 1]!));
@@ -300,6 +308,86 @@ function Barriers({ net }: { net: RoadNetwork }) {
   );
 }
 
+/** Raised kerbs along street edges (not motorways, not across junction mouths). */
+function Kerbs({ net }: { net: RoadNetwork }) {
+  const geo = useMemo(() => {
+    const pos: number[] = [];
+    const nrm: number[] = [];
+    const H = 0.14;
+    const W = 0.28;
+    const quad = (a: number[], b: number[], c: number[], d: number[], n: number[]) => {
+      pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      for (let i = 0; i < 6; i++) nrm.push(...n);
+    };
+    for (const sg of net.segs) {
+      const k = sg.road.kind;
+      if (k.startsWith("motorway") || k.startsWith("trunk")) continue;
+      const nx = -sg.tz;
+      const nz = sg.tx;
+      const n = Math.max(1, Math.ceil(sg.len / 4));
+      for (const side of [1, -1]) {
+        const o0 = sg.road.hw * side;
+        const o1 = (sg.road.hw + W) * side;
+        for (let i = 0; i < n; i++) {
+          const u0 = (sg.len * i) / n;
+          const u1 = (sg.len * (i + 1)) / n;
+          const um = (u0 + u1) / 2;
+          // skip where this edge runs into another carriageway or a junction mouth
+          const ex = sg.ax + sg.tx * um + nx * (o1 + 0.3 * side);
+          const ez = sg.az + sg.tz * um + nz * (o1 + 0.3 * side);
+          if (net.surfaceAt(ex, ez) === "road") continue;
+          const P = (u: number, o: number, y: number) => [sg.ax + sg.tx * u + nx * o, y, sg.az + sg.tz * u + nz * o];
+          // top face, then the face towards the road (material is double-sided, normals set explicitly)
+          quad(P(u0, o0, H), P(u0, o1, H), P(u1, o1, H), P(u1, o0, H), [0, 1, 0]);
+          quad(P(u0, o0, 0.02), P(u1, o0, 0.02), P(u1, o0, H), P(u0, o0, H), [-nx * side, 0, -nz * side]);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+    g.computeBoundingSphere();
+    return g;
+  }, [net]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#bdb8ae", roughness: 0.9, side: THREE.DoubleSide }), []);
+  return <mesh geometry={geo} material={mat} receiveShadow />;
+}
+
+/** Street lamps: pole, arm over the road, lamp head (instanced). */
+function Lamps({ net }: { net: RoadNetwork }) {
+  const pole = useRef<THREE.InstancedMesh>(null);
+  const arm = useRef<THREE.InstancedMesh>(null);
+  const head = useRef<THREE.InstancedMesh>(null);
+  const geos = useMemo(
+    () => ({
+      pole: new THREE.CylinderGeometry(0.06, 0.09, 7, 6).translate(0, 3.5, 0),
+      arm: new THREE.BoxGeometry(0.07, 0.07, 1.6).translate(0, 6.95, 0.75),
+      head: new THREE.BoxGeometry(0.32, 0.12, 0.6).translate(0, 6.88, 1.45),
+    }),
+    [],
+  );
+  const metal = useMemo(() => new THREE.MeshStandardMaterial({ color: "#5d646b", metalness: 0.6, roughness: 0.45 }), []);
+  const glow = useMemo(() => new THREE.MeshStandardMaterial({ color: "#f3f0e2", emissive: "#fff2c8", emissiveIntensity: 0.35 }), []);
+  useLayoutEffect(() => {
+    const o = new THREE.Object3D();
+    net.lamps.forEach((l, i) => {
+      o.position.set(l.x, 0, l.z);
+      o.rotation.set(0, l.rotY, 0);
+      o.updateMatrix();
+      for (const r of [pole, arm, head]) r.current?.setMatrixAt(i, o.matrix);
+    });
+    for (const r of [pole, arm, head]) if (r.current) r.current.instanceMatrix.needsUpdate = true;
+  }, [net]);
+  const n = Math.max(1, net.lamps.length);
+  return (
+    <>
+      <instancedMesh ref={pole} args={[geos.pole, metal, n]} castShadow />
+      <instancedMesh ref={arm} args={[geos.arm, metal, n]} />
+      <instancedMesh ref={head} args={[geos.head, glow, n]} />
+    </>
+  );
+}
+
 function parkTrees(net: RoadNetwork): Vec2[] {
   const rng = mulberry32(31);
   const out: Vec2[] = [];
@@ -331,7 +419,7 @@ function parkTrees(net: RoadNetwork): Vec2[] {
 
 export function SantCugatCity() {
   const net = useMemo(() => santCugatNetwork(), []);
-  const trees = useMemo(() => parkTrees(net), [net]);
+  const trees = useMemo(() => [...net.streetTrees, ...parkTrees(net)], [net]);
   const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, rotY: s.rotY })), [net]);
   return (
     <group>
@@ -341,6 +429,8 @@ export function SantCugatCity() {
       <NetBuildings net={net} />
       <Trees points={trees} />
       <Signs list={signs} />
+      <Kerbs net={net} />
+      <Lamps net={net} />
       <Barriers net={net} />
     </group>
   );

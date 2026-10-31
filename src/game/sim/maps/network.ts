@@ -223,6 +223,9 @@ export class RoadNetwork {
   readonly zebras: Crossing[] = [];
   readonly pedCrossings: Crossing[] = [];
   readonly barriers: AABB[] = [];
+  /** Street lamps (on the pavement, arm pointing over the road) and street trees along avenues. */
+  readonly lamps: { x: number; z: number; rotY: number }[] = [];
+  readonly streetTrees: Vec2[] = [];
   readonly edges: Edge[] = [];
   outEdges: number[][] = [];
   readonly buildingEdges = new SpatialHash<{ ax: number; az: number; tx: number; tz: number; len: number; nx: number; nz: number }>(NET.CELL);
@@ -280,6 +283,7 @@ export class RoadNetwork {
     this.buildCrossings();
     this.buildBarriers();
     this.start = this.pickStart();
+    this.buildStreetFurniture();
   }
 
   // ---------- spatial queries ----------
@@ -659,6 +663,54 @@ export class RoadNetwork {
       if (this.junctionAt(z.x, z.z, 1)) continue;
       if (this.pedCrossings.some((o) => Math.hypot(o.x - z.x, o.z - z.z) < 110)) continue;
       this.pedCrossings.push(z);
+    }
+  }
+
+  private isFast(r: NetRoad) {
+    return r.kind.startsWith("motorway") || r.kind.startsWith("trunk");
+  }
+
+  /** Lamps every ~30 m and trees along wide avenues, only on clear pavement (deterministic). */
+  private buildStreetFurniture() {
+    const clearOf = (x: number, z: number, r: number) =>
+      this.surfaceAt(x, z) !== "road" &&
+      !this.junctionAt(x, z, 3) &&
+      this.wallDist(x, z, 3) > r &&
+      !this.zebras.some((c) => Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6) &&
+      !this.signs.some((sg) => Math.abs(sg.x - x) < 2 && Math.abs(sg.z - z) < 2) &&
+      !this.lightPosts.some((l) => Math.abs(l.x - x) < 2 && Math.abs(l.z - z) < 2);
+    const near = (list: Vec2[], x: number, z: number, d: number) => list.some((p) => Math.abs(p.x - x) < d && Math.abs(p.z - z) < d);
+    for (const road of this.roads) {
+      if (this.isFast(road) || road.roundabout || road.kind.endsWith("_link")) continue;
+      const avenue = road.hw >= 3.4;
+      let acc = 0;
+      let side = 1;
+      for (let i = 0; i < road.nodes.length - 1; i++) {
+        const a = this.nodes[road.nodes[i]!]!;
+        const b = this.nodes[road.nodes[i + 1]!]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 0.1) continue;
+        const tx = (b.x - a.x) / len;
+        const tz = (b.z - a.z) / len;
+        for (let u = (30 - (acc % 30)) % 30; u < len; u += 30) {
+          side = -side;
+          const off = road.hw + 1.1;
+          const x = a.x + tx * u - tz * off * side;
+          const z = a.z + tz * u + tx * off * side;
+          if (clearOf(x, z, 0.8) && !near(this.lamps, x, z, 8)) this.lamps.push({ x, z, rotY: Math.atan2(tz * side, -tx * side) });
+        }
+        if (avenue) {
+          for (let u = (12 - (acc % 12)) % 12 + 6; u < len; u += 12) {
+            for (const sd of [1, -1]) {
+              const off = road.hw + 2.1;
+              const x = a.x + tx * u - tz * off * sd;
+              const z = a.z + tz * u + tx * off * sd;
+              if (clearOf(x, z, 2.2) && !near(this.lamps, x, z, 3) && !near(this.streetTrees, x, z, 6)) this.streetTrees.push({ x, z });
+            }
+          }
+        }
+        acc += len;
+      }
     }
   }
 

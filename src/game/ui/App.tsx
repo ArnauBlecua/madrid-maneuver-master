@@ -179,6 +179,10 @@ export function App() {
       const action = keyMap.get(e.code);
       if (!action) return;
       e.preventDefault();
+      if (action === "horn") {
+        game.horn = true;
+        return;
+      }
       const held = HELD_KEYS[action];
       if (held) {
         game.keys[held] = true;
@@ -205,10 +209,12 @@ export function App() {
     };
     const up = (e: KeyboardEvent) => {
       const action = keyMap.get(e.code);
+      if (action === "horn") game.horn = false;
       const held = action && HELD_KEYS[action];
       if (held) game.keys[held] = false;
     };
     const blur = () => {
+      game.horn = false;
       game.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
     };
     window.addEventListener("keydown", down);

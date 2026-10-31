@@ -133,6 +133,7 @@ const CONTROLS: Row[] = [
   [["handbrake"], "Freno de mano"],
   [["headlights"], "Luces"],
   [["hazard"], "Luces de emergencia"],
+  [["horn"], "Claxon (mantener pulsado)"],
   [["camera"], "Cambiar cámara (primera / tercera persona)"],
   [["Ratón"], "Arrastrar para mirar alrededor (en tercera persona gira la cámara alrededor del coche)"],
   [["restart"], "Reiniciar examen"],

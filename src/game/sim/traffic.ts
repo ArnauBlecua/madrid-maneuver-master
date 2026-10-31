@@ -174,6 +174,8 @@ export interface AICar {
   waitT: number;
   /** While > 0 the driver ignores right-of-way conflicts (not the car right in front). */
   ignoreConflicts: number;
+  /** Body style (vans are taller, drawn differently; same footprint for the rules). */
+  kind: "car" | "van";
   /** STOP sign handling: seconds stopped at the line, and the sign already obeyed. */
   signWait: number;
   signDone: number;
@@ -218,7 +220,7 @@ export function makeAI(id: number, path: Path, s: number, color: string, pref: n
   const p = samplePath(path, s);
   return {
     id, path, s, speed: 0, x: p.x, z: p.z, yaw: p.yaw, vx: 0, vz: 0, color, pref, braking: false,
-    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1,
+    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1, kind: "car",
   };
 }
 

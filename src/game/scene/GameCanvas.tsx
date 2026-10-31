@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
@@ -8,6 +8,109 @@ import { SantCugatCity } from "./SantCugatCity";
 import type { MapId } from "../sim/maps";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
 import { LOOK, look } from "./look";
+import { FEEL, feel } from "./feel";
+import { carAudio, ensureCarAudio } from "../audio/carAudio";
+import { isMuted } from "../ui/services";
+
+/** Measures the player's accelerations once per frame and springs the car body towards pitch / roll. */
+function VehicleFeel({ game }: { game: Game }) {
+  const last = useRef({ speed: 0, yaw: 0, init: false });
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    if (dt <= 0) return;
+    const c = game.car;
+    const l = last.current;
+    if (!l.init || game.paused) {
+      l.speed = c.speed;
+      l.yaw = c.yaw;
+      l.init = true;
+      feel.impact = 0;
+      return;
+    }
+    const dv = c.speed - l.speed;
+    const dyaw = Math.atan2(Math.sin(c.yaw - l.yaw), Math.cos(c.yaw - l.yaw));
+    l.speed = c.speed;
+    l.yaw = c.yaw;
+    const k = 1 - Math.exp(-10 * dt);
+    feel.longAcc += (dv / dt - feel.longAcc) * k;
+    feel.yawRate += (dyaw / dt - feel.yawRate) * k;
+    feel.latAcc = feel.yawRate * Math.abs(c.speed);
+    feel.impact = Math.abs(dv) > 2.5 && Math.abs(dv) / dt > 25 ? Math.abs(dv) : 0;
+    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    const tp = clamp(-feel.longAcc * FEEL.PITCH_PER_MS2 * Math.sign(c.speed || 1), FEEL.MAX_PITCH);
+    const tr = clamp(feel.latAcc * FEEL.ROLL_PER_MS2, FEEL.MAX_ROLL);
+    const s = 1 - Math.exp(-FEEL.SPRING * dt);
+    feel.pitch += (tp - feel.pitch) * s;
+    feel.roll += (tr - feel.roll) * s;
+  }, -0.5);
+  return null;
+}
+
+/** Feeds the synthesized car sound from the simulation (starts on the first click / key press). */
+function AudioRig({ game }: { game: Game }) {
+  useEffect(() => {
+    const start = () => {
+      const a = ensureCarAudio();
+      if (a && import.meta.env.DEV) (window as unknown as { __audio: unknown }).__audio = a;
+    };
+    window.addEventListener("pointerdown", start);
+    window.addEventListener("keydown", start);
+    return () => {
+      window.removeEventListener("pointerdown", start);
+      window.removeEventListener("keydown", start);
+    };
+  }, []);
+  useFrame(() => {
+    const a = carAudio();
+    if (!a) return;
+    const pad = game.pad;
+    a.update(
+      {
+        active: game.mode !== "menu" && !game.paused,
+        engineOn: game.pt.engineOn,
+        rpm: game.pt.rpm,
+        throttle: Math.max(game.keys.up ? 1 : 0, pad.throttle),
+        speed: Math.abs(game.car.speed),
+        latAcc: feel.latAcc,
+        longAcc: feel.longAcc,
+        braking: game.braking,
+        horn: game.horn,
+        inside: game.cameraMode === "first",
+        impact: feel.impact,
+      },
+      isMuted(),
+    );
+  });
+  return null;
+}
+
+/** Sky dome: vertical gradient from horizon haze to blue, always centred on the camera. */
+function Sky() {
+  const ref = useRef<THREE.Mesh>(null);
+  const geo = useMemo(() => {
+    const g = new THREE.SphereGeometry(1100, 32, 16);
+    const pos = g.getAttribute("position") as THREE.BufferAttribute;
+    const col = new Float32Array(pos.count * 3);
+    const top = new THREE.Color("#5d97d6");
+    const mid = new THREE.Color("#9cc6ea");
+    const hor = new THREE.Color("#dfe8ee");
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const h = pos.getY(i) / 1100;
+      if (h < 0) c.copy(hor);
+      else if (h < 0.15) c.copy(hor).lerp(mid, h / 0.15);
+      else c.copy(mid).lerp(top, Math.min(1, (h - 0.15) / 0.6));
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    return g;
+  }, []);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), []);
+  useFrame(({ camera }) => {
+    ref.current?.position.copy(camera.position);
+  });
+  return <mesh ref={ref} geometry={geo} material={mat} renderOrder={-1} frustumCulled={false} />;
+}
 
 /** The one stepper: advances the simulation before anything draws it. */
 function Stepper({ game }: { game: Game }) {
@@ -58,7 +161,11 @@ function CameraRig({ game }: { game: Game }) {
         camera.position.z + Math.cos(yaw) * Math.cos(pitch) * 10,
       );
       lookAt.current.copy(lookPt);
+      // head follows the body a little: lean with the roll, small road vibration with speed
+      const vib = Math.min(1, Math.abs(c.speed) / 25) * 0.004;
+      camera.position.y += Math.sin(game.t * 37) * vib + Math.sin(game.t * 23.3) * vib * 0.6 - feel.pitch * 0.25;
       camera.lookAt(lookPt);
+      camera.rotateZ(-feel.roll * 0.5);
       if (camera.fov !== 66) { camera.fov = 66; camera.updateProjectionMatrix(); }
       return;
     }
@@ -158,10 +265,13 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         last.current = null;
       }}
     >
-      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 900, position: [150, 75, 0] }} gl={{ antialias: true }}>
+      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 1300, position: [150, 75, 0] }} gl={{ antialias: true }}>
         <Stepper game={game} />
+        <VehicleFeel game={game} />
+        <AudioRig game={game} />
+        <Sky />
         <color attach="background" args={["#9cc6ea"]} />
-        <fog attach="fog" args={["#c6dcee", 140, 460]} />
+        <fog attach="fog" args={["#d6e3ec", 160, 720]} />
         <hemisphereLight args={["#dcebff", "#a48d6c", 0.6]} />
         <Sun game={game} />
         <Environment resolution={64}>
