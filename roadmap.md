@@ -19,3 +19,10 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 
 - [x] AI practice plan: submit exam results, get a personalised plan (Lovable AI)
 - [x] Theory test (permiso B): 30 questions / 30 min / max 3 errors, topic practice with explanations
+
+## Realismo general
+- [x] Sonido: motor según revoluciones, rodadura, viento, chirrido de ruedas, claxon (B), golpes, ambiente
+- [x] Sensación: balanceo y cabeceo de la carrocería, vibración de cámara
+- [x] Tráfico: más coches, furgonetas; peatones por las aceras
+- [x] Ciudad: bordillos, farolas, árboles en avenidas, plantas bajas, cielo degradado
+- [ ] Puentes y túneles con altura real; motos y autobuses; coches aparcados
