@@ -1,0 +1,238 @@
+import { useEffect, useReducer, useRef } from "react";
+import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound } from "lucide-react";
+import type { Game } from "../sim/game";
+import { EVALUATION_CONFIG } from "../sim/rules-config";
+import { BAYS, EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
+import { fmtTime, isMuted, setMuted } from "./services";
+
+function useTicker(ms: number) {
+  const [, force] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    const id = window.setInterval(force, ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
+}
+
+function Speedometer({ kmh, limit, reverse }: { kmh: number; limit: number; reverse: boolean }) {
+  const max = 140;
+  const a0 = -125;
+  const a1 = 125;
+  const ang = (v: number) => a0 + (Math.min(v, max) / max) * (a1 - a0);
+  const pt = (deg: number, r: number) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return [80 + Math.cos(rad) * r, 80 + Math.sin(rad) * r] as const;
+  };
+  const arc = (from: number, to: number, r: number) => {
+    const [x0, y0] = pt(from, r);
+    const [x1, y1] = pt(to, r);
+    return `M ${x0} ${y0} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+  };
+  const over = kmh > limit + EVALUATION_CONFIG.speedTolerance;
+  return (
+    <svg viewBox="0 0 160 160" className="h-40 w-40">
+      <path d={arc(a0, a1, 64)} className="stroke-muted" strokeWidth={10} fill="none" strokeLinecap="round" />
+      <path d={arc(a0, Math.max(a0 + 0.1, ang(kmh)), 64)} className={over ? "stroke-destructive" : "stroke-primary"} strokeWidth={10} fill="none" strokeLinecap="round" />
+      {Array.from({ length: 8 }, (_, i) => i * 20).map((v) => {
+        const [x, y] = pt(ang(v), 47);
+        return (
+          <text key={v} x={x} y={y + 3} textAnchor="middle" className="fill-muted-foreground font-display text-[9px] font-semibold">
+            {v}
+          </text>
+        );
+      })}
+      {(() => {
+        const [x, y] = pt(ang(limit), 64);
+        return <circle cx={x} cy={y} r={4} className="fill-destructive stroke-foreground" strokeWidth={1.5} />;
+      })()}
+      <text x="80" y="88" textAnchor="middle" className="fill-foreground font-display text-[38px] font-bold">
+        {Math.round(kmh)}
+      </text>
+      <text x="80" y="104" textAnchor="middle" className="fill-muted-foreground font-display text-[10px] tracking-widest">
+        KM/H
+      </text>
+      <text x="80" y="134" textAnchor="middle" className={`font-display text-[16px] font-bold ${reverse ? "fill-warning" : "fill-primary"}`}>
+        {reverse ? "R" : "D"}
+      </text>
+    </svg>
+  );
+}
+
+function LimitSign({ limit }: { limit: number }) {
+  return (
+    <div className="flex h-16 w-16 items-center justify-center rounded-full border-[7px] border-destructive bg-foreground">
+      <span className="font-display text-2xl font-bold text-background">{limit}</span>
+    </div>
+  );
+}
+
+const MAP = 196;
+const SCALE = MAP / 300;
+const toMap = (x: number, z: number) => [MAP / 2 + x * SCALE, MAP / 2 + z * SCALE] as const;
+
+function Minimap({ game }: { game: Game }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const draw = () => {
+      const cv = ref.current;
+      const g = cv?.getContext("2d");
+      if (cv && g) {
+        const css = getComputedStyle(cv);
+        const road = css.getPropertyValue("--muted-foreground") || "#999";
+        const primary = css.getPropertyValue("--primary") || "#3c3";
+        const fg = css.getPropertyValue("--foreground") || "#fff";
+        g.clearRect(0, 0, MAP, MAP);
+        g.lineCap = "square";
+        g.strokeStyle = road;
+        g.globalAlpha = 0.55;
+        g.lineWidth = RW * 2 * SCALE;
+        for (const r of ROADS) {
+          g.beginPath();
+          if (r.axis === "v") {
+            g.moveTo(...toMap(r.c, -EXT));
+            g.lineTo(...toMap(r.c, EXT));
+          } else {
+            g.moveTo(...toMap(-EXT, r.c));
+            g.lineTo(...toMap(EXT, r.c));
+          }
+          g.stroke();
+        }
+        g.fillStyle = road;
+        for (const b of BAYS) {
+          const [x0, z0] = toMap(b.x0, b.z0);
+          g.fillRect(x0, z0, (b.x1 - b.x0) * SCALE, (b.z1 - b.z0) * SCALE);
+        }
+        g.beginPath();
+        g.arc(MAP / 2, MAP / 2, ((R_OUT + R_IN) / 2) * SCALE, 0, Math.PI * 2);
+        g.lineWidth = (R_OUT - R_IN) * SCALE;
+        g.stroke();
+        g.globalAlpha = 1;
+        g.fillStyle = fg;
+        g.globalAlpha = 0.6;
+        for (const a of game.ai) {
+          const [x, y] = toMap(a.x, a.z);
+          g.fillRect(x - 1.5, y - 1.5, 3, 3);
+        }
+        g.globalAlpha = 1;
+        const leg = game.currentLeg;
+        if (leg && !game.finished) {
+          const [x, y] = toMap(leg.target.x, leg.target.z);
+          const pulse = 4 + Math.sin(performance.now() / 200) * 1.5;
+          g.fillStyle = primary;
+          g.beginPath();
+          g.arc(x, y, pulse, 0, Math.PI * 2);
+          g.fill();
+        }
+        const c = game.car;
+        const [px, py] = toMap(c.x, c.z);
+        g.save();
+        g.translate(px, py);
+        g.rotate(-c.yaw);
+        g.fillStyle = fg;
+        g.beginPath();
+        g.moveTo(0, 6);
+        g.lineTo(4, -4);
+        g.lineTo(-4, -4);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [game]);
+  return <canvas ref={ref} width={MAP} height={MAP} className="block" />;
+}
+
+export function HUD({ game, onPause }: { game: Game; onPause: () => void }) {
+  useTicker(100);
+  const exam = game.mode === "exam";
+  const kmh = game.speedKmh;
+  const muted = isMuted();
+  return (
+    <div className="pointer-events-none absolute inset-0 select-none font-sans">
+      {/* Examiner */}
+      <div className="absolute left-4 top-4 flex max-w-xl items-start gap-3 hud-panel p-4">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent">
+          <UserRound className="h-6 w-6 text-accent-foreground" />
+        </div>
+        <div>
+          <div className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+            {exam ? "Examinador · DGT" : "Profesor · Modo práctica"}
+          </div>
+          <p className="mt-1 text-lg leading-snug">{game.instruction}</p>
+        </div>
+      </div>
+
+      {/* Timer + controls */}
+      <div className="absolute right-4 top-4 flex items-start gap-2">
+        {exam && (
+          <div className="hud-panel px-4 py-2 text-right">
+            <div className="font-display text-xs uppercase tracking-[0.2em] text-muted-foreground">Tiempo de examen</div>
+            <div className="font-display text-3xl font-bold tabular-nums">{fmtTime(game.examTime)}</div>
+            <div className="text-xs text-muted-foreground">Duración prevista {fmtTime(EVALUATION_CONFIG.examTargetSeconds)}</div>
+          </div>
+        )}
+        {!exam && (
+          <div className="hud-panel px-4 py-2 text-right">
+            <div className="font-display text-xs uppercase tracking-[0.2em] text-muted-foreground">Errores</div>
+            <div className="font-display text-3xl font-bold tabular-nums">{game.violations.length}</div>
+          </div>
+        )}
+        <div className="pointer-events-auto flex flex-col gap-2">
+          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={onPause} aria-label="Pausa">
+            <Pause className="h-5 w-5" />
+          </button>
+          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={() => setMuted(!muted)} aria-label="Voz del examinador">
+            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={() => game.toggleCamera()} aria-label="Cambiar cámara">
+            <Camera className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Practice warnings */}
+      {!exam && (
+        <div className="absolute left-1/2 top-28 flex w-[min(560px,90vw)] -translate-x-1/2 flex-col gap-2">
+          {game.warnings.slice(-3).map((w) => (
+            <div key={w.id} className="hud-panel animate-slide-in border-l-4 border-l-warning p-3">
+              <div className={`font-display text-lg font-bold uppercase tracking-wide sev-${w.severity}`}>
+                ⚠ {w.title} <span className="text-xs opacity-80">· falta {w.severity}</span>
+              </div>
+              <p className="text-sm text-muted-foreground">{w.text}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Minimap */}
+      <div className="absolute bottom-4 left-4 hud-panel p-2">
+        <Minimap game={game} />
+        <div className="mt-1 text-center font-display text-[11px] uppercase tracking-widest text-muted-foreground">
+          {exam ? "Punto verde: destino de la indicación" : "Mapa de la ciudad"}
+        </div>
+      </div>
+
+      {/* Dashboard */}
+      <div className="absolute bottom-4 right-4 flex items-end gap-3">
+        <div className="flex flex-col items-center gap-2">
+          <LimitSign limit={game.speedLimit} />
+          <div className="hud-panel flex items-center gap-1 px-2 py-1">
+            <ArrowBigLeft className={`h-7 w-7 ${game.indicator === "left" ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
+            <CircleParking className={`h-6 w-6 ${game.keys.space ? "text-destructive" : "text-muted"}`} />
+            <ArrowBigRight className={`h-7 w-7 ${game.indicator === "right" ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
+          </div>
+        </div>
+        <div className="hud-panel p-1">
+          <Speedometer kmh={kmh} limit={game.speedLimit} reverse={game.car.speed < -0.1} />
+        </div>
+      </div>
+
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center font-display text-xs uppercase tracking-widest text-foreground/70">
+        Cámara: {game.cameraMode === "first" ? "conductor" : "exterior"} · C cambia · Esc pausa
+      </div>
+    </div>
+  );
+}
