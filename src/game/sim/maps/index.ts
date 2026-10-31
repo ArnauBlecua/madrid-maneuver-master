@@ -56,6 +56,8 @@ export interface WorldMap {
   /** Real-network rule data (null on the grid circuit, which uses its own junction boxes). */
   stopLines: StopLine[] | null;
   junctionAt?: (x: number, z: number) => NetJunction | null;
+  /** Real road network (pavement pedestrians walk on it); absent on the grid circuit. */
+  network?: RoadNetwork;
   /** Exam itinerary (null when the area has none). */
   examRoute: () => Leg[] | null;
   /** Distance from a point to the right-hand kerb for a car heading `yaw` (real maps; for pulling over). */
@@ -117,7 +119,10 @@ export function santCugatMap(): WorldMap {
       ...net.barriers,
       ...net.signs.map((s) => ({ x0: s.x - 0.08, x1: s.x + 0.08, z0: s.z - 0.08, z1: s.z + 0.08 })),
       ...net.lightPosts.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
+      ...net.lamps.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
+      ...net.streetTrees.map((t) => ({ x0: t.x - 0.3, x1: t.x + 0.3, z0: t.z - 0.3, z1: t.z + 0.3 })),
     ],
+    network: net,
     pushOut: (x, z, R) => net.pushOut(x, z, R),
     crossings: net.pedCrossings,
     lightPosts: net.lightPosts,
