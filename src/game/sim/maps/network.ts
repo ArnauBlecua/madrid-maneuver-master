@@ -1,8 +1,11 @@
 // Road network built from real OpenStreetMap geometry (pure TypeScript: no React / three).
 // Conventions match world.ts: X east, Z south, forward = (sin yaw, cos yaw), right = (-cos yaw, sin yaw).
+// Heights: Y up. Bridges / tunnels come from OSM layer tags (see elevation.ts); queries take an optional
+// level `y` so a car on a bridge never reads the street underneath (and vice versa).
 import { mulberry32, type AABB, type Crossing, type Junction, type LightGroup, type Surface, type Vec2 } from "../world";
 import { buildPath, type Path, type PathCross, type PathStop, type StopFinder } from "../traffic";
 import { CROSSING_HALF } from "../world";
+import { ELEV, propagateHeights, segmentsCross, type GraphEdge } from "./elevation";
 
 export interface RawRoad {
   n: string; // name
@@ -35,18 +38,33 @@ export interface RawMap {
   parks: number[][];
 }
 
+/** Railways and bus stops (santcugat-extra.json, from extract_extra.py.txt). */
+export interface RawExtra {
+  rails: { p: number[]; t: number }[]; // flat x,z,...; t: 0 ground, 1 tunnel, 2 bridge
+  busStops: [number, number, string][];
+}
+
 export interface NetRoad {
   id: number;
   name: string;
   kind: string;
   oneway: 0 | 1 | -1;
   lanes: number;
-  hw: number; // half width (m)
+  hw: number; // half width (m), parking strips included
   limit: number; // km/h
   /** True when the limit comes from OSM; false = generic urban limit (simulated). */
   limitTagged: boolean;
   roundabout: boolean;
   nodes: number[];
+  /** OSM layer (bridges > 0, tunnels < 0). */
+  layer: number;
+  /** Bridge lifted over a road / railway it really crosses. */
+  bridge: boolean;
+  /** Bridge tag over nothing we draw (streams): stays at ground level, parapets only. */
+  flatBridge: boolean;
+  tunnel: boolean;
+  /** Width of the parking strip on each side (0 = no street parking). */
+  park: number;
 }
 export interface Seg {
   road: NetRoad;
@@ -59,10 +77,14 @@ export interface Seg {
   tx: number;
   tz: number;
   len: number;
+  /** Road surface height at a and b. */
+  ha: number;
+  hb: number;
 }
 export interface StopLine {
   x: number;
   z: number;
+  y: number;
   tx: number; // direction of travel that must stop
   tz: number;
   hw: number;
@@ -74,6 +96,7 @@ export interface NetJunction {
   node: number;
   x: number;
   z: number;
+  y: number;
   r: number;
   roundabout: boolean;
   name: string;
@@ -91,6 +114,7 @@ export interface SignSpot {
   kind: "stop" | "yield";
   x: number;
   z: number;
+  y: number;
   rotY: number;
 }
 export interface LightPostSpot {
@@ -98,7 +122,30 @@ export interface LightPostSpot {
   group: LightGroup;
   x: number;
   z: number;
+  y: number;
   rotY: number;
+}
+export interface RailLine {
+  pts: Vec2[];
+  hs: number[];
+  tunnel: boolean;
+  bridge: boolean;
+}
+export interface BusStop {
+  x: number;
+  z: number;
+  rotY: number; // shelter front faces the road
+  name: string;
+  /** Point on the carriageway beside the stop (buses halt when their path passes it). */
+  roadX: number;
+  roadZ: number;
+}
+export interface ParkedCar {
+  x: number;
+  z: number;
+  yaw: number;
+  color: string;
+  van: boolean;
 }
 
 export const NET = {
@@ -108,7 +155,11 @@ export const NET = {
   EDGE_MARGIN: 0.6,
   LINE_BACK: 7, // stop line distance before a signalled junction node
   CORNER_INSET: 0.5, // junction disc radius = junction radius - inset (rounded kerbs)
+  PARK_W: 2.2, // street parking strip beside the kerb
+  PARK_PITCH: 5.4, // metres per parked car
 };
+
+const PARKED_COLORS = ["#d9d9d6", "#2b2b2b", "#8e9399", "#1f3f73", "#9a1f24", "#f0efe9", "#55606b", "#6b4b2f", "#2e5c3f", "#b8b2a2", "#3d3f44", "#c4c7cc"];
 
 /** Minimal binary min-heap of [priority, value] pairs (Dijkstra open set). */
 export class MinHeap {
