@@ -1,0 +1,270 @@
+// Exam route on a real road network: a legal itinerary through named streets, turned into
+// examiner instructions (turns, roundabout exits) and a final pull-over at the right-hand kerb.
+// Pure TypeScript. The itinerary is generated deterministically from the map data.
+import { mulberry32, type Vec2 } from "../world";
+import { wrapAngle } from "../vehicle";
+import type { Leg } from "../route";
+import type { Edge, RoadNetwork } from "./network";
+
+export interface ExamFeatures {
+  length: number;
+  roundabouts: number;
+  lights: number;
+  stops: number;
+  turns: number;
+}
+
+export interface ExamPlan {
+  edges: number[];
+  legs: Leg[];
+  features: ExamFeatures;
+}
+
+/** Streets the itinerary is built around (main roads of the centre). */
+const WAYPOINT_STREETS = [
+  "Avinguda de Rius i Taulet",
+  "Avinguda de Cerdanyola",
+  "Passeig de Francesc Macià",
+  "Avinguda de Lluís Companys",
+  "Rambla de Ribatallada",
+  "Avinguda de la Torre Blanca",
+  "Carrer de Ventura Gassol",
+  "Avinguda Pla del Vinyet",
+  "Rambla del Celler",
+  "Avinguda de l'Enllaç",
+];
+
+export const EXAM_TARGET = { minLength: 1800, maxLength: 3400, idealLength: 2600 };
+
+const ORDINAL = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta"];
+const ORDINAL_M = ["próximo", "segundo", "tercer", "cuarto"];
+
+function polyLen(pts: Vec2[]) {
+  let l = 0;
+  for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+  return l;
+}
+
+/** Heading leaving the start of a polyline / arriving at its end, measured over `d` metres. */
+function headingOut(pts: Vec2[], d = 8) {
+  const a = pts[0]!;
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    acc += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+    if (acc >= d || i === pts.length - 1) return Math.atan2(pts[i]!.x - a.x, pts[i]!.z - a.z);
+  }
+  return 0;
+}
+function headingIn(pts: Vec2[], d = 8) {
+  return headingOut([...pts].reverse(), d) + Math.PI;
+}
+
+function streetName(e: Edge) {
+  return e.road.name || "la calle sin nombre";
+}
+
+/** Points of the route from the start position (part of the first edge is skipped). */
+function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
+  const pts: Vec2[] = [{ x: net.start.x, z: net.start.z }];
+  const first = net.edges[edges[0]!]!;
+  // skip first-edge points behind the start
+  const fwd = { x: Math.sin(net.start.yaw), z: Math.cos(net.start.yaw) };
+  for (const p of first.pts) if ((p.x - net.start.x) * fwd.x + (p.z - net.start.z) * fwd.z > 1) pts.push(p);
+  for (const id of edges.slice(1)) for (const p of net.edges[id]!.pts) {
+    const last = pts[pts.length - 1]!;
+    if (Math.hypot(p.x - last.x, p.z - last.z) > 0.5) pts.push(p);
+  }
+  return pts;
+}
+
+function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
+  const pts = routePoints(net, edges);
+  let lights = 0;
+  let stops = 0;
+  for (const L of net.stopLines) {
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i]!, q = pts[i - 1]!;
+      if (Math.abs(p.x - L.x) > 40 || Math.abs(p.z - L.z) > 40) continue;
+      const a1 = (p.x - L.x) * L.tx + (p.z - L.z) * L.tz;
+      const a0 = (q.x - L.x) * L.tx + (q.z - L.z) * L.tz;
+      const lat = Math.abs((p.x - L.x) * -L.tz + (p.z - L.z) * L.tx);
+      if (a0 < 0 && a1 >= 0 && lat < L.hw + 1) {
+        if (L.junction) lights++;
+        else stops++;
+        break;
+      }
+    }
+  }
+  let roundabouts = 0;
+  let turns = 0;
+  for (let i = 0; i < edges.length - 1; i++) {
+    const a = net.edges[edges[i]!]!;
+    const b = net.edges[edges[i + 1]!]!;
+    if (!a.road.roundabout && b.road.roundabout) roundabouts++;
+    else if (!a.road.roundabout && !b.road.roundabout && net.degree[a.to]! >= 3) {
+      if (Math.abs(wrapAngle(headingOut(b.pts) - headingIn(a.pts))) > 0.6) turns++;
+    }
+  }
+  return { length: polyLen(pts), roundabouts, lights, stops, turns };
+}
+
+/** Builds the deterministic Sant Cugat itinerary: start edge → 3 main streets → a calm street to pull over. */
+export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[]; features: ExamFeatures } | null {
+  const rng = mulberry32(seed);
+  const usable = (e: Edge) => net.scc.has(e.from) && net.scc.has(e.to) && !e.road.roundabout;
+  const byStreet = new Map<string, Edge[]>();
+  for (const name of WAYPOINT_STREETS) byStreet.set(name, net.edges.filter((e) => e.road.name === name && usable(e) && e.len > 25));
+  const calm = net.edges.filter((e) => usable(e) && e.len > 70 && (e.road.kind === "residential" || e.road.kind === "tertiary") && e.road.limit <= 30);
+  const streets = WAYPOINT_STREETS.filter((n) => byStreet.get(n)!.length);
+  let best: { edges: number[]; features: ExamFeatures; score: number } | null = null;
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const names: string[] = [];
+    while (names.length < 3) {
+      const n = streets[Math.floor(rng() * streets.length)]!;
+      if (!names.includes(n)) names.push(n);
+    }
+    const goals = names.map((n) => {
+      const opts = byStreet.get(n)!;
+      return opts[Math.floor(rng() * opts.length)]!.id;
+    });
+    goals.push(calm[Math.floor(rng() * calm.length)]!.id);
+    let edges = [net.startEdge];
+    let ok = true;
+    for (const g of goals) {
+      const last = edges[edges.length - 1]!;
+      if (g === last) continue;
+      const mid = net.routeBack(last, g);
+      if (!mid) {
+        ok = false;
+        break;
+      }
+      edges = [...edges, ...mid, g];
+    }
+    if (!ok) continue;
+    // drive every street segment only once, and never straight back the way we came
+    if (new Set(edges).size !== edges.length) continue;
+    const f = countFeatures(net, edges);
+    if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) continue;
+    if (f.roundabouts < 1 || f.turns < 5) continue;
+    const score = f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 12) * 0.3 - Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
+    if (!best || score > best.score) best = { edges, features: f, score };
+  }
+  return best && { edges: best.edges, features: best.features };
+}
+
+interface Maneuver {
+  /** index of the route point where the manoeuvre happens (junction / roundabout exit) */
+  at: number;
+  /** index of the route point where the leg is complete (a little after the manoeuvre) */
+  done: number;
+  text: string;
+}
+
+/** Turns an itinerary into examiner legs. */
+export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
+  const pts = routePoints(net, edges);
+  // route point index where each edge starts
+  const cum: number[] = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
+  const idxNear = (v: Vec2, from: number) => {
+    let best = from;
+    let bd = Infinity;
+    for (let i = from; i < pts.length; i++) {
+      const d = Math.hypot(pts[i]!.x - v.x, pts[i]!.z - v.z);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+      if (cum[i]! - cum[from]! > 400 && bd < 3) break;
+    }
+    return best;
+  };
+  const after = (i: number, metres: number) => {
+    let k = i;
+    while (k < pts.length - 1 && cum[k]! - cum[i]! < metres) k++;
+    return k;
+  };
+
+  const maneuvers: Maneuver[] = [];
+  let cursor = 0;
+  let skipped = 0; // junctions with a real choice passed since the last instruction
+  let i = 0;
+  while (i < edges.length - 1) {
+    const a = net.edges[edges[i]!]!;
+    const b = net.edges[edges[i + 1]!]!;
+    const node = net.nodes[a.to]!;
+    const choice = net.outEdges[a.to]!.filter((id) => id !== a.rev).length >= 2;
+    if (!a.road.roundabout && b.road.roundabout) {
+      // count exits until we leave the ring
+      let k = i + 1;
+      let exits = 0;
+      while (k < edges.length && net.edges[edges[k]!]!.road.roundabout) {
+        const ring = net.edges[edges[k]!]!;
+        if (net.outEdges[ring.to]!.some((id) => !net.edges[id]!.road.roundabout)) exits++;
+        k++;
+      }
+      const out = net.edges[edges[Math.min(k, edges.length - 1)]!]!;
+      const exitNode = net.nodes[out.from]!;
+      const at = idxNear(exitNode, cursor);
+      const ord = ORDINAL[Math.max(0, exits - 1)] ?? `${exits}ª`;
+      maneuvers.push({ at, done: after(at, 20), text: `En la rotonda, tome la ${ord} salida hacia ${streetName(out)}.` });
+      cursor = at;
+      skipped = 0;
+      i = k;
+      continue;
+    }
+    if (!a.road.roundabout && !b.road.roundabout && net.degree[a.to]! >= 3) {
+      const turn = wrapAngle(headingOut(b.pts) - headingIn(a.pts));
+      if (Math.abs(turn) > 0.6) {
+        const at = idxNear(node, cursor);
+        const side = turn > 0 ? "izquierda" : "derecha";
+        const dist = cum[at]! - cum[cursor]!;
+        const where =
+          skipped < ORDINAL_M.length && dist < 250
+            ? `En el ${ORDINAL_M[skipped]} cruce`
+            : b.road.name && b.road.name !== a.road.name
+              ? `Siga por ${streetName(a)} y, en el cruce con ${b.road.name},`
+              : `A unos ${Math.round(dist / 50) * 50} metros`;
+        maneuvers.push({ at, done: after(at, 20), text: `${where} gire a la ${side}${b.road.name ? ` por ${b.road.name}` : ""}.` });
+        cursor = at;
+        skipped = 0;
+      } else if (choice) skipped++;
+    }
+    i++;
+  }
+
+  const legs: Leg[] = [];
+  let from = 0;
+  const startName = streetName(net.edges[edges[0]!]!);
+  maneuvers.forEach((m, n) => {
+    const target = pts[m.done]!;
+    const text = n === 0 ? `Buenos días. Comenzamos el examen en Sant Cugat. Inicie la marcha cuando sea seguro por ${startName}. ${m.text}` : m.text;
+    legs.push({ text, target, radius: 9, path: pts.slice(Math.max(0, from - 2), m.done + 1) });
+    from = m.done;
+  });
+  const last = net.edges[edges[edges.length - 1]!]!;
+  const end = pts.length - 1;
+  // pull over before the end of the final street, clear of the next junction
+  const stopAt = Math.max(from + 1, (() => {
+    let k = end;
+    while (k > from && cum[end]! - cum[k]! < 25) k--;
+    return k;
+  })());
+  legs.push({
+    text: `Continúe por ${streetName(last)} y, cuando sea posible, detenga el vehículo junto a la acera de la derecha.`,
+    target: pts[stopAt]!,
+    radius: 14,
+    path: pts.slice(Math.max(0, from - 2), end + 1),
+    pullOver: true,
+  });
+  return legs;
+}
+
+let cache: ExamPlan | null = null;
+export function santCugatExam(net: RoadNetwork): ExamPlan | null {
+  if (cache) return cache;
+  const it = planItinerary(net);
+  if (!it) return null;
+  cache = { edges: it.edges, legs: buildLegs(net, it.edges), features: it.features };
+  return cache;
+}
