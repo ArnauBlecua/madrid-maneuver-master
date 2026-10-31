@@ -238,7 +238,12 @@ export interface ResolvedInput {
  * over steering / pedals / shifter; a standard PlayStation / Xbox pad not used by the wheel
  * still works, and values are merged (max for pedals, wheel wins for steering).
  */
-export function resolveInput(devices: readonly RawDevice[], cfg: HardwareConfig): ResolvedInput {
+export interface PadOptions {
+  bindings: Record<PadAction, number>;
+  tuning: PadTuning;
+}
+
+export function resolveInput(devices: readonly RawDevice[], cfg: HardwareConfig, padOpts?: PadOptions): ResolvedInput {
   const input: HardwareInput = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false, clutchPedal: null, steerAbsolute: false, shifterGear: null, wheelAngleDeg: null };
   const held = new Set<PadAction>();
   const wheelIds = cfg.enabled ? boundDeviceIds(cfg) : new Set<string>();
@@ -249,13 +254,13 @@ export function resolveInput(devices: readonly RawDevice[], cfg: HardwareConfig)
   const pad = devices.find((d) => d.mapping === "standard" && !wheelIds.has(d.id));
   if (pad) {
     padIndex = pad.index;
-    const s = readPad({ id: pad.id, index: pad.index, mapping: pad.mapping, axes: pad.axes, buttons: pad.buttons });
+    const s = readPad({ id: pad.id, index: pad.index, mapping: pad.mapping, axes: pad.axes, buttons: pad.buttons }, padOpts?.tuning);
     input.steer = s.steer;
     input.throttle = s.throttle;
     input.brake = s.brake;
-    input.clutch = isHeld(s.pressed, "clutch");
-    input.handbrake = isHeld(s.pressed, "handbrake");
-    for (const a of justPressedAll(s.pressed)) held.add(a);
+    input.clutch = isHeld(s.pressed, "clutch", padOpts?.bindings);
+    input.handbrake = isHeld(s.pressed, "handbrake", padOpts?.bindings);
+    for (const a of justPressed([], s.pressed, padOpts?.bindings)) held.add(a);
   }
 
   if (cfg.enabled) {
@@ -279,10 +284,6 @@ export function resolveInput(devices: readonly RawDevice[], cfg: HardwareConfig)
   return { input, held, wheelActive, padIndex };
 }
 
-/** All pad actions whose button is held (edge detection happens against the previous set). */
-function justPressedAll(pressed: boolean[]): PadAction[] {
-  return justPressed([], pressed);
-}
 
 /** Actions that went down since the previous frame. */
 export function newlyHeld(prev: Set<PadAction>, now: Set<PadAction>): PadAction[] {
