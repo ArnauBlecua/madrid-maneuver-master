@@ -30,7 +30,13 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
           <Gamepad2 className={`h-5 w-5 shrink-0 ${p.standard ? "text-primary" : "text-warning"}`} />
           <div>
             <div className="font-display text-base font-bold uppercase tracking-wide">{p.wheel ? "Volante conectado" : "Mando conectado"} · {p.name}</div>
-            {!p.standard && <div className="text-warning">El navegador no reconoce la distribución de este mando: algunos botones o gatillos pueden no funcionar.</div>}
+            {!p.standard && (
+              <div className={p.wheel ? "text-muted-foreground" : "text-warning"}>
+                {p.wheel
+                  ? "Asigna su dirección, pedales y botones en «Volante y pedales»."
+                  : "El navegador no reconoce la distribución de este dispositivo: asígnalo en «Volante y pedales» o algunos controles no funcionarán."}
+              </div>
+            )}
           </div>
         </div>
       ))}

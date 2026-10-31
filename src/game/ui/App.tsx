@@ -124,14 +124,14 @@ export function App() {
     playing: () => screenRef.current === "playing",
     onAction: onPadAction,
     onConnect: (p: PadInfo) => {
-      showToast(`Mando conectado · ${p.name}`);
+      showToast(`${p.wheel ? "Volante conectado" : "Mando conectado"} · ${p.name}`);
       setPadWarning(null);
     },
     onDisconnect: (p: PadInfo, wasInUse: boolean) => {
-      showToast(`Mando desconectado · ${p.name}`);
+      showToast(`${p.wheel ? "Volante desconectado" : "Mando desconectado"} · ${p.name}`);
       if (wasInUse && screenRef.current === "playing" && !game.finished) {
         setPause(true);
-        setPadWarning(`Se ha desconectado el mando (${p.name}). Vuelve a conectarlo y pulsa Continuar, o sigue con el teclado.`);
+        setPadWarning(`Se ha desconectado ${p.wheel ? "el volante" : "el mando"} (${p.name}). Vuelve a conectarlo y pulsa Continuar, o sigue con el teclado.`);
       }
     },
   });
