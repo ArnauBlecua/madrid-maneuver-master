@@ -167,7 +167,17 @@ export function buildLoops(): Path[] {
   return [loopA, perimCW, perimCCW];
 }
 
-// ---------- AI cars ----------
+// ---------- AI vehicles ----------
+export type VehicleKind = "car" | "van" | "bus" | "moto";
+
+/** Footprint and temperament per vehicle type: half length / half width (m), acceleration scale. */
+export const VEHICLE: Record<VehicleKind, { half: number; width: number; accel: number }> = {
+  car: { half: 2.1, width: 0.9, accel: 1 },
+  van: { half: 2.2, width: 0.95, accel: 0.85 },
+  bus: { half: 6, width: 1.27, accel: 0.55 },
+  moto: { half: 1.05, width: 0.4, accel: 1.45 },
+};
+
 export interface AICar {
   id: number;
   path: Path;
@@ -175,6 +185,10 @@ export interface AICar {
   speed: number;
   x: number;
   z: number;
+  /** Road surface height (bridges, tunnels, ramps). */
+  y: number;
+  /** Slope along the direction of travel (positive uphill). */
+  grade: number;
   yaw: number;
   vx: number;
   vz: number;
@@ -185,11 +199,14 @@ export interface AICar {
   waitT: number;
   /** While > 0 the driver ignores right-of-way conflicts (not the car right in front). */
   ignoreConflicts: number;
-  /** Body style (vans are taller, drawn differently; same footprint for the rules). */
-  kind: "car" | "van";
+  /** Vehicle type: body drawn, footprint for collisions and gaps, acceleration. */
+  kind: VehicleKind;
   /** STOP sign handling: seconds stopped at the line, and the sign already obeyed. */
   signWait: number;
   signDone: number;
+  /** Buses: seconds halted at a bus stop, and the stop already served. */
+  busWait: number;
+  busDone: number;
 }
 
 /** Another road user an AI driver looks at. The player has no yaw: always treated as an obstacle. */
@@ -197,12 +214,16 @@ export interface RoadUser {
   x: number;
   z: number;
   yaw?: number;
+  /** Height; users more than 3 m above / below are on another level and ignored. */
+  y?: number;
+  /** Half length (default: a car). */
+  half?: number;
 }
 
 /** Map queries the AI needs (speed limit, whether a point is on a roundabout). */
 export interface AIEnv {
-  limitAt: (x: number, z: number) => number;
-  ringAt: (x: number, z: number) => boolean;
+  limitAt: (x: number, z: number, y?: number) => number;
+  ringAt: (x: number, z: number, y?: number) => boolean;
 }
 
 export const circuitAIEnv: AIEnv = {
@@ -221,26 +242,31 @@ export const AI = {
   DEADLOCK_WAIT: 4,
   DEADLOCK_IGNORE: 2.5,
   SIGN_WAIT: 1.2,
+  /** Seconds a bus stays at a stop (passengers getting on and off). */
+  BUS_DWELL: 7,
+  /** Vertical distance beyond which another road user is on a different level (bridge / tunnel). */
+  LEVEL: 3,
 };
 
 function stopCurve(ds: number) {
   return ds < 0.6 ? 0 : Math.sqrt(2 * AI.STOP_DECEL * (ds - 0.6));
 }
 
-export function makeAI(id: number, path: Path, s: number, color: string, pref: number): AICar {
+export function makeAI(id: number, path: Path, s: number, color: string, pref: number, kind: VehicleKind = "car"): AICar {
   const p = samplePath(path, s);
   return {
-    id, path, s, speed: 0, x: p.x, z: p.z, yaw: p.yaw, vx: 0, vz: 0, color, pref, braking: false,
-    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1, kind: "car",
+    id, path, s, speed: 0, x: p.x, z: p.z, y: p.y, grade: p.grade, yaw: p.yaw, vx: 0, vz: 0, color, pref, braking: false,
+    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1, kind, busWait: 0, busDone: -1,
   };
 }
 
 export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, dt: number, env: AIEnv = circuitAIEnv) {
   const L = car.path.length;
-  let target = (env.limitAt(car.x, car.z) / 3.6) * car.pref;
+  const me = VEHICLE[car.kind];
+  let target = (env.limitAt(car.x, car.z, car.y) / 3.6) * car.pref;
   const ahead = samplePath(car.path, car.s + 9);
   const dyaw = Math.abs(Math.atan2(Math.sin(ahead.yaw - car.yaw), Math.cos(ahead.yaw - car.yaw)));
-  if (dyaw > 0.25) target = Math.min(target, AI.CORNER_SPEED);
+  if (dyaw > 0.25) target = Math.min(target, car.kind === "bus" ? AI.CORNER_SPEED * 0.75 : AI.CORNER_SPEED);
 
   for (const st of car.path.stops) {
     const ds = (st.s - car.s + L) % L;
@@ -267,6 +293,25 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
       target = Math.min(target, stopCurve(ds));
     }
   }
+  if (car.kind === "bus") {
+    for (const bs of car.path.busStops ?? []) {
+      const ds = (bs - car.s + L) % L;
+      if (ds > 40) {
+        if (car.busDone === bs) car.busDone = -1;
+        continue;
+      }
+      if (car.busDone === bs) continue;
+      if (ds < 2.5 && car.speed < 0.3) {
+        car.busWait += dt;
+        if (car.busWait > AI.BUS_DWELL) {
+          car.busDone = bs;
+          car.busWait = 0;
+          continue;
+        }
+      }
+      target = Math.min(target, stopCurve(ds));
+    }
+  }
   for (const cr of car.path.crosses) {
     const ds = (cr.s - car.s + L) % L;
     if (ds > 25) continue;
@@ -275,34 +320,38 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
 
   const sy = Math.sin(car.yaw);
   const cy = Math.cos(car.yaw);
-  const meRing = env.ringAt(car.x, car.z);
+  const meRing = env.ringAt(car.x, car.z, car.y);
   car.ignoreConflicts = Math.max(0, car.ignoreConflicts - dt);
   let conflict = false;
+  // long vehicles look further and keep a gap measured bumper to bumper
+  const look = AI.LOOK + me.half - 2.1 + 4;
   for (const o of others) {
+    if (Math.abs((o.y ?? 0) - car.y) > AI.LEVEL) continue; // on a bridge above / in a tunnel below
     const dx = o.x - car.x;
     const dz = o.z - car.z;
     const f = dx * sy + dz * cy; // distance ahead
-    if (f <= 0 || f > AI.LOOK) continue;
+    if (f <= 0 || f > look) continue;
     const lat = -dx * cy + dz * sy; // > 0: the other is on our right
     const isPlayer = o.yaw === undefined;
     const hd = isPlayer ? 1 : Math.cos(o.yaw! - car.yaw); // 1 same heading, -1 oncoming
+    const extra = me.half + (o.half ?? 2.1) - 4.2;
     // the car in front in our own lane (or the player anywhere right ahead): keep the gap
     if (Math.abs(lat) < 2 && (isPlayer || hd > 0.5)) {
-      target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP) * 0.9));
+      target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9));
       continue;
     }
-    if (f > 10 || Math.abs(lat) > 6) continue;
+    if (f > 10 + extra || Math.abs(lat) > 6) continue;
     if (isPlayer) {
-      if (Math.abs(lat) < 3.4) target = Math.min(target, Math.max(0, (f - 4.5) * 0.8));
+      if (Math.abs(lat) < 3.4) target = Math.min(target, Math.max(0, (f - 4.5 - extra) * 0.8));
       continue;
     }
     if (hd < -0.6) continue; // oncoming traffic in the other lane
     if (car.ignoreConflicts > 0) continue;
     // right of way: traffic already on a roundabout first, otherwise priority to the right
-    const oRing = env.ringAt(o.x, o.z);
+    const oRing = env.ringAt(o.x, o.z, o.y);
     const yieldTo = oRing !== meRing ? oRing : lat > -1;
     if (!yieldTo) continue;
-    const v = Math.max(0, (f - 4.5) * 0.8);
+    const v = Math.max(0, (f - 4.5 - extra) * 0.8);
     if (v < target) {
       target = v;
       conflict = true;
@@ -317,15 +366,26 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
   } else if (!conflict) car.waitT = 0;
 
   car.braking = target < car.speed - 0.3;
-  if (car.speed < target) car.speed = Math.min(target, car.speed + AI.ACCEL * dt);
+  if (car.speed < target) car.speed = Math.min(target, car.speed + AI.ACCEL * me.accel * dt);
   else car.speed = Math.max(target, car.speed - AI.DECEL * dt);
   car.s = (car.s + car.speed * dt) % L;
   const p = samplePath(car.path, car.s);
   car.x = p.x;
   car.z = p.z;
+  car.y = p.y;
+  car.grade = p.grade;
   car.yaw = p.yaw;
   car.vx = Math.sin(p.yaw) * car.speed;
   car.vz = Math.cos(p.yaw) * car.speed;
+}
+
+/** Collision circles along a vehicle (centre offset along its length, radius). */
+export function vehicleCircles(kind: VehicleKind, x: number, z: number, yaw: number): { x: number; z: number; r: number }[] {
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const offs = kind === "bus" ? [4.6, 1.55, -1.55, -4.6] : kind === "moto" ? [0.5, -0.5] : [1.15, -1.15];
+  const r = kind === "bus" ? 1.3 : kind === "moto" ? 0.5 : 1.0;
+  return offs.map((o) => ({ x: x + fx * o, z: z + fz * o, r }));
 }
 
 // ---------- Pedestrians ----------
