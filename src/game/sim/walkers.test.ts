@@ -45,9 +45,11 @@ describe("pavement pedestrians and street furniture", () => {
 
   it("practice in Sant Cugat has pavement pedestrians; the old circuit has none", () => {
     const g = new Game();
-    g.start("practice", "santcugat");
+    g.mapId = "santcugat";
+    g.start("practice");
     expect(g.walkers.length).toBeGreaterThan(20);
-    g.start("practice", "circuit");
+    g.mapId = "circuito";
+    g.start("practice");
     expect(g.walkers.length).toBe(0);
   });
 
