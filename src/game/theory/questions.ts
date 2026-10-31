@@ -271,12 +271,12 @@ export const QUESTIONS: TheoryQuestion[] = [
     "En poblado solo puede usarse la señal acústica para evitar un posible accidente."),
 
   // ---------- Permiso, puntos y documentación ----------
-  Q("pe1", "permiso", "¿Con cuántos puntos empieza un conductor con menos de tres años de experiencia sin infracciones previas?",
+  Q("pe1", "permiso", "¿Con cuántos puntos empieza un conductor que obtiene su primer permiso de conducción?",
     ["12 puntos.", "8 puntos.", "15 puntos."], 1,
     "Los conductores noveles comienzan con 8 puntos; si no pierden ninguno en los dos primeros años pasan a 12."),
   Q("pe2", "permiso", "Durante el primer año tras obtener el permiso, el conductor debe llevar…",
     ["la placa de conductor novel (L) en la parte trasera.", "una pegatina con su edad.", "el permiso en el parabrisas."], 0,
-    "Durante el primer año es obligatorio llevar la señal V-13 de conductor novel en la parte posterior izquierda."),
+    "Durante el primer año es obligatorio llevar la señal V-13 de conductor novel en la parte posterior del vehículo."),
   Q("pe3", "permiso", "¿Qué vehículos permite conducir el permiso B?",
     ["Automóviles de hasta 3.500 kg de masa máxima autorizada y hasta 8 pasajeros además del conductor.", "Cualquier vehículo de menos de 5.000 kg.", "Turismos y autobuses pequeños de hasta 16 plazas."], 0,
     "El permiso B autoriza automóviles de hasta 3.500 kg de MMA y con un máximo de 9 plazas incluido el conductor."),
