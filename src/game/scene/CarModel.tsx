@@ -9,10 +9,11 @@ export interface CarParts {
   brake: THREE.MeshStandardMaterial | null;
   steeringWheel: THREE.Group | null;
   interior: THREE.Group | null;
+  roof: THREE.Mesh | null;
 }
 
 export function emptyParts(): CarParts {
-  return { frontWheels: [], indL: [], indR: [], brake: null, steeringWheel: null, interior: null };
+  return { frontWheels: [], indL: [], indR: [], brake: null, steeringWheel: null, interior: null, roof: null };
 }
 
 let shared: {
@@ -30,7 +31,7 @@ let shared: {
 function mats() {
   if (!shared) {
     shared = {
-      glass: new THREE.MeshStandardMaterial({ color: "#1d2733", roughness: 0.15, metalness: 0.6 }),
+      glass: new THREE.MeshStandardMaterial({ color: "#46586b", roughness: 0.1, metalness: 0.5 }),
       tyre: new THREE.MeshStandardMaterial({ color: "#151515", roughness: 0.9 }),
       rim: new THREE.MeshStandardMaterial({ color: "#c9ccd1", roughness: 0.35, metalness: 0.8 }),
       trim: new THREE.MeshStandardMaterial({ color: "#222428", roughness: 0.7 }),
@@ -76,7 +77,14 @@ export function CarModel({ color, lite, player, parts }: Props) {
       <mesh material={m.glass} position={[0, 1.13, -0.25]} castShadow>
         <boxGeometry args={[1.58, 0.52, 2.2]} />
       </mesh>
-      <mesh material={body} position={[0, 1.42, -0.32]} castShadow>
+      <mesh
+        material={body}
+        position={[0, 1.42, -0.32]}
+        castShadow
+        ref={(o) => {
+          if (o && parts?.current) parts.current.roof = o;
+        }}
+      >
         <boxGeometry args={[1.62, 0.07, 1.86]} />
       </mesh>
       <mesh material={m.trim} position={[0, 0.42, 2.13]}>
@@ -150,30 +158,30 @@ export function CarModel({ color, lite, player, parts }: Props) {
             if (g && parts?.current) parts.current.interior = g;
           }}
         >
-          <mesh material={m.dash} position={[0, 0.98, 0.78]}>
-            <boxGeometry args={[1.56, 0.2, 0.42]} />
+          <mesh material={m.dash} position={[0, 0.92, 0.82]}>
+            <boxGeometry args={[1.56, 0.16, 0.4]} />
           </mesh>
-          <mesh material={m.dash} position={[0.36, 1.04, 0.62]}>
+          <mesh material={m.dash} position={[0.36, 0.99, 0.66]}>
             <boxGeometry args={[0.42, 0.1, 0.12]} />
           </mesh>
           <group
-            position={[0.36, 1.03, 0.42]}
-            rotation={[-0.38, 0, 0]}
+            position={[0.36, 0.97, 0.5]}
+            rotation={[-0.45, 0, 0]}
             ref={(g) => {
               if (g && parts?.current) parts.current.steeringWheel = g;
             }}
           >
             <mesh material={m.trim}>
-              <torusGeometry args={[0.19, 0.024, 10, 32]} />
+              <torusGeometry args={[0.17, 0.022, 10, 32]} />
             </mesh>
             <mesh material={m.trim}>
-              <boxGeometry args={[0.36, 0.03, 0.02]} />
+              <boxGeometry args={[0.32, 0.03, 0.02]} />
             </mesh>
-            <mesh material={m.trim} position={[0, -0.09, 0]}>
-              <boxGeometry args={[0.03, 0.18, 0.02]} />
+            <mesh material={m.trim} position={[0, -0.08, 0]}>
+              <boxGeometry args={[0.03, 0.16, 0.02]} />
             </mesh>
             <mesh material={body} position={[0, 0, 0.015]}>
-              <cylinderGeometry args={[0.05, 0.05, 0.02, 16]} />
+              <cylinderGeometry args={[0.045, 0.045, 0.02, 16]} />
             </mesh>
           </group>
         </group>

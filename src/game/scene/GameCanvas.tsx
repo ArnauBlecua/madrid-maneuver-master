@@ -39,7 +39,7 @@ function CameraRig({ game }: { game: Game }) {
     }
     if (mode === "first") {
       // driver sits on the left (Spain): local +X is the car's left side
-      const lx = 0.36, ly = 1.24, lz = -0.15;
+      const lx = 0.36, ly = 1.3, lz = -0.1;
       camera.position.set(c.x + cy * lx + sy * lz, ly, c.z - sy * lx + cy * lz);
       look.set(camera.position.x + sy * 10, 0.95, camera.position.z + cy * 10);
       lookAt.current.copy(look);
@@ -72,7 +72,7 @@ function Sun({ game }: { game: Game }) {
     <directionalLight
       ref={light}
       color="#fff1d6"
-      intensity={2.6}
+      intensity={2.2}
       castShadow
       shadow-mapSize={[2048, 2048]}
       shadow-camera-left={-70}
@@ -103,7 +103,7 @@ export function GameCanvas({ game }: { game: Game }) {
         <Stepper game={game} />
         <color attach="background" args={["#9cc6ea"]} />
         <fog attach="fog" args={["#c6dcee", 140, 460]} />
-        <hemisphereLight args={["#dcebff", "#a48d6c", 0.9]} />
+        <hemisphereLight args={["#dcebff", "#a48d6c", 0.6]} />
         <Sun game={game} />
         <Environment resolution={64}>
           <Lightformer intensity={2} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />

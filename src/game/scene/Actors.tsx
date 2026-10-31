@@ -23,7 +23,9 @@ export function PlayerCar({ game }: { game: Game }) {
     const p = parts.current;
     for (const w of p.frontWheels) w.rotation.y = c.steer;
     if (p.steeringWheel) p.steeringWheel.rotation.z = -c.steer * 4;
-    if (p.interior) p.interior.visible = game.cameraMode === "first" && game.mode !== "menu";
+    const fp = game.cameraMode === "first" && game.mode !== "menu";
+    if (p.interior) p.interior.visible = fp;
+    if (p.roof) p.roof.visible = !fp;
     const on = blinkOn(game.t);
     for (const o of p.indL) o.visible = game.indicator === "left" && on;
     for (const o of p.indR) o.visible = game.indicator === "right" && on;

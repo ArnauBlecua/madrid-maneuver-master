@@ -252,7 +252,7 @@ function Signs() {
   const poleRef = useRef<THREE.InstancedMesh>(null);
   const poleGeo = useMemo(() => new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), []);
   const poleMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#8d9298", metalness: 0.6, roughness: 0.4 }), []);
-  const backMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#6f747a", side: THREE.BackSide, alphaTest: 0.5, map: signTex("speed", 50) }), []);
+  const backMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7d8288", side: THREE.BackSide, metalness: 0.4, roughness: 0.5 }), []);
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     signs.forEach((s, i) => {
@@ -281,7 +281,7 @@ function Signs() {
               <planeGeometry args={[0.85, 0.85]} />
             </mesh>
             <mesh material={backMat} position={[0, 0, 0.05]}>
-              <planeGeometry args={[0.85, 0.85]} />
+              <circleGeometry args={[0.4, 24]} />
             </mesh>
           </group>
         );
