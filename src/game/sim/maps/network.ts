@@ -716,12 +716,12 @@ export class RoadNetwork {
   /** Lane line of an edge with its ends pulled back from junction nodes, so consecutive edges join without hooks. */
   trimmedPts(e: Edge, trimStart: boolean, trimEnd: boolean): Vec2[] {
     const pts = e.pts;
-    const cut = Math.min(4.5, e.len / 3);
+    const cutAt = (n: number) => Math.min(this.degree[n]! >= 3 ? 4.5 : 3, e.len / 3);
     const cum: number[] = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
     const total = cum[cum.length - 1]!;
-    const s0 = trimStart && this.degree[e.from]! >= 3 ? cut : 0;
-    const s1 = trimEnd && this.degree[e.to]! >= 3 ? total - cut : total;
+    const s0 = trimStart ? cutAt(e.from) : 0;
+    const s1 = trimEnd ? total - cutAt(e.to) : total;
     const at = (s: number): Vec2 => {
       let i = 1;
       while (i < pts.length - 1 && cum[i]! < s) i++;

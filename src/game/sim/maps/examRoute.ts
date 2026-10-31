@@ -379,7 +379,9 @@ export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
   // pull over before the end of the final street, clear of the next junction
   const stopAt = Math.max(from + 1, (() => {
     let k = end;
-    while (k > from && cum[end]! - cum[k]! < 25) k--;
+    // about halfway along the final street, well clear of the junctions at either end
+    const back = Math.max(25, Math.min(last.len * 0.45, 80));
+    while (k > from && cum[end]! - cum[k]! < back) k--;
     return k;
   })());
   legs.push({
