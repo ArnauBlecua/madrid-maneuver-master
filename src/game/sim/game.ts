@@ -147,6 +147,10 @@ export class Game {
   transmission: TransmissionType = "automatic";
   pt: Powertrain = makePowertrain("automatic");
   notice: Notice | null = null;
+  /** Analog inputs from a game controller (merged with the keyboard each step). */
+  pad = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
+  headlights = false;
+  hazard = false;
   ai: AICar[] = [];
   peds: Ped[] = [];
   violations: Violation[] = [];
@@ -177,6 +181,9 @@ export class Game {
     this.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
     this.pt = makePowertrain(this.transmission);
     this.notice = null;
+    this.pad = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
+    this.headlights = false;
+    this.hazard = false;
     this.indicator = "none";
     this.lastLeftOn = -99;
     this.lastRightOn = -99;
@@ -220,6 +227,40 @@ export class Game {
     this.indicator = this.indicator === side ? "none" : side;
   }
 
+  toggleHeadlights() {
+    this.headlights = !this.headlights;
+  }
+
+  /** Hazard lights blink both sides but never count as signalling a manoeuvre. */
+  toggleHazard() {
+    this.hazard = !this.hazard;
+  }
+
+  get handbrakeOn() {
+    return this.keys.space || this.pad.handbrake;
+  }
+
+  /** Sequential shift for controllers: manual R ⇄ N ⇄ 1..5, automatic P ⇄ R ⇄ N ⇄ D. */
+  shiftUp() {
+    if (this.pt.type === "manual") {
+      if (this.pt.gear < 5) this.shift(this.pt.gear + 1);
+    } else {
+      const order = ["P", "R", "N", "D"] as const;
+      const i = order.indexOf(this.pt.selector);
+      if (i < order.length - 1) this.select(order[i + 1]!);
+    }
+  }
+
+  shiftDown() {
+    if (this.pt.type === "manual") {
+      if (this.pt.gear > -1) this.shift(this.pt.gear - 1);
+    } else {
+      const order = ["P", "R", "N", "D"] as const;
+      const i = order.indexOf(this.pt.selector);
+      if (i > 0) this.select(order[i - 1]!);
+    }
+  }
+
   toggleCamera() {
     this.cameraMode = this.cameraMode === "third" ? "first" : "third";
   }
@@ -245,7 +286,7 @@ export class Game {
   shift(gear: number) {
     if (this.pt.type !== "manual" || !this.active) return;
     // holding Shift counts as clutch down even if the pedal is still travelling
-    if (this.keys.clutch) this.pt.clutch = Math.max(this.pt.clutch, 1);
+    if (this.keys.clutch || this.pad.clutch) this.pt.clutch = Math.max(this.pt.clutch, 1);
     const r = requestGear(this.pt, gear, this.car.speed);
     if (r.ok) return;
     if (this.rs.gearCd > 0) return;
@@ -282,8 +323,15 @@ export class Game {
     const k = this.keys;
     let inp: DriveInput;
     if (this.active) {
-      const out = stepPowertrain(this.pt, { throttle: k.up ? 1 : 0, brake: k.down ? 1 : 0, clutch: k.clutch }, this.car.speed, dt);
-      inp = { throttle: 0, brake: out.brake, steer: (k.left ? 1 : 0) - (k.right ? 1 : 0), handbrake: k.space || out.park, engine: out.accel };
+      const pad = this.pad;
+      const keySteer = (k.left ? 1 : 0) - (k.right ? 1 : 0);
+      const out = stepPowertrain(
+        this.pt,
+        { throttle: Math.max(k.up ? 1 : 0, pad.throttle), brake: Math.max(k.down ? 1 : 0, pad.brake), clutch: k.clutch || pad.clutch },
+        this.car.speed,
+        dt,
+      );
+      inp = { throttle: 0, brake: out.brake, steer: keySteer !== 0 ? keySteer : pad.steer, handbrake: this.handbrakeOn || out.park, engine: out.accel };
       if (out.stalled) {
         this.addViolation("calado", `Motor calado en ${GEAR_NAMES[this.pt.gear]}`);
         this.notify("Motor calado. Pisa el embrague y pulsa K (o ARRANCAR) para volver a arrancar.");
