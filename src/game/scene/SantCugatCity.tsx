@@ -162,8 +162,6 @@ function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadTe
     }
   }
   for (const L of net.stopLines) {
-    const two = !L.junction && false;
-    void two;
     const rx = -L.tz;
     const rz = L.tx;
     // across the lanes of the stopping direction (right half on two-way streets)
