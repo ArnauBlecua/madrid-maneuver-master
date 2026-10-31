@@ -534,7 +534,9 @@ export class Game {
     const R = CAR.CIRCLE_R;
     let hit = false;
     let impact = 0;
-    for (const ob of this.map.obstacles) {
+    // posts, trees and kerbside objects stand at ground level: skip them on bridges / in tunnels
+    const ground = Math.abs(this.carY) < 2.5;
+    for (const ob of ground ? this.map.obstacles : []) {
       if (c.x < ob.x0 - 4 || c.x > ob.x1 + 4 || c.z < ob.z0 - 4 || c.z > ob.z1 + 4) continue;
       for (const sgn of [1, -1]) {
         const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
@@ -570,12 +572,32 @@ export class Game {
       for (const sgn of [1, -1]) {
         const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
         const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
-        const p = this.map.pushOut(cx, cz, R);
+        const p = this.map.pushOut(cx, cz, R, this.carY);
         if (!p) continue;
         c.x += p.x;
         c.z += p.z;
         impact = Math.max(impact, Math.abs(c.speed));
         hit = true;
+      }
+    }
+    // parked cars (two circles each)
+    if (ground && this.map.parked.length) {
+      for (const pc of this.map.parked) {
+        if (Math.abs(pc.x - c.x) > 6 || Math.abs(pc.z - c.z) > 6) continue;
+        for (const o of vehicleCircles("car", pc.x, pc.z, pc.yaw)) {
+          for (const sgn of [1, -1]) {
+            const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
+            const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
+            const dx = cx - o.x;
+            const dz = cz - o.z;
+            const d = Math.hypot(dx, dz);
+            if (d >= R + o.r || d < 1e-4) continue;
+            c.x += (dx / d) * (R + o.r - d);
+            c.z += (dz / d) * (R + o.r - d);
+            impact = Math.max(impact, Math.abs(c.speed));
+            hit = true;
+          }
+        }
       }
     }
     if (hit) {
@@ -585,17 +607,35 @@ export class Game {
         rs.obstacleCd = 3;
       }
     }
+    // parapets on bridges / ramps and tunnel walls: the car scrapes along them
+    if (this.map.levelPush) {
+      for (const sgn of [1, -1]) {
+        const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const p = this.map.levelPush(cx, cz, R, this.carY);
+        if (!p) continue;
+        c.x += p.x;
+        c.z += p.z;
+        const l = Math.hypot(p.x, p.z) || 1;
+        const into = Math.abs(c.speed * (Math.sin(c.yaw) * p.x + Math.cos(c.yaw) * p.z)) / l;
+        c.speed *= into > 2 ? 0.5 : 0.96;
+        if (this.active && into > 2.5 && rs.obstacleCd <= 0) {
+          this.addViolation("colision_obstaculo", `Roce contra el pretil o la pared a ${Math.round(into * 3.6)} km/h`);
+          rs.obstacleCd = 3;
+        }
+      }
+    }
     const mine = carCircles(c.x, c.z, c.yaw);
     for (const a of this.ai) {
-      if (Math.abs(a.x - c.x) > 8 || Math.abs(a.z - c.z) > 8) continue;
-      const theirs = carCircles(a.x, a.z, a.yaw);
+      if (Math.abs(a.x - c.x) > 12 || Math.abs(a.z - c.z) > 12 || !this.sameLevel(a)) continue;
+      const theirs = vehicleCircles(a.kind, a.x, a.z, a.yaw);
       for (const m of mine) {
         for (const o of theirs) {
           const dx = m.x - o.x;
           const dz = m.z - o.z;
           const d = Math.hypot(dx, dz);
-          if (d < R * 2 && d > 1e-4) {
-            const push = R * 2 - d;
+          if (d < R + o.r && d > 1e-4) {
+            const push = R + o.r - d;
             c.x += (dx / d) * push;
             c.z += (dz / d) * push;
             const rel = Math.abs(c.speed) + a.speed;
@@ -609,6 +649,29 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Is an AI vehicle on the player's level (not on a bridge above / in a tunnel below)? */
+  private sameLevel(a: AICar) {
+    return Math.abs(a.y - this.carY) < AI.LEVEL;
+  }
+
+  /** Road height under the player and slope along the nose (flat maps: 0). */
+  private updateLevel() {
+    const hm = this.map.heightAt;
+    if (!hm) {
+      this.carY = 0;
+      this.carGrade = 0;
+      return;
+    }
+    const c = this.car;
+    this.carY = hm(c.x, c.z, this.carY);
+    const fx = Math.sin(c.yaw) * 1.3;
+    const fz = Math.cos(c.yaw) * 1.3;
+    const hf = hm(c.x + fx, c.z + fz, this.carY);
+    const hb = hm(c.x - fx, c.z - fz, this.carY);
+    this.carGrade = Math.max(-0.15, Math.min(0.15, (hf - hb) / 2.6));
+  }
   }
 
   // ---------- rule checks ----------
