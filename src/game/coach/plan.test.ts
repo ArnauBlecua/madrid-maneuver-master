@@ -41,6 +41,6 @@ describe("practice plan helpers", () => {
     const s = { titulo: "T", objetivo: "O", modo: "practica", duracionMin: 500, ejercicios: ["a"], criterioExito: "c" };
     const plan = normalizePlan({ resumen: "R", prioridades: [], sesiones: Array(9).fill(s), consejoExamen: "" });
     expect(plan?.sesiones).toHaveLength(6);
-    expect(plan?.sesiones[0].duracionMin).toBe(90);
+    expect(plan?.sesiones[0]?.duracionMin).toBe(90);
   });
 });

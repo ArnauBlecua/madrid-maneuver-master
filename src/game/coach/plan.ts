@@ -83,11 +83,14 @@ export function aggregateFaults(exams: SubmittedExam[]): FaultTally[] {
 /** Clamps a model response into a safe, displayable plan (or null when unusable). */
 export function normalizePlan(raw: unknown): PracticePlan | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
+  type Raw = Partial<Record<"resumen" | "prioridades" | "sesiones" | "consejoExamen", unknown>>;
+  type RawSession = Partial<Record<"titulo" | "objetivo" | "modo" | "duracionMin" | "ejercicios" | "criterioExito", unknown>>;
+  type RawPriority = Partial<Record<"falta" | "motivo", unknown>>;
+  const r = raw as Raw;
   const str = (v: unknown, max = 600) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   const sesiones = (Array.isArray(r.sesiones) ? r.sesiones : [])
     .slice(0, PLAN_LIMITS.MAX_SESSIONS)
-    .map((s: Record<string, unknown>) => ({
+    .map((s: RawSession | null) => ({
       titulo: str(s?.titulo, 120),
       objetivo: str(s?.objetivo, 400),
       modo: s?.modo === "examen" ? ("examen" as const) : ("practica" as const),
@@ -98,7 +101,7 @@ export function normalizePlan(raw: unknown): PracticePlan | null {
     .filter((s) => s.titulo && s.ejercicios.length > 0);
   const prioridades = (Array.isArray(r.prioridades) ? r.prioridades : [])
     .slice(0, 5)
-    .map((p: Record<string, unknown>) => ({ falta: str(p?.falta, 120), motivo: str(p?.motivo, 400) }))
+    .map((p: RawPriority | null) => ({ falta: str(p?.falta, 120), motivo: str(p?.motivo, 400) }))
     .filter((p) => p.falta);
   const resumen = str(r.resumen, 800);
   if (!resumen || sesiones.length === 0) return null;

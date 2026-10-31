@@ -100,7 +100,7 @@ function gatewayError(status: number | undefined): string {
 }
 
 export async function createPracticePlan(req: PlanRequest, request?: Request): Promise<PlanResponse> {
-  const apiKey = process.env.LOVABLE_API_KEY;
+  const apiKey = process.env["LOVABLE_API_KEY"];
   if (!apiKey) return { ok: false, error: "El servicio de IA no está configurado." };
 
   const runIdFetch = createLovableAiGatewayRunIdFetch(request ? getLovableAiGatewayRunId(request) : undefined);
@@ -118,7 +118,7 @@ export async function createPracticePlan(req: PlanRequest, request?: Request): P
       messages: [{ role: "user", content: describeRequest(req) }],
       output: Output.object({ schema: PLAN_SCHEMA, name: "plan_practica" }),
       maxRetries: 0,
-      abortSignal: request?.signal,
+      ...(request ? { abortSignal: request.signal } : {}),
       providerOptions: {
         openai: {
           forceReasoning: true,
