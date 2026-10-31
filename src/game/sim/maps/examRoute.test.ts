@@ -38,7 +38,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     const lastLeg = g.legIndex === plan.legs.length - 1;
     const tgt = plan.legs[plan.legs.length - 1]!.target;
     const dEnd = Math.hypot(c.x - tgt.x, c.z - tgt.z);
-    let look = line[Math.min(line.length - 1, idx + 5)]!;
+    let look = line[Math.min(line.length - 1, idx + 4)]!;
     if (lastLeg && dEnd < 45) {
       // ease towards the right kerb
       const gap = map.kerbGap!(c.x, c.z, c.yaw) ?? 2;
@@ -70,8 +70,8 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
       } else if (along > 10) stopDone.delete(li);
     });
     if (lastLeg && dEnd < 45) target = dEnd < 2 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
-    g.keys.left = err > 0.03;
-    g.keys.right = err < -0.03;
+    // analog steering (as with a controller) for a smooth line through tight old-town corners
+    g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
     g.keys.up = c.speed < target - 0.2;
     g.keys.down = c.speed > target + 0.5;
     g.keys.space = target === 0 && Math.abs(c.speed) < 0.5;
