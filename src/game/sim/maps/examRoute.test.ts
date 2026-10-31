@@ -90,8 +90,10 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     g.keys.down = c.speed > target + 0.5;
     g.keys.space = target === 0 && Math.abs(c.speed) < 0.5;
     g.step(dt);
+    if (Math.round(t * 30) % 3 === 0) TRACE.push([+c.x.toFixed(1), +c.z.toFixed(1)]);
   }
 }
+const TRACE: number[][] = [];
 
 describe("Sant Cugat exam route", () => {
   it("is a legal itinerary of exam length with a roundabout, turns and real street names", () => {
@@ -131,7 +133,7 @@ describe("Sant Cugat exam route", () => {
     expect(g.currentLeg?.text).toContain("Sant Cugat");
   });
 
-  it("a careful driver completes the route, pulls over at the kerb and gets APTO with no false faults", () => {
+  it("a careful driver completes the route, pulls over at the kerb and gets APTO with no false faults", async () => {
     const g = new Game();
     g.mapId = "santcugat";
     g.transmission = "automatic";
@@ -150,6 +152,7 @@ describe("Sant Cugat exam route", () => {
       console.log("VIOL", v.type, c.x.toFixed(1), c.z.toFixed(1), "speed", c.speed.toFixed(1), "steer", c.steer.toFixed(2), "lineDist", bd.toFixed(2), "wheels FL FR RL RR", w, "hw", net.roadAt(c.x, c.z)?.hw.toFixed(1), net.roadAt(c.x,c.z)?.name);
     };
     autopilot(g, ln, 1200);
+    (await import("node:fs")).writeFileSync("/tmp/trace.json", JSON.stringify({ trace: TRACE, line: ln.map((p) => [p.x, p.z]), segs: net.segs.map((q) => [q.ax, q.az, q.bx, q.bz, q.road.hw, q.road.roundabout ? 1 : 0]), v: g.violations.map((v) => [v.x, v.z]) }));
     const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);
     expect(faults).toEqual([]);
     expect(g.finished).toBe(true);
