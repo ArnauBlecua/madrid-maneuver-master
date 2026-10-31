@@ -87,7 +87,7 @@ function drawCluster(g: CanvasRenderingContext2D, game: Game) {
 /** Plane with horizontally mirrored UVs (a mirror shows a flipped image). */
 function mirrorGeometry(w: number, h: number) {
   const geo = new THREE.PlaneGeometry(w, h);
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const uv = geo.attributes['uv'] as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   return geo;
 }
@@ -252,7 +252,7 @@ export function Cockpit({ game }: { game: Game }) {
           mirrorMeshes.current[0] = o;
         }}
         geometry={m.geoRear}
-        material={m.mirrors[0]}
+        material={m.mirrors[0]!}
         position={[0, 1.29, 0.58]}
         rotation={[0, Math.PI - 0.25, 0]}
       />
@@ -270,7 +270,7 @@ export function Cockpit({ game }: { game: Game }) {
               mirrorMeshes.current[idx] = o;
             }}
             geometry={m.geoSide}
-            material={m.mirrors[idx]}
+            material={m.mirrors[idx]!}
             rotation-y={ry}
             position={[Math.sin(ry) * 0.045, 0, Math.cos(ry) * 0.045]}
           />
