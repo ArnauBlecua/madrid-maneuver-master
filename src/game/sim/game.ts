@@ -16,7 +16,8 @@ import {
   type Junction,
   type Vec2,
 } from "./world";
-import { makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped, type RoadUser } from "./traffic";
+import { AI, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
+import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, StopLine } from "./maps/network";
@@ -86,7 +87,18 @@ export interface Notice {
   until: number;
 }
 
-const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f"];
+const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f", "#8e9399", "#f0efe9"];
+/** Sant Cugat urban buses (light blue / white livery, simulated) and motorbike colours. */
+const BUS_COLOR = "#2a8fd0";
+const MOTO_COLORS = ["#c0392b", "#111111", "#f1c40f", "#2e86c1", "#e8e8e8"];
+
+/** Vehicle mix on real-street maps (deterministic by spawn index): buses, motorbikes, vans, cars. */
+export function kindForSpawn(i: number, realStreets: boolean): VehicleKind {
+  if (realStreets && i % 9 === 4) return "bus";
+  if (realStreets && i % 5 === 1) return "moto";
+  if (i % 4 === 3) return "van";
+  return "car";
+}
 
 interface RuleState {
   junction: Junction | null;
@@ -167,6 +179,9 @@ export class Game {
   mapId: MapId = "circuito";
   map: WorldMap = getMap("circuito");
   car: CarState = makeCar(this.map.start.x, this.map.start.z, this.map.start.yaw);
+  /** Height of the road under the player (bridges, tunnels, ramps) and slope along the nose (+ uphill). */
+  carY = 0;
+  carGrade = 0;
   keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
   /** Player steering settings (keyboard steering speed, self-centring speed). */
   steerTuning = { keyRate: 1, returnRate: 1 };
@@ -221,6 +236,9 @@ export class Game {
     if (mode === "exam" && !map.examRoute()) map = getMap("circuito");
     this.map = map;
     this.car = makeCar(map.start.x, map.start.z, map.start.yaw);
+    this.carY = 0;
+    this.carGrade = 0;
+    this.updateLevel();
     this.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
     this.pt = makePowertrain(this.transmission, this.forwardGears);
     this.notice = null;
@@ -240,19 +258,21 @@ export class Game {
     this.rng = mulberry32(99);
     const loops = map.loops();
     this.ai = [];
+    const real = !!map.network;
     for (const [li, frac, pref] of map.aiSpawns()) {
       const loop = loops[li];
       if (!loop) continue;
-      const a = makeAI(this.ai.length + 1, loop, loop.length * frac, AI_COLORS[this.ai.length % AI_COLORS.length]!, pref);
-      // never spawn on top of another car or the player
-      if (this.ai.some((b) => Math.hypot(b.x - a.x, b.z - a.z) < 14) || Math.hypot(a.x - this.car.x, a.z - this.car.z) < 25) continue;
+      const i = this.ai.length;
+      const kind = kindForSpawn(i, real);
+      const color = kind === "bus" ? BUS_COLOR : kind === "moto" ? MOTO_COLORS[i % MOTO_COLORS.length]! : AI_COLORS[i % AI_COLORS.length]!;
+      const a = makeAI(i + 1, loop, loop.length * frac, color, kind === "bus" ? Math.min(pref, 0.8) : kind === "moto" ? Math.min(1, pref + 0.06) : pref, kind);
+      // never spawn on top of another vehicle or the player
+      const gap = kind === "bus" ? 22 : 14;
+      if (this.ai.some((b) => Math.hypot(b.x - a.x, b.z - a.z) < gap && Math.abs(b.y - a.y) < 3) || Math.hypot(a.x - this.car.x, a.z - this.car.z) < 25) continue;
       this.ai.push(a);
     }
     const pedColors = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085"];
     this.peds = map.crossings.map((c, i) => makePed(c, i, pedColors[i % pedColors.length]!));
-    this.ai.forEach((a, i) => {
-      if (i % 4 === 3) a.kind = "van";
-    });
     this.walkers = map.network ? makeWalkers(map.network, this.rng, WALKERS_NEAR, this.car, 260) : [];
     this.horn = false;
     this.route = mode === "exam" ? map.examRoute() ?? [] : [];
@@ -447,6 +467,7 @@ export class Game {
         steerAbsolute: wheel,
         steerRateScale: keySteer !== 0 ? this.steerTuning.keyRate : 1,
         steerReturnScale: this.steerTuning.returnRate,
+        slope: this.carGrade,
       };
       if (out.stalled) {
         this.addViolation("calado", `Motor calado en ${GEAR_NAMES[this.pt.gear]}`);
@@ -460,11 +481,12 @@ export class Game {
     if (this.notice && this.notice.until < this.t) this.notice = null;
 
     this.resolveCollisions(dt);
+    this.updateLevel();
 
-    const player: Vec2 = { x: this.car.x, z: this.car.z };
+    const player: RoadUser = { x: this.car.x, z: this.car.z, y: this.carY, half: 2.1 };
     for (const a of this.ai) {
       const others: RoadUser[] = [player];
-      for (const b of this.ai) if (b !== a) others.push(b);
+      for (const b of this.ai) if (b !== a) others.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: AI_HALF[b.kind] });
       stepAI(a, others, this.peds, this.t, dt, this.map.aiEnv);
     }
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
