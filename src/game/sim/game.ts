@@ -672,7 +672,6 @@ export class Game {
     const hb = hm(c.x - fx, c.z - fz, this.carY);
     this.carGrade = Math.max(-0.15, Math.min(0.15, (hf - hb) / 2.6));
   }
-  }
 
   // ---------- rule checks ----------
   private updateRules(dt: number) {
