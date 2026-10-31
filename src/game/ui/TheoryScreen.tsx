@@ -96,7 +96,7 @@ export function TheoryScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Option({ letter, text, state, onClick }: { letter: string; text: string; state: "idle" | "chosen" | "right" | "wrong"; onClick?: () => void }) {
+function Option({ letter, text, state, onClick }: { letter: string; text: string; state: "idle" | "chosen" | "right" | "wrong"; onClick?: (() => void) | undefined }) {
   const cls =
     state === "right"
       ? "border-primary ring-2 ring-primary"
