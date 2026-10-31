@@ -1,5 +1,5 @@
 import { MAP_ATTRIBUTION } from "../sim/maps";
-import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
+import { BookOpen, ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
 import type { ExamResult } from "../sim/game";
@@ -47,7 +47,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void }) {
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings, onTheory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void; onTheory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -64,6 +64,9 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
           </button>
           <button className="btn btn-ghost px-7 py-3.5 text-xl" onClick={onPractice}>
             <Car className="h-6 w-6" /> Modo práctica
+          </button>
+          <button className="btn btn-ghost px-7 py-3.5 text-xl" onClick={onTheory}>
+            <BookOpen className="h-6 w-6" /> Examen teórico
           </button>
           <button className="btn btn-ghost px-7 py-3 text-lg" onClick={onCar}>
             <Settings2 className="h-5 w-5" /> Seleccionar coche

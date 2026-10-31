@@ -18,3 +18,4 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [ ] C4 — Physics refinements and force-feedback/vibration investigation (waits on user go-ahead)
 
 - [x] AI practice plan: submit exam results, get a personalised plan (Lovable AI)
+- [x] Theory test (permiso B): 30 questions / 30 min / max 3 errors, topic practice with explanations
