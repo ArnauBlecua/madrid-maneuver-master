@@ -810,7 +810,7 @@ export class RoadNetwork {
   }
 
   /** Closed driving loops through the real network for AI traffic (deterministic). */
-  buildLoops(count = 7): Path[] {
+  buildLoops(count = 12): Path[] {
     if (this.loopCache) return this.loopCache;
     const rng = mulberry32(4207);
     const ok = this.edges.filter((e) => this.scc.has(e.from) && this.scc.has(e.to) && e.len > 15 && !e.road.roundabout);
@@ -829,6 +829,7 @@ export class RoadNetwork {
         }
         const w = opts.map((id) => {
           const r = this.edges[id]!.road;
+          if (r.kind.startsWith("motorway") || r.kind.startsWith("trunk")) return 6;
           return r.kind.startsWith("secondary") || r.kind.startsWith("tertiary") || r.roundabout ? 3 : 1;
         });
         let pick = rng() * w.reduce((a, b) => a + b, 0);
@@ -850,7 +851,7 @@ export class RoadNetwork {
       const pts: Vec2[] = [];
       for (const id of all) pts.push(...this.trimmedPts(this.edges[id]!, true, true));
       const total = all.reduce((a, id) => a + this.edges[id]!.len, 0);
-      if (total < 300 || total > 3500) continue;
+      if (total < 300 || total > 7000) continue;
       loops.push(buildPath(pts, 5, this.stopFinder));
     }
     this.loopCache = loops;
