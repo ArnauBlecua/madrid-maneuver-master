@@ -32,6 +32,7 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5 });
+  const [settingsFrom, setSettingsFrom] = useState<Screen>("menu");
   const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
   const [padWarning, setPadWarning] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export function App() {
   const onPadAction = useCallback(
     (a: PadAction) => {
       if (a === "pause") {
+        if (screenRef.current !== "playing") return;
         setPause(!game.paused);
         if (game.paused === false) setPadWarning(null);
         return;
@@ -215,6 +217,10 @@ export function App() {
     setPending(mode);
     setScreen("setup");
   };
+  const openControlSettings = (from: Screen) => {
+    setSettingsFrom(from);
+    setScreen("settings");
+  };
   const openCoach = () => {
     setHistory(loadHistory());
     setScreen("coach");
@@ -241,6 +247,7 @@ export function App() {
             game.finish(false);
           }}
           onMenu={toMenu}
+          onSettings={() => openControlSettings("playing")}
         />
       )}
       {screen === "menu" && (
@@ -252,6 +259,7 @@ export function App() {
           onPractice={() => openSetup("practice")}
           onCar={() => openSetup(null)}
           onControls={() => setScreen("controls")}
+          onSettings={() => openControlSettings("menu")}
           onHardware={() => setScreen("hardware")}
           onDiagnostic={() => setScreen("diagnostic")}
           onHistory={() => {
@@ -279,7 +287,8 @@ export function App() {
       )}
       {screen === "hardware" && <HardwareScreen onBack={() => setScreen("menu")} onDiagnostic={() => setScreen("diagnostic")} />}
       {screen === "diagnostic" && <DiagnosticScreen onBack={() => setScreen("menu")} onCalibrate={() => setScreen("hardware")} />}
-      {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} />}
+      {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} onSettings={() => openControlSettings("controls")} />}
+      {screen === "settings" && <ControlSettingsScreen pads={pads} padSupported={padOk} onBack={() => setScreen(settingsFrom)} onWheel={() => setScreen("hardware")} />}
       {screen === "coach" && <CoachScreen history={history} onBack={() => setScreen("menu")} onPractice={() => openSetup("practice")} onExam={() => openSetup("exam")} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (
