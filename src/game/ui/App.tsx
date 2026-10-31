@@ -209,6 +209,10 @@ export function App() {
     setPending(mode);
     setScreen("setup");
   };
+  const openCoach = () => {
+    setHistory(loadHistory());
+    setScreen("coach");
+  };
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
