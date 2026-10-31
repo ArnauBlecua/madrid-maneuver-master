@@ -4,7 +4,7 @@
 import { mulberry32, type Vec2 } from "../world";
 import { wrapAngle } from "../vehicle";
 import type { Leg } from "../route";
-import type { Edge, RoadNetwork } from "./network";
+import { MinHeap, type Edge, type RoadNetwork } from "./network";
 
 export interface ExamFeatures {
   length: number;
@@ -154,12 +154,10 @@ function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
 export function routeAvoiding(net: RoadNetwork, from: number, goal: number, banned: Set<number>): number[] | null {
   const dist = new Map<number, number>([[from, 0]]);
   const prev = new Map<number, number>();
-  const open: [number, number][] = [[0, from]];
-  while (open.length) {
-    let bi = 0;
-    for (let k = 1; k < open.length; k++) if (open[k]![0] < open[bi]![0]) bi = k;
-    const [d, eid] = open[bi]!;
-    open.splice(bi, 1);
+  const open = new MinHeap();
+  open.push(0, from);
+  while (open.size) {
+    const [d, eid] = open.pop();
     if (d > (dist.get(eid) ?? Infinity)) continue;
     const e = net.edges[eid]!;
     for (const nid of net.outEdges[e.to]!) {
@@ -180,7 +178,7 @@ export function routeAvoiding(net: RoadNetwork, from: number, goal: number, bann
       if (nd < (dist.get(nid) ?? Infinity)) {
         dist.set(nid, nd);
         prev.set(nid, eid);
-        open.push([nd, nid]);
+        open.push(nd, nid);
       }
     }
   }
@@ -196,6 +194,7 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
   const calm = net.edges.filter((e) => usable(e) && e.len > 70 && (e.road.kind === "residential" || e.road.kind === "tertiary") && e.road.limit <= 30);
   const streets = WAYPOINT_STREETS.filter((n) => byStreet.get(n)!.length);
   let best: { edges: number[]; features: ExamFeatures; score: number } | null = null;
+  let valid = 0;
   for (let attempt = 0; attempt < 1500; attempt++) {
     const names: string[] = [];
     const want = 2 + (attempt % 2);
@@ -242,6 +241,7 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
       f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 10) * 0.3 - Math.max(0, f.turns - 12) * 0.5 -
       Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
     if (!best || score > best.score) best = { edges, features: f, score };
+    if (++valid >= 40) break; // enough good candidates: keep start-up fast
   }
   return best && { edges: best.edges, features: best.features };
 }

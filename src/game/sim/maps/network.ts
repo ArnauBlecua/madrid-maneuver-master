@@ -110,6 +110,45 @@ export const NET = {
   CORNER_INSET: 0.5, // junction disc radius = junction radius - inset (rounded kerbs)
 };
 
+/** Minimal binary min-heap of [priority, value] pairs (Dijkstra open set). */
+export class MinHeap {
+  private a: [number, number][] = [];
+  get size() {
+    return this.a.length;
+  }
+  push(p: number, v: number) {
+    const a = this.a;
+    a.push([p, v]);
+    let i = a.length - 1;
+    while (i > 0) {
+      const j = (i - 1) >> 1;
+      if (a[j]![0] <= a[i]![0]) break;
+      [a[i], a[j]] = [a[j]!, a[i]!];
+      i = j;
+    }
+  }
+  pop(): [number, number] {
+    const a = this.a;
+    const top = a[0]!;
+    const last = a.pop()!;
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < a.length && a[l]![0] < a[m]![0]) m = l;
+        if (r < a.length && a[r]![0] < a[m]![0]) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m]!, a[i]!];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
 const hashKey = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 
 class SpatialHash<T> {
@@ -778,11 +817,11 @@ export class RoadNetwork {
   routeBack(fromEdge: number, goal: number): number[] | null {
     const dist = new Map<number, number>();
     const prev = new Map<number, number>();
-    const open: [number, number][] = [[0, fromEdge]];
+    const open = new MinHeap();
+    open.push(0, fromEdge);
     dist.set(fromEdge, 0);
-    while (open.length) {
-      open.sort((a, b) => b[0] - a[0]);
-      const [d, eid] = open.pop()!;
+    while (open.size) {
+      const [d, eid] = open.pop();
       if (d > (dist.get(eid) ?? Infinity)) continue;
       const e = this.edges[eid]!;
       for (const nid of this.outEdges[e.to]!) {
@@ -802,7 +841,7 @@ export class RoadNetwork {
         if (nd < (dist.get(nid) ?? Infinity)) {
           dist.set(nid, nd);
           prev.set(nid, eid);
-          open.push([nd, nid]);
+          open.push(nd, nid);
         }
       }
     }
@@ -814,10 +853,13 @@ export class RoadNetwork {
     if (this.loopCache) return this.loopCache;
     const rng = mulberry32(4207);
     const ok = this.edges.filter((e) => this.scc.has(e.from) && this.scc.has(e.to) && e.len > 15 && !e.road.roundabout);
+    const fast = ok.filter((e) => e.road.kind === "motorway" || e.road.kind === "trunk");
     const loops: Path[] = [];
     let tries = 0;
     while (loops.length < count && tries++ < 200) {
-      const e0 = ok[Math.floor(rng() * ok.length)]!;
+      // a third of the loops start on the motorway so there is traffic there too
+      const pool = fast.length && loops.length % 3 === 0 ? fast : ok;
+      const e0 = pool[Math.floor(rng() * pool.length)]!;
       const seq = [e0.id];
       let cur = e0;
       let dead = false;
