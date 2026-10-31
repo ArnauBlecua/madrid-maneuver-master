@@ -124,7 +124,7 @@ export function buildPath(raw: Vec2[], rad = 7, finder: StopFinder = circuitStop
   const { pts, step, length } = resampleClosed(filletPolyline(clean, rad), 1);
   const ys = heights?.(pts);
   const { stops, crosses } = finder(pts, step, length, ys);
-  return { pts, step, length, stops, crosses, ys };
+  return ys ? { pts, step, length, stops, crosses, ys } : { pts, step, length, stops, crosses };
 }
 
 export function samplePath(path: Path, s: number) {
