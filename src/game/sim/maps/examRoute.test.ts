@@ -42,8 +42,9 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     let look = line[Math.min(line.length - 1, idx + (Math.abs(c.speed) < 4 ? 3 : 5))]!;
     if (lastLeg && dEnd < 45) {
       // ease towards the right kerb
-      const gap = map.kerbGap!(c.x, c.z, c.yaw) ?? 2;
-      const shift = Math.max(0, gap - 1.25);
+      // aim at the point on the line moved right until it is 1.2 m from the kerb
+      const gap = map.kerbGap!(look.x, look.z, c.yaw) ?? 1.2;
+      const shift = Math.max(0, gap - 1.2);
       const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
       look = { x: look.x + right.x * shift, z: look.z + right.z * shift };
     }
