@@ -4,6 +4,8 @@ import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import type { Game } from "../sim/game";
 import { City } from "./City";
+import { SantCugatCity } from "./SantCugatCity";
+import type { MapId } from "../sim/maps";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
 import { LOOK, look } from "./look";
 
@@ -108,7 +110,7 @@ function ReadySignal({ target }: { target: React.RefObject<HTMLDivElement | null
   return null;
 }
 
-export function GameCanvas({ game }: { game: Game }) {
+export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
   const wrap = useRef<HTMLDivElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const fpActive = () => game.cameraMode === "first" && game.mode !== "menu" && !game.paused;
@@ -152,11 +154,13 @@ export function GameCanvas({ game }: { game: Game }) {
           <Lightformer intensity={1.2} color="#ffe2b8" position={[-6, 2, -2]} rotation-y={Math.PI / 2} scale={[20, 2, 1]} />
           <Lightformer intensity={0.8} color="#bcd6ff" position={[6, 2, 2]} rotation-y={-Math.PI / 2} scale={[20, 2, 1]} />
         </Environment>
-        <City />
-        <TrafficLights game={game} />
+        <group key={mapId}>
+          {mapId === "santcugat" ? <SantCugatCity /> : <City />}
+          <TrafficLights game={game} />
+          <AICars game={game} />
+          <Pedestrians game={game} />
+        </group>
         <PlayerCar game={game} />
-        <AICars game={game} />
-        <Pedestrians game={game} />
         <CameraRig game={game} />
         <ReadySignal target={wrap} />
       </Canvas>

@@ -16,12 +16,14 @@ import {
   getSigns,
   getTrees,
   type Arm,
+  type SignDef,
+  type Vec2,
 } from "../sim/world";
 import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex, signTex } from "./textures";
 import { buildMarkings } from "./markings";
 import { CarModel } from "./CarModel";
 
-function repeated(tex: THREE.Texture, rx: number, ry: number) {
+export function repeated(tex: THREE.Texture, rx: number, ry: number) {
   const t = tex.clone();
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);
@@ -172,8 +174,8 @@ function Buildings() {
   return <mesh geometry={geo} material={mat} castShadow receiveShadow />;
 }
 
-function Trees() {
-  const trees = useMemo(() => getTrees(), []);
+export function Trees({ points }: { points?: Vec2[] }) {
+  const trees = useMemo(() => points ?? getTrees(), [points]);
   const trunk = useRef<THREE.InstancedMesh>(null);
   const crown = useRef<THREE.InstancedMesh>(null);
   const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.15, 0.22, 2.6, 6), []);
@@ -247,8 +249,8 @@ function Plaza() {
   );
 }
 
-function Signs() {
-  const signs = useMemo(() => getSigns(), []);
+export function Signs({ list }: { list?: SignDef[] }) {
+  const signs = useMemo(() => list ?? getSigns(), [list]);
   const poleRef = useRef<THREE.InstancedMesh>(null);
   const poleGeo = useMemo(() => new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), []);
   const poleMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#8d9298", metalness: 0.6, roughness: 0.4 }), []);

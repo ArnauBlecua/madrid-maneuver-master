@@ -76,7 +76,7 @@ export function buildMarkings(): { rects: PaintRect[]; texts: RoadText[] } {
   // zebra crossings
   for (const c of CROSSINGS) {
     for (let k = -RW + 0.6; k <= RW - 0.5; k += 1) {
-      if (c.road.axis === "v") rects.push({ x: c.x + k, z: c.z, w: 0.5, l: CROSSING_HALF * 2, rot: 0 });
+      if (c.road?.axis === "v") rects.push({ x: c.x + k, z: c.z, w: 0.5, l: CROSSING_HALF * 2, rot: 0 });
       else rects.push({ x: c.x, z: c.z + k, w: CROSSING_HALF * 2, l: 0.5, rot: 0 });
     }
   }

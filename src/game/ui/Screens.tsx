@@ -1,3 +1,4 @@
+import { MAP_ATTRIBUTION } from "../sim/maps";
 import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
@@ -170,13 +171,14 @@ function ControlRow({ keys, label }: { keys: string[]; label: string }) {
   );
 }
 
-function Choice({ label, desc, selected, onClick }: { label: string; desc: string; selected: boolean; onClick: () => void }) {
+function Choice({ label, desc, selected, onClick, disabled = false }: { label: string; desc: string; selected: boolean; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`hud-panel relative flex flex-col items-start gap-1 p-5 text-left transition-colors ${selected ? "border-primary ring-2 ring-primary" : "hover:bg-secondary"}`}
+      disabled={disabled}
+      className={`hud-panel relative flex flex-col items-start gap-1 p-5 text-left transition-colors ${selected ? "border-primary ring-2 ring-primary" : disabled ? "cursor-not-allowed opacity-50" : "hover:bg-secondary"}`}
     >
       {selected && <Check className="absolute right-4 top-4 h-5 w-5 text-primary" />}
       <span className="font-display text-2xl font-bold uppercase">{label}</span>
@@ -189,6 +191,31 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
   const title = mode === "exam" ? "Preparar examen" : mode === "practice" ? "Preparar práctica" : "Seleccionar coche";
   return (
     <Panel title={title} onBack={onBack}>
+      {mode === "practice" && (
+        <>
+          <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Zona</h3>
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
+            <Choice label="Sant Cugat · Centro" desc="Calles reales del centro de Sant Cugat del Vallès: Rambla del Celler, Rius i Taulet, Cerdanyola, Pl. d'Octavià…" selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
+            <Choice label="Circuito de práctica" desc="La ciudad de cuadrícula original, con la rotonda central y el recorrido de examen." selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
+            <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
+            <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
+          </div>
+          {settings.map === "santcugat" && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Trazado, sentidos de circulación, semáforos, STOP y pasos de peatones según OpenStreetMap. Las alturas de los edificios, los
+              tiempos de semáforo y los límites de velocidad no señalizados en el mapa (30 km/h en calles de un carril por sentido) son
+              simulados. {MAP_ATTRIBUTION}.
+            </p>
+          )}
+          <div className="mt-8" />
+        </>
+      )}
+      {mode === "exam" && (
+        <p className="hud-panel mb-6 p-4 text-sm text-muted-foreground">
+          El examen se realiza en el <strong className="text-foreground">Circuito de práctica</strong>. Los recorridos de examen por Sant
+          Cugat llegarán en la próxima fase; mientras tanto puedes practicar allí en <strong className="text-foreground">Modo práctica</strong>.
+        </p>
+      )}
       <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Transmisión</h3>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
         <Choice label="Manual" desc="Embrague (Shift), cinco marchas y marcha atrás. El motor se puede calar." selected={settings.transmission === "manual"} onClick={() => onChange({ ...settings, transmission: "manual" })} />

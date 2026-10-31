@@ -2,15 +2,18 @@ import { tallyFaults, type FaultTally, type PracticePlan } from "../coach/plan";
 // Browser-side helpers: speech, indicator tick, results history.
 import type { CameraMode, ExamResult } from "../sim/game";
 import type { TransmissionType } from "../sim/transmission";
+import type { MapId } from "../sim/maps";
 
 export interface Settings {
   transmission: TransmissionType;
   camera: CameraMode;
   forwardGears: 5 | 6;
+  /** Driving area for practice (the exam uses the circuit until Sant Cugat routes exist). */
+  map: MapId;
 }
 
 const SETTINGS_KEY = "autoescuela3d.settings.v1";
-const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5 };
+const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat" };
 
 export function loadSettings(): Settings {
   try {
@@ -20,6 +23,7 @@ export function loadSettings(): Settings {
       transmission: s.transmission === "automatic" ? "automatic" : s.transmission === "manual" ? "manual" : DEFAULT_SETTINGS.transmission,
       camera: s.camera === "first" ? "first" : s.camera === "third" ? "third" : DEFAULT_SETTINGS.camera,
       forwardGears: s.forwardGears === 6 ? 6 : 5,
+      map: s.map === "circuito" ? "circuito" : "santcugat",
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -6,6 +6,7 @@ import {
   JH,
   RW,
   R_LANE,
+  R_OUT,
   armGroup,
   crossingLocal,
   lightState,
@@ -19,7 +20,8 @@ import {
 
 export interface PathStop {
   s: number;
-  j: Junction;
+  /** Traffic-light junction, or null for a STOP sign (full stop, then go). */
+  j: Junction | null;
   group: LightGroup;
 }
 export interface PathCross {
@@ -34,6 +36,9 @@ export interface Path {
   crosses: PathCross[];
 }
 
+/** Finds where a resampled closed path must stop (lights / STOP) and where it meets zebra crossings. */
+export type StopFinder = (pts: Vec2[], step: number, length: number) => { stops: PathStop[]; crosses: PathCross[] };
+
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function filletPolyline(pts: Vec2[], rad: number): Vec2[] {
@@ -43,8 +48,8 @@ export function filletPolyline(pts: Vec2[], rad: number): Vec2[] {
     const P = pts[i]!;
     const A = pts[(i - 1 + n) % n]!;
     const B = pts[(i + 1) % n]!;
-    const la = dist(A, P);
-    const lb = dist(B, P);
+    const la = dist(A, P) || 1e-6;
+    const lb = dist(B, P) || 1e-6;
     const d = Math.min(rad, la / 2, lb / 2);
     const p1 = { x: P.x + ((A.x - P.x) * d) / la, z: P.z + ((A.z - P.z) * d) / la };
     const p2 = { x: P.x + ((B.x - P.x) * d) / lb, z: P.z + ((B.z - P.z) * d) / lb };
@@ -78,8 +83,8 @@ function resampleClosed(pts: Vec2[], step: number): { pts: Vec2[]; step: number;
   return { pts: out, step: st, length };
 }
 
-export function buildPath(raw: Vec2[], rad = 7): Path {
-  const { pts, step, length } = resampleClosed(filletPolyline(raw, rad), 1);
+/** Stops and crossings on the grid circuit (light junction boxes and axis-aligned zebras). */
+export const circuitStopFinder: StopFinder = (pts, step, length) => {
   const N = pts.length;
   const stops: PathStop[] = [];
   const crosses: PathCross[] = [];
@@ -88,7 +93,7 @@ export function buildPath(raw: Vec2[], rad = 7): Path {
   const inCross = (p: Vec2) =>
     CROSSINGS.findIndex((c) => {
       const l = crossingLocal(c, p.x, p.z);
-      return Math.abs(l.along) < CROSSING_HALF + 0.5 && Math.abs(l.cross) < RW;
+      return Math.abs(l.along) < CROSSING_HALF + 0.5 && Math.abs(l.cross) < c.hw;
     });
   for (let i = 0; i < N; i++) {
     const p = pts[i]!;
@@ -101,6 +106,19 @@ export function buildPath(raw: Vec2[], rad = 7): Path {
     const ci = inCross(p);
     if (ci >= 0 && inCross(q) !== ci) crosses.push({ s: (i * step - 3.2 + length) % length, idx: ci });
   }
+  return { stops, crosses };
+};
+
+export function buildPath(raw: Vec2[], rad = 7, finder: StopFinder = circuitStopFinder): Path {
+  // drop near-duplicate points: they make zero-length fillet legs
+  const clean: Vec2[] = [];
+  for (const p of raw) {
+    const last = clean[clean.length - 1];
+    if (!last || dist(last, p) > 0.5) clean.push(p);
+  }
+  if (clean.length > 2 && dist(clean[0]!, clean[clean.length - 1]!) < 0.5) clean.pop();
+  const { pts, step, length } = resampleClosed(filletPolyline(clean, rad), 1);
+  const { stops, crosses } = finder(pts, step, length);
   return { pts, step, length, stops, crosses };
 }
 
@@ -152,9 +170,45 @@ export interface AICar {
   color: string;
   pref: number; // fraction of the speed limit this driver likes
   braking: boolean;
+  /** Seconds spent held by another car's right of way (deadlock breaker). */
+  waitT: number;
+  /** While > 0 the driver ignores right-of-way conflicts (not the car right in front). */
+  ignoreConflicts: number;
+  /** STOP sign handling: seconds stopped at the line, and the sign already obeyed. */
+  signWait: number;
+  signDone: number;
 }
 
-export const AI = { ACCEL: 2.4, DECEL: 6, STOP_DECEL: 3.5, FOLLOW_GAP: 6.5, LOOK: 14, CORNER_SPEED: 5.5 };
+/** Another road user an AI driver looks at. The player has no yaw: always treated as an obstacle. */
+export interface RoadUser {
+  x: number;
+  z: number;
+  yaw?: number;
+}
+
+/** Map queries the AI needs (speed limit, whether a point is on a roundabout). */
+export interface AIEnv {
+  limitAt: (x: number, z: number) => number;
+  ringAt: (x: number, z: number) => boolean;
+}
+
+export const circuitAIEnv: AIEnv = {
+  limitAt: speedLimitAt,
+  ringAt: (x, z) => Math.hypot(x, z) < R_OUT + 0.5,
+};
+
+export const AI = {
+  ACCEL: 2.4,
+  DECEL: 6,
+  STOP_DECEL: 3.5,
+  FOLLOW_GAP: 6.5,
+  LOOK: 14,
+  CORNER_SPEED: 5.5,
+  /** Seconds held by a right-of-way conflict before the driver assumes it was waved through. */
+  DEADLOCK_WAIT: 4,
+  DEADLOCK_IGNORE: 2.5,
+  SIGN_WAIT: 1.2,
+};
 
 function stopCurve(ds: number) {
   return ds < 0.6 ? 0 : Math.sqrt(2 * AI.STOP_DECEL * (ds - 0.6));
@@ -162,39 +216,93 @@ function stopCurve(ds: number) {
 
 export function makeAI(id: number, path: Path, s: number, color: string, pref: number): AICar {
   const p = samplePath(path, s);
-  return { id, path, s, speed: 0, x: p.x, z: p.z, yaw: p.yaw, vx: 0, vz: 0, color, pref, braking: false };
+  return {
+    id, path, s, speed: 0, x: p.x, z: p.z, yaw: p.yaw, vx: 0, vz: 0, color, pref, braking: false,
+    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1,
+  };
 }
 
-export function stepAI(car: AICar, others: Vec2[], peds: Ped[], t: number, dt: number) {
+export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, dt: number, env: AIEnv = circuitAIEnv) {
   const L = car.path.length;
-  let target = (speedLimitAt(car.x, car.z) / 3.6) * car.pref;
+  let target = (env.limitAt(car.x, car.z) / 3.6) * car.pref;
   const ahead = samplePath(car.path, car.s + 9);
-  let dyaw = Math.abs(Math.atan2(Math.sin(ahead.yaw - car.yaw), Math.cos(ahead.yaw - car.yaw)));
+  const dyaw = Math.abs(Math.atan2(Math.sin(ahead.yaw - car.yaw), Math.cos(ahead.yaw - car.yaw)));
   if (dyaw > 0.25) target = Math.min(target, AI.CORNER_SPEED);
 
   for (const st of car.path.stops) {
     const ds = (st.s - car.s + L) % L;
-    if (ds > 32) continue;
-    const state = lightState(st.j, st.group, t);
-    if (state === "green") continue;
-    if (state === "amber" && ds < 6) continue;
-    target = Math.min(target, stopCurve(ds));
+    if (ds > 32) {
+      if (car.signDone === st.s) car.signDone = -1;
+      continue;
+    }
+    if (st.j) {
+      const state = lightState(st.j, st.group, t);
+      if (state === "green") continue;
+      if (state === "amber" && ds < 6) continue;
+      target = Math.min(target, stopCurve(ds));
+    } else {
+      // STOP sign: come to a full stop at the line, wait, then go
+      if (car.signDone === st.s) continue;
+      if (ds < 2.5 && car.speed < 0.3) {
+        car.signWait += dt;
+        if (car.signWait > AI.SIGN_WAIT) {
+          car.signDone = st.s;
+          car.signWait = 0;
+          continue;
+        }
+      }
+      target = Math.min(target, stopCurve(ds));
+    }
   }
   for (const cr of car.path.crosses) {
     const ds = (cr.s - car.s + L) % L;
     if (ds > 25) continue;
     if (peds.some((p) => p.crossingIdx === cr.idx && pedNearRoad(p))) target = Math.min(target, stopCurve(ds));
   }
+
   const sy = Math.sin(car.yaw);
   const cy = Math.cos(car.yaw);
+  const meRing = env.ringAt(car.x, car.z);
+  car.ignoreConflicts = Math.max(0, car.ignoreConflicts - dt);
+  let conflict = false;
   for (const o of others) {
     const dx = o.x - car.x;
     const dz = o.z - car.z;
-    const f = dx * sy + dz * cy;
-    const lat = -dx * cy + dz * sy;
-    if (f > 0 && f < AI.LOOK && Math.abs(lat) < 2.4) target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP) * 0.9));
-    else if (f > 0 && f < 9 && Math.abs(lat) < 6) target = Math.min(target, Math.max(0, (f - 4.5) * 0.8));
+    const f = dx * sy + dz * cy; // distance ahead
+    if (f <= 0 || f > AI.LOOK) continue;
+    const lat = -dx * cy + dz * sy; // > 0: the other is on our right
+    const isPlayer = o.yaw === undefined;
+    const hd = isPlayer ? 1 : Math.cos(o.yaw! - car.yaw); // 1 same heading, -1 oncoming
+    // the car in front in our own lane (or the player anywhere right ahead): keep the gap
+    if (Math.abs(lat) < 2 && (isPlayer || hd > 0.5)) {
+      target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP) * 0.9));
+      continue;
+    }
+    if (f > 10 || Math.abs(lat) > 6) continue;
+    if (isPlayer) {
+      if (Math.abs(lat) < 3.4) target = Math.min(target, Math.max(0, (f - 4.5) * 0.8));
+      continue;
+    }
+    if (hd < -0.6) continue; // oncoming traffic in the other lane
+    if (car.ignoreConflicts > 0) continue;
+    // right of way: traffic already on a roundabout first, otherwise priority to the right
+    const oRing = env.ringAt(o.x, o.z);
+    const yieldTo = oRing !== meRing ? oRing : lat > -1;
+    if (!yieldTo) continue;
+    const v = Math.max(0, (f - 4.5) * 0.8);
+    if (v < target) {
+      target = v;
+      conflict = true;
+    }
   }
+  if (conflict && car.speed < 0.3) {
+    car.waitT += dt;
+    if (car.waitT > AI.DEADLOCK_WAIT) {
+      car.ignoreConflicts = AI.DEADLOCK_IGNORE;
+      car.waitT = 0;
+    }
+  } else if (!conflict) car.waitT = 0;
+
   car.braking = target < car.speed - 0.3;
   if (car.speed < target) car.speed = Math.min(target, car.speed + AI.ACCEL * dt);
   else car.speed = Math.max(target, car.speed - AI.DECEL * dt);
@@ -205,15 +313,16 @@ export function stepAI(car: AICar, others: Vec2[], peds: Ped[], t: number, dt: n
   car.yaw = p.yaw;
   car.vx = Math.sin(p.yaw) * car.speed;
   car.vz = Math.cos(p.yaw) * car.speed;
-  dyaw = 0;
 }
 
 // ---------- Pedestrians ----------
-export const PED_HALF = RW + 2.2; // waiting point distance from road center
+export const PED_MARGIN = 2.2; // waiting point distance beyond the kerb
+export const PED_HALF = RW + PED_MARGIN; // circuit roads
 export const PED_SPEED = 1.3;
 
 export interface Ped {
   crossingIdx: number;
+  crossing: Crossing;
   side: 1 | -1;
   prog: number;
   state: "wait" | "cross";
@@ -225,35 +334,41 @@ export interface Ped {
   color: string;
 }
 
+const pedHalf = (p: Ped) => p.crossing.hw + PED_MARGIN;
+
 export function pedCrossCoord(p: Ped) {
-  return p.state === "cross" ? p.side * PED_HALF * (1 - 2 * p.prog) : p.side * PED_HALF;
+  const h = pedHalf(p);
+  return p.state === "cross" ? p.side * h * (1 - 2 * p.prog) : p.side * h;
 }
 
 export function pedOnRoad(p: Ped) {
-  return p.state === "cross" && Math.abs(pedCrossCoord(p)) < RW + 0.6;
+  return p.state === "cross" && Math.abs(pedCrossCoord(p)) < p.crossing.hw + 0.6;
 }
 function pedNearRoad(p: Ped) {
-  return p.state === "cross" && Math.abs(pedCrossCoord(p)) < RW + 1.5;
+  return p.state === "cross" && Math.abs(pedCrossCoord(p)) < p.crossing.hw + 1.5;
 }
 
 export function placePed(p: Ped) {
-  const c: Crossing = CROSSINGS[p.crossingIdx]!;
+  const c = p.crossing;
   const cross = pedCrossCoord(p);
   const lane = p.state === "cross" ? -p.side * 0.7 : 0.6;
-  const dirSign = -p.side; // walking direction along cross axis
-  if (c.road.axis === "v") {
-    p.x = c.x + cross;
-    p.z = c.z + lane;
-    p.yaw = dirSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-  } else {
-    p.x = c.x + lane;
-    p.z = c.z + cross;
-    p.yaw = dirSign > 0 ? 0 : Math.PI;
-  }
+  // n = across the road (crossingLocal's "cross" axis), t = along the road
+  const nx = c.tz;
+  const nz = -c.tx;
+  p.x = c.x + nx * cross + c.tx * lane;
+  p.z = c.z + nz * cross + c.tz * lane;
+  const dir = -p.side; // walking towards decreasing cross * side
+  p.yaw = Math.atan2(nx * dir, nz * dir);
+}
+
+export function makePed(crossing: Crossing, idx: number, color: string): Ped {
+  const p: Ped = { crossingIdx: idx, crossing, side: idx % 2 ? 1 : -1, prog: 0, state: "wait", timer: 3 + idx * 2.5, x: 0, z: 0, yaw: 0, walk: 0, color };
+  placePed(p);
+  return p;
 }
 
 export function stepPed(p: Ped, player: Vec2, ais: Vec2[], rng: () => number, dt: number) {
-  const c = CROSSINGS[p.crossingIdx]!;
+  const c = p.crossing;
   if (p.state === "wait") {
     p.timer -= dt;
     if (p.timer <= 0) {
@@ -265,7 +380,7 @@ export function stepPed(p: Ped, player: Vec2, ais: Vec2[], rng: () => number, dt
       } else p.timer = 1.5;
     }
   } else {
-    p.prog += (PED_SPEED * dt) / (2 * PED_HALF);
+    p.prog += (PED_SPEED * dt) / (2 * pedHalf(p));
     p.walk += dt * 7;
     if (p.prog >= 1) {
       p.state = "wait";

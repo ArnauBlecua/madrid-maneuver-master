@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Game } from "../sim/game";
-import { armGroup, getLightPosts, lightState } from "../sim/world";
+import { lightState } from "../sim/world";
 import { CarModel, emptyParts, type CarParts } from "./CarModel";
 import { Cockpit } from "./Cockpit";
 
@@ -115,7 +115,7 @@ export function Pedestrians({ game }: { game: Game }) {
 }
 
 export function TrafficLights({ game }: { game: Game }) {
-  const posts = useMemo(() => getLightPosts(), []);
+  const posts = useMemo(() => game.map.lightPosts, [game.map]);
   const lamps = useMemo(
     () =>
       posts.map(() => ({
@@ -129,7 +129,7 @@ export function TrafficLights({ game }: { game: Game }) {
   const pole = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3b4046", metalness: 0.5, roughness: 0.5 }), []);
   useFrame(() => {
     posts.forEach((p, i) => {
-      const s = lightState(p.junction, armGroup(p.junction, p.arm), game.t);
+      const s = lightState(p.junction, p.group, game.t);
       const l = lamps[i]!;
       l.red.emissiveIntensity = s === "red" ? 4 : 0;
       l.amber.emissiveIntensity = s === "amber" ? 4 : 0;
