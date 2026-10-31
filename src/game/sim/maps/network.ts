@@ -551,11 +551,14 @@ export class RoadNetwork {
   }
 
   // ---------- spatial queries ----------
-  nearest(x: number, z: number): { seg: Seg; d: number; u: number; lat: number } | null {
+  // `y` (optional) is the height of whoever asks: carriageways more than ELEV.LEVEL_TOL above or below are
+  // ignored. Without `y` every level counts and the faster road wins where carriageways overlap.
+  nearest(x: number, z: number, y?: number): { seg: Seg; d: number; u: number; lat: number } | null {
     let best: { seg: Seg; d: number; u: number; lat: number } | null = null;
     let bestEdge = Infinity;
     for (const s of this.segHash.at(x, z)) {
       const r = segDist(s, x, z);
+      if (y !== undefined && Math.abs(RoadNetwork.segH(s, r.u) - y) > ELEV.LEVEL_TOL) continue;
       const e = r.d - s.road.hw;
       // overlapping carriageways (junction mouths, bridges over streets): prefer the faster road, so a
       // motorway over a 30 km/h street never inherits the street's limit
@@ -568,11 +571,11 @@ export class RoadNetwork {
     return best;
   }
 
-  surfaceAt(x: number, z: number): Surface {
+  surfaceAt(x: number, z: number, y?: number): Surface {
     // junction corners are rounded: the area close to a junction node is carriageway
-    const j = this.junctionAt(x, z, -NET.CORNER_INSET);
+    const j = this.junctionAt(x, z, -NET.CORNER_INSET, y);
     if (j && !j.roundabout) return "road";
-    const n = this.nearest(x, z);
+    const n = this.nearest(x, z, y);
     if (!n) return "block";
     const e = n.d - n.seg.road.hw;
     if (e <= 0) return "road";
@@ -580,34 +583,38 @@ export class RoadNetwork {
     return "block";
   }
 
-  junctionAt(x: number, z: number, pad = 0): NetJunction | null {
-    for (const j of this.junctionHash.at(x, z)) if (Math.hypot(x - j.x, z - j.z) < j.r + pad) return j;
+  junctionAt(x: number, z: number, pad = 0, y?: number): NetJunction | null {
+    for (const j of this.junctionHash.at(x, z)) {
+      if (y !== undefined && Math.abs(j.y - y) > ELEV.LEVEL_TOL) continue;
+      if (Math.hypot(x - j.x, z - j.z) < j.r + pad) return j;
+    }
     return null;
   }
 
-  onRoundabout(x: number, z: number): boolean {
+  onRoundabout(x: number, z: number, y?: number): boolean {
     // any roundabout carriageway counts (approach arms overlap the ring near its nodes)
     for (const sg of this.segHash.at(x, z)) {
       if (!sg.road.roundabout) continue;
-      if (segDist(sg, x, z).d <= sg.road.hw + 0.3) return true;
+      const r = segDist(sg, x, z);
+      if (y !== undefined && Math.abs(RoadNetwork.segH(sg, r.u) - y) > ELEV.LEVEL_TOL) continue;
+      if (r.d <= sg.road.hw + 0.3) return true;
     }
     return false;
   }
 
   /** Distance from (x, z) to the right-hand kerb for a car heading `yaw` (null off the road). */
-  kerbGap(x: number, z: number, yaw: number): number | null {
-    const n = this.nearest(x, z);
+  kerbGap(x: number, z: number, yaw: number, y?: number): number | null {
+    const n = this.nearest(x, z, y);
     if (!n || n.d > n.seg.road.hw + 0.5) return null;
     const along = Math.sin(yaw) * n.seg.tx + Math.cos(yaw) * n.seg.tz;
     const latRight = along >= 0 ? n.lat : -n.lat;
     return n.seg.road.hw - latRight;
   }
 
-
-  expectedDir(x: number, z: number): Vec2 | null {
-    const n = this.nearest(x, z);
+  expectedDir(x: number, z: number, y?: number): Vec2 | null {
+    const n = this.nearest(x, z, y);
     if (!n || n.d > n.seg.road.hw) return null;
-    const j = this.junctionAt(x, z, 2);
+    const j = this.junctionAt(x, z, 2, y);
     // at junctions any direction goes, except on the roundabout carriageway itself
     if (j && (!j.roundabout || !n.seg.road.roundabout)) return null;
     const s = n.seg;
@@ -616,27 +623,95 @@ export class RoadNetwork {
     return n.lat > 0 ? { x: s.tx, z: s.tz } : { x: -s.tx, z: -s.tz };
   }
 
-  speedLimitAt(x: number, z: number): number {
-    const n = this.nearest(x, z);
+  speedLimitAt(x: number, z: number, y?: number): number {
+    const n = this.nearest(x, z, y);
     return n && n.d < n.seg.road.hw + 12 ? n.seg.road.limit : 30;
   }
 
-  roadAt(x: number, z: number): NetRoad | null {
-    const n = this.nearest(x, z);
+  roadAt(x: number, z: number, y?: number): NetRoad | null {
+    const n = this.nearest(x, z, y);
     return n && n.d < n.seg.road.hw + 12 ? n.seg.road : null;
   }
 
-  locationName(x: number, z: number): string {
-    const j = this.junctionAt(x, z, 4);
+  locationName(x: number, z: number, y?: number): string {
+    const j = this.junctionAt(x, z, 4, y);
     if (j) return j.name;
-    const r = this.roadAt(x, z);
+    const r = this.roadAt(x, z, y);
     if (!r) return "Fuera de la vía";
     if (r.roundabout) return r.name ? `Rotonda (${r.name})` : "Rotonda";
-    return r.name || "Calle sin nombre";
+    const name = r.name || "Calle sin nombre";
+    if (r.bridge && !/pont|puente/i.test(name)) return `${name} (puente)`;
+    if (r.tunnel && !/t[úu]nel/i.test(name)) return `${name} (túnel)`;
+    return name;
   }
 
-  /** Push a circle out of building walls. Returns the correction, or null when clear. */
-  pushOut(x: number, z: number, R: number): Vec2 | null {
+  /**
+   * Road surface height under (x, z). Where carriageways overlap (bridges, tunnels) the one closest to
+   * `hint` (the previous height) wins, so whoever follows a road keeps its level. Off the roads: ground (0).
+   */
+  heightAt(x: number, z: number, hint = 0): number {
+    let best = 0;
+    let bestScore = Infinity;
+    for (const s of this.segHash.at(x, z)) {
+      const r = segDist(s, x, z);
+      const out = r.d - s.road.hw;
+      if (out > NET.SIDEWALK) continue;
+      const h = RoadNetwork.segH(s, r.u);
+      const score = Math.abs(h - hint) + Math.max(0, out) * 2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = h;
+      }
+    }
+    for (const j of this.junctionHash.at(x, z)) {
+      if (Math.hypot(x - j.x, z - j.z) >= j.r) continue;
+      const score = Math.abs(j.y - hint);
+      if (score < bestScore) {
+        bestScore = score;
+        best = j.y;
+      }
+    }
+    return best;
+  }
+
+  /** Is (x, z) on a carriageway at level `y` (other than `except`)? */
+  private coveredAtLevel(x: number, z: number, y: number, except: Seg | null): boolean {
+    if (this.junctionAt(x, z, 0, y)) return true;
+    for (const s of this.segHash.at(x, z)) {
+      if (s === except) continue;
+      const r = segDist(s, x, z);
+      if (r.d <= s.road.hw + 0.3 && Math.abs(RoadNetwork.segH(s, r.u) - y) <= ELEV.LEVEL_TOL) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Parapets on bridges and ramps, walls in cuttings and tunnels: off ground level a circle of radius R
+   * cannot leave the carriageway it is on. Returns the correction, or null when clear.
+   */
+  levelPush(x: number, z: number, R: number, y: number): Vec2 | null {
+    if (Math.abs(y) < 0.8) return null;
+    const n = this.nearest(x, z, y);
+    if (!n || this.junctionAt(x, z, 0, y)) return null;
+    const s = n.seg;
+    const lim = s.road.hw + 0.3;
+    if (n.d + R <= lim) return null;
+    const qx = s.ax + s.tx * n.u;
+    const qz = s.az + s.tz * n.u;
+    let dx = x - qx;
+    let dz = z - qz;
+    const d = Math.hypot(dx, dz) || 1e-6;
+    dx /= d;
+    dz /= d;
+    // still carriageway just beyond this edge (slip roads merging, the next segment at a bend): no wall
+    if (this.coveredAtLevel(x + dx * R, z + dz * R, RoadNetwork.segH(s, n.u), s)) return null;
+    const pen = n.d + R - lim;
+    return { x: -dx * pen, z: -dz * pen };
+  }
+
+  /** Push a circle out of building walls. Returns the correction, or null when clear. Below / above ground (y) buildings do not count. */
+  pushOut(x: number, z: number, R: number, y?: number): Vec2 | null {
+    if (y !== undefined && Math.abs(y) > 2) return null;
     let px = 0;
     let pz = 0;
     for (const e of this.buildingEdges.at(x, z)) {
