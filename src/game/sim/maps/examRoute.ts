@@ -180,16 +180,19 @@ export function revisits(pts: Vec2[]): boolean {
 export function hasUTurn(net: RoadNetwork, pts: Vec2[]): boolean {
   const hs: { s: number; h: number }[] = [];
   let acc = 0;
-  let lastS = -Infinity;
+  let lastS = 0;
+  let lastP = pts[0]!;
   for (let i = 1; i < pts.length; i++) {
     acc += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
-    if (acc - lastS < 4) continue;
+    if (acc - lastS < 6) continue;
+    const p = pts[i]!;
+    const h = Math.atan2(p.x - lastP.x, p.z - lastP.z);
     lastS = acc;
-    if (net.onRoundabout(pts[i]!.x, pts[i]!.z)) {
+    lastP = p;
+    if (net.onRoundabout(p.x, p.z)) {
       hs.length = 0; // a roundabout legitimately turns a lot
       continue;
     }
-    const h = Math.atan2(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
     hs.push({ s: acc, h });
     while (hs.length && acc - hs[0]!.s > 80) hs.shift();
     for (const o of hs) if (Math.abs(wrapAngle(h - o.h)) > 2.6) return true;
