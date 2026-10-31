@@ -249,7 +249,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
           <button className="hud-panel p-2.5 hover:bg-secondary" onClick={onPause} aria-label="Pausa">
             <Pause className="h-5 w-5" />
           </button>
-          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={() => setMuted(!muted)} aria-label="Voz del examinador">
+          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={() => setMuted(!muted)} aria-label="Sonido y voz del examinador" title="Sonido y voz">
             {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
           </button>
           <button className="hud-panel p-2.5 hover:bg-secondary" onClick={onToggleCamera} aria-label="Cambiar cámara">
