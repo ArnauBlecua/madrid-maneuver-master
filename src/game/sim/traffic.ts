@@ -34,10 +34,14 @@ export interface Path {
   length: number;
   stops: PathStop[];
   crosses: PathCross[];
+  /** Road surface height of every point (absent = flat ground). */
+  ys?: number[];
+  /** Distances along the path where buses halt at a stop. */
+  busStops?: number[];
 }
 
 /** Finds where a resampled closed path must stop (lights / STOP) and where it meets zebra crossings. */
-export type StopFinder = (pts: Vec2[], step: number, length: number) => { stops: PathStop[]; crosses: PathCross[] };
+export type StopFinder = (pts: Vec2[], step: number, length: number, ys?: number[]) => { stops: PathStop[]; crosses: PathCross[] };
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -109,7 +113,7 @@ export const circuitStopFinder: StopFinder = (pts, step, length) => {
   return { stops, crosses };
 };
 
-export function buildPath(raw: Vec2[], rad = 7, finder: StopFinder = circuitStopFinder): Path {
+export function buildPath(raw: Vec2[], rad = 7, finder: StopFinder = circuitStopFinder, heights?: (pts: Vec2[]) => number[]): Path {
   // drop near-duplicate points: they make zero-length fillet legs
   const clean: Vec2[] = [];
   for (const p of raw) {
@@ -118,8 +122,9 @@ export function buildPath(raw: Vec2[], rad = 7, finder: StopFinder = circuitStop
   }
   if (clean.length > 2 && dist(clean[0]!, clean[clean.length - 1]!) < 0.5) clean.pop();
   const { pts, step, length } = resampleClosed(filletPolyline(clean, rad), 1);
-  const { stops, crosses } = finder(pts, step, length);
-  return { pts, step, length, stops, crosses };
+  const ys = heights?.(pts);
+  const { stops, crosses } = finder(pts, step, length, ys);
+  return { pts, step, length, stops, crosses, ys };
 }
 
 export function samplePath(path: Path, s: number) {
@@ -132,9 +137,15 @@ export function samplePath(path: Path, s: number) {
   const a = path.pts[i]!;
   const b = path.pts[(i + 1) % N]!;
   const c = path.pts[(i + 4) % N]!;
+  const ys = path.ys;
+  const y = ys ? ys[i]! + (ys[(i + 1) % N]! - ys[i]!) * f : 0;
+  // slope over ±2 points (positive = uphill), for the body pitch
+  const grade = ys ? (ys[(i + 2) % N]! - ys[(i - 2 + N) % N]!) / (4 * path.step) : 0;
   return {
     x: a.x + (b.x - a.x) * f,
     z: a.z + (b.z - a.z) * f,
+    y,
+    grade,
     yaw: Math.atan2(c.x - a.x, c.z - a.z),
   };
 }
