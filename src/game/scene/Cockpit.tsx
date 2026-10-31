@@ -187,21 +187,21 @@ export function Cockpit({ game }: { game: Game }) {
   return (
     <group ref={root} visible={false}>
       {/* dashboard */}
-      <mesh material={m.dash} position={[0, 0.9, 0.9]}>
+      <mesh material={m.dash} position={[0, 0.88, 0.9]}>
         <boxGeometry args={[1.62, 0.18, 0.46]} />
       </mesh>
-      <mesh material={m.dashTop} position={[0, 1.0, 0.98]} rotation={[0.12, 0, 0]}>
+      <mesh material={m.dashTop} position={[0, 0.975, 1.0]} rotation={[0.12, 0, 0]}>
         <boxGeometry args={[1.62, 0.03, 0.42]} />
       </mesh>
       {/* instrument binnacle + live cluster */}
-      <mesh material={m.dashTop} position={[0.36, 1.1, 0.72]}>
-        <boxGeometry args={[0.52, 0.04, 0.2]} />
+      <mesh material={m.dashTop} position={[0.36, 1.05, 0.75]}>
+        <boxGeometry args={[0.5, 0.025, 0.16]} />
       </mesh>
-      <mesh material={m.dash} position={[0.36, 1.02, 0.79]}>
-        <boxGeometry args={[0.52, 0.16, 0.14]} />
+      <mesh material={m.dash} position={[0.36, 0.97, 0.81]}>
+        <boxGeometry args={[0.5, 0.15, 0.12]} />
       </mesh>
-      <group position={[0.36, 1.03, 0.715]} rotation-y={Math.PI}>
-        <mesh material={m.cluster} rotation-x={-0.34}>
+      <group position={[0.36, 0.985, 0.745]} rotation-y={Math.PI}>
+        <mesh material={m.cluster} rotation-x={-0.3}>
           <planeGeometry args={[0.44, 0.17]} />
         </mesh>
       </group>
@@ -210,12 +210,12 @@ export function Cockpit({ game }: { game: Game }) {
         <boxGeometry args={[0.28, 0.3, 0.5]} />
       </mesh>
       {/* steering column + wheel */}
-      <mesh material={m.trim} position={[0.36, 0.93, 0.66]} rotation={[Math.PI / 2 - 0.45, 0, 0]}>
+      <mesh material={m.trim} position={[0.36, 0.87, 0.68]} rotation={[Math.PI / 2 - 0.45, 0, 0]}>
         <cylinderGeometry args={[0.035, 0.045, 0.28, 10]} />
       </mesh>
-      <group ref={wheel} position={[0.36, 0.97, 0.5]} rotation={[-0.45, 0, 0]}>
+      <group ref={wheel} position={[0.36, 0.91, 0.53]} rotation={[-0.45, 0, 0]}>
         <mesh material={m.trim}>
-          <torusGeometry args={[0.18, 0.024, 10, 36]} />
+          <torusGeometry args={[0.17, 0.022, 10, 36]} />
         </mesh>
         <mesh material={m.trim}>
           <boxGeometry args={[0.34, 0.035, 0.025]} />
@@ -234,17 +234,17 @@ export function Cockpit({ game }: { game: Game }) {
         </mesh>
       ))}
       {/* roof liner + windscreen header */}
-      <mesh material={m.liner} position={[0, 1.395, -0.3]} rotation-x={Math.PI / 2}>
-        <planeGeometry args={[1.6, 1.85]} />
+      <mesh material={m.liner} position={[0, 1.44, -0.35]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[1.6, 1.7]} />
       </mesh>
-      <mesh material={m.trim} position={[0, 1.37, 0.6]}>
-        <boxGeometry args={[1.6, 0.06, 0.1]} />
+      <mesh material={m.trim} position={[0, 1.42, 0.5]}>
+        <boxGeometry args={[1.6, 0.05, 0.08]} />
       </mesh>
       {/* rear-view mirror */}
-      <mesh material={m.trim} position={[0, 1.33, 0.6]}>
+      <mesh material={m.trim} position={[0, 1.39, 0.5]}>
         <boxGeometry args={[0.03, 0.06, 0.03]} />
       </mesh>
-      <mesh material={m.trim} position={[0, 1.29, 0.6]}>
+      <mesh material={m.trim} position={[0, 1.34, 0.5]}>
         <boxGeometry args={[0.3, 0.1, 0.035]} />
       </mesh>
       <mesh
@@ -253,7 +253,7 @@ export function Cockpit({ game }: { game: Game }) {
         }}
         geometry={m.geoRear}
         material={m.mirrors[0]!}
-        position={[0, 1.29, 0.58]}
+        position={[0, 1.34, 0.48]}
         rotation={[0, Math.PI - 0.25, 0]}
       />
       {/* wing mirrors */}

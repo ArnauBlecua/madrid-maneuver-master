@@ -46,7 +46,7 @@ function CameraRig({ game }: { game: Game }) {
         look.yaw -= look.yaw * k;
         look.pitch -= look.pitch * k;
       }
-      const lx = 0.36, ly = 1.3, lz = -0.1;
+      const lx = 0.36, ly = 1.24, lz = -0.1;
       camera.position.set(c.x + cy * lx + sy * lz, ly, c.z - sy * lx + cy * lz);
       const yaw = c.yaw + look.yaw;
       const pitch = -0.035 + look.pitch;
@@ -57,7 +57,7 @@ function CameraRig({ game }: { game: Game }) {
       );
       lookAt.current.copy(lookPt);
       camera.lookAt(lookPt);
-      if (camera.fov !== 72) { camera.fov = 72; camera.updateProjectionMatrix(); }
+      if (camera.fov !== 66) { camera.fov = 66; camera.updateProjectionMatrix(); }
       return;
     }
     tmp.set(c.x - sy * 7.5, 3.4, c.z - cy * 7.5);
