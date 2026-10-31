@@ -74,7 +74,27 @@ export function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
     const last = pts[pts.length - 1]!;
     if (Math.hypot(p.x - last.x, p.z - last.z) > 0.5) pts.push(p);
   }
-  return pts;
+  return smoothOpen(pts, 6);
+}
+
+/** Rounds the corners of an open polyline (quadratic fillets up to `rad` metres), keeping both ends. */
+export function smoothOpen(pts: Vec2[], rad: number): Vec2[] {
+  if (pts.length < 3) return pts;
+  const out: Vec2[] = [pts[0]!];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const A = pts[i - 1]!, P = pts[i]!, B = pts[i + 1]!;
+    const la = Math.hypot(A.x - P.x, A.z - P.z) || 1e-6;
+    const lb = Math.hypot(B.x - P.x, B.z - P.z) || 1e-6;
+    const d = Math.min(rad, la / 2, lb / 2);
+    const p1 = { x: P.x + ((A.x - P.x) * d) / la, z: P.z + ((A.z - P.z) * d) / la };
+    const p2 = { x: P.x + ((B.x - P.x) * d) / lb, z: P.z + ((B.z - P.z) * d) / lb };
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6, u = 1 - t;
+      out.push({ x: u * u * p1.x + 2 * u * t * P.x + t * t * p2.x, z: u * u * p1.z + 2 * u * t * P.z + t * t * p2.z });
+    }
+  }
+  out.push(pts[pts.length - 1]!);
+  return out;
 }
 
 function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
