@@ -255,7 +255,7 @@ export function App() {
         />
       )}
       {padToast && (
-        <div className="pointer-events-none absolute left-1/2 top-4 z-50 -translate-x-1/2">
+        <div className="pointer-events-none absolute bottom-24 left-1/2 z-50 -translate-x-1/2">
           <div className="hud-panel animate-slide-in flex items-center gap-2 border-l-4 border-l-primary px-5 py-2.5 font-display text-lg font-bold uppercase tracking-wide">
             {padToast}
           </div>

@@ -67,17 +67,17 @@ function drawCluster(g: CanvasRenderingContext2D, game: Game) {
   g.fillText(`${Math.round(game.speedKmh)}`, 256, 22);
   // indicators
   const on = game.t % 0.75 < 0.375;
-  g.fillStyle = game.indicator === "left" && on ? "#3ee07a" : "#24303f";
+  g.fillStyle = (game.indicator === "left" || game.hazard) && on ? "#3ee07a" : "#24303f";
   g.beginPath();
   g.moveTo(196, 180); g.lineTo(216, 168); g.lineTo(216, 192); g.closePath(); g.fill();
-  g.fillStyle = game.indicator === "right" && on ? "#3ee07a" : "#24303f";
+  g.fillStyle = (game.indicator === "right" || game.hazard) && on ? "#3ee07a" : "#24303f";
   g.beginPath();
   g.moveTo(316, 180); g.lineTo(296, 168); g.lineTo(296, 192); g.closePath(); g.fill();
   if (!pt.engineOn) {
     g.fillStyle = "#d8342c";
     g.font = "bold 14px sans-serif";
     g.fillText("MOTOR", 256, 180);
-  } else if (game.keys.space) {
+  } else if (game.handbrakeOn) {
     g.fillStyle = "#d8342c";
     g.font = "bold 14px sans-serif";
     g.fillText("(P)", 256, 180);

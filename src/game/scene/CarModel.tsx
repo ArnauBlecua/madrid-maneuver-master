@@ -7,13 +7,14 @@ export interface CarParts {
   indL: THREE.Object3D[];
   indR: THREE.Object3D[];
   brake: THREE.MeshStandardMaterial | null;
+  head: THREE.MeshStandardMaterial | null;
   steeringWheel: THREE.Group | null;
   interior: THREE.Group | null;
   roof: THREE.Mesh | null;
 }
 
 export function emptyParts(): CarParts {
-  return { frontWheels: [], indL: [], indR: [], brake: null, steeringWheel: null, interior: null, roof: null };
+  return { frontWheels: [], indL: [], indR: [], brake: null, head: null, steeringWheel: null, interior: null, roof: null };
 }
 
 let shared: {
@@ -57,7 +58,11 @@ export function CarModel({ color, lite, player, parts }: Props) {
   const body = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 }), [color]);
   const brake = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7a0b0b", emissive: "#ff1a1a", emissiveIntensity: 0.6 }), []);
   const signMat = useMemo(() => (player ? new THREE.MeshStandardMaterial({ map: textTex("autoescuela", "AUTOESCUELA", "#1d4fa0", "#ffffff", 256, 64, "bold 34px sans-serif"), emissive: "#1d4fa0", emissiveIntensity: 0.2 }) : null), [player]);
-  if (parts?.current) parts.current.brake = brake;
+  const playerHead = useMemo(() => (player ? new THREE.MeshStandardMaterial({ color: "#fffbe8", emissive: "#fff3c4", emissiveIntensity: 0.8 }) : null), [player]);
+  if (parts?.current) {
+    parts.current.brake = brake;
+    parts.current.head = playerHead;
+  }
 
   const wheelPositions: [number, number][] = [
     [0.82, 1.3],
@@ -93,7 +98,7 @@ export function CarModel({ color, lite, player, parts }: Props) {
       <mesh material={m.trim} position={[0, 0.42, -2.13]}>
         <boxGeometry args={[1.84, 0.2, 0.16]} />
       </mesh>
-      <mesh material={m.head} position={[0, 0.72, 2.11]}>
+      <mesh material={playerHead ?? m.head} position={[0, 0.72, 2.11]}>
         <boxGeometry args={[1.4, 0.1, 0.04]} />
       </mesh>
       <mesh material={brake} position={[0, 0.74, -2.11]}>

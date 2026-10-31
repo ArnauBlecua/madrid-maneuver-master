@@ -26,8 +26,9 @@ export function PlayerCar({ game }: { game: Game }) {
     const fp = game.cameraMode === "first" && game.mode !== "menu";
     if (p.roof) p.roof.visible = !fp;
     const on = blinkOn(game.t);
-    for (const o of p.indL) o.visible = game.indicator === "left" && on;
-    for (const o of p.indR) o.visible = game.indicator === "right" && on;
+    for (const o of p.indL) o.visible = (game.indicator === "left" || game.hazard) && on;
+    for (const o of p.indR) o.visible = (game.indicator === "right" || game.hazard) && on;
+    if (p.head) p.head.emissiveIntensity = game.headlights ? 3.5 : 0.8;
     if (p.brake) p.brake.emissiveIntensity = game.braking ? 3 : 0.6;
   });
   return (
