@@ -144,6 +144,7 @@ describe("Sant Cugat exam route", () => {
     autopilot(g, ln, 1200);
     const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);
     expect(faults).toEqual([]);
+    if (!g.finished) console.log("DBG not finished", g.legIndex, plan.legs.length, g.car.x.toFixed(1), g.car.z.toFixed(1), g.car.speed.toFixed(2), g.examTime.toFixed(0), JSON.stringify(plan.legs[g.legIndex]?.target), map.kerbGap!(g.car.x, g.car.z, g.car.yaw), g.notice?.text);
     expect(g.finished).toBe(true);
     expect(g.result?.apto).toBe(true);
     const gap = map.kerbGap!(g.car.x, g.car.z, g.car.yaw)!;
