@@ -232,6 +232,12 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     if (!ok) continue;
     // drive every street segment only once, and never straight back the way we came
     if (new Set(edges).size !== edges.length) continue;
+    // cheap checks first (length from edges, roundabouts), geometry checks last
+    const roughLen = edges.reduce((acc, id) => acc + net.edges[id]!.len, 0);
+    if (roughLen < EXAM_TARGET.minLength * 0.9 || roughLen > EXAM_TARGET.maxLength * 1.1) continue;
+    let rb = 0;
+    for (let k = 1; k < edges.length; k++) if (net.edges[edges[k]!]!.road.roundabout && !net.edges[edges[k - 1]!]!.road.roundabout) rb++;
+    if (rb < 1) continue;
     const rp = routePoints(net, edges);
     if (revisits(rp) || hasUTurn(net, rp)) continue;
     const f = countFeatures(net, edges);
@@ -248,21 +254,25 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
 
 /** True when the route comes back within a few metres of a point it passed much earlier (driving round a block). */
 export function revisits(pts: Vec2[]): boolean {
-  const samples: { p: Vec2; s: number }[] = [];
+  const cell = 30;
+  const grid = new Map<number, { p: Vec2; s: number }[]>();
+  const key = (x: number, z: number) => (Math.floor(x / cell) + 1000) * 4096 + Math.floor(z / cell) + 1000;
   let acc = 0;
   let lastS = -Infinity;
   for (let i = 0; i < pts.length; i++) {
     if (i) acc += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
-    if (acc - lastS >= 5) {
-      samples.push({ p: pts[i]!, s: acc });
-      lastS = acc;
-    }
+    if (acc - lastS < 5) continue;
+    lastS = acc;
+    const p = pts[i]!;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const o of grid.get(key(p.x + dx * cell, p.z + dz * cell)) ?? [])
+          if (acc - o.s >= 150 && Math.hypot(p.x - o.p.x, p.z - o.p.z) < 30) return true;
+    const k = key(p.x, p.z);
+    const list = grid.get(k) ?? [];
+    list.push({ p, s: acc });
+    grid.set(k, list);
   }
-  for (let i = 0; i < samples.length; i++)
-    for (let j = 0; j < i; j++) {
-      if (samples[i]!.s - samples[j]!.s < 150) break; // later samples are even closer along the route
-      if (Math.hypot(samples[i]!.p.x - samples[j]!.p.x, samples[i]!.p.z - samples[j]!.p.z) < 30) return true;
-    }
   return false;
 }
 
