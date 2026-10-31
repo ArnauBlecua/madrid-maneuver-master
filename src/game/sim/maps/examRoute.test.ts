@@ -125,7 +125,17 @@ describe("Sant Cugat exam route", () => {
     g.select("D");
     g.ai = [];
     g.peds = [];
-    autopilot(g, routeLine(), 1200);
+    const ln = routeLine();
+    g.onViolation = (v) => {
+      if ((globalThis as { __n?: number }).__n === undefined) (globalThis as { __n?: number }).__n = 0;
+      if (((globalThis as { __n?: number }).__n = ((globalThis as { __n?: number }).__n ?? 0) + 1) > 8) return;
+      const c = g.car;
+      let bd = 1e9; for (const p of ln) bd = Math.min(bd, Math.hypot(p.x - c.x, p.z - c.z));
+      const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) }, rt = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
+      const w = [[1.35, 0.8], [1.35, -0.8], [-1.35, 0.8], [-1.35, -0.8]].map(([lo, la]) => map.surfaceAt(c.x + fwd.x * lo! + rt.x * la!, c.z + fwd.z * lo! + rt.z * la!)[0]).join("");
+      console.log("VIOL", v.type, c.x.toFixed(1), c.z.toFixed(1), "speed", c.speed.toFixed(1), "steer", c.steer.toFixed(2), "lineDist", bd.toFixed(2), "wheels FL FR RL RR", w, "hw", net.roadAt(c.x, c.z)?.hw.toFixed(1), net.roadAt(c.x,c.z)?.name);
+    };
+    autopilot(g, ln, 1200);
     const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);
     expect(faults).toEqual([]);
     expect(g.finished).toBe(true);
