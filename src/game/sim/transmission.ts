@@ -8,7 +8,7 @@ export type AutoSelector = "P" | "R" | "N" | "D";
 export const GEARBOX = {
   IDLE_RPM: 850,
   REDLINE_RPM: 6500,
-  STALL_RPM: 420,
+  STALL_RPM: 520,
   REVERSE_LIMIT_RPM: 2000, // keeps reverse near walking pace
   RATIOS: [3.5, 2.0, 1.35, 1.0, 0.8, 0.67] as const, // gears 1..6 (6th only on six-speed boxes)
   REVERSE_RATIO: 3.4,
