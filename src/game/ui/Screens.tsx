@@ -86,7 +86,7 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onSettings}>
               <SlidersHorizontal className="h-5 w-5" /> Ajustes
             </button>
-            <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onDiagnostic}>
+            <button className="btn btn-ghost col-span-2 justify-center px-5 py-3 text-lg" onClick={onDiagnostic}>
               <Activity className="h-5 w-5" /> Diagnóstico
             </button>
           </div>
