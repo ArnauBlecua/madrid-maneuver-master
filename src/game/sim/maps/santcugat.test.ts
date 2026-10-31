@@ -21,12 +21,16 @@ describe("Sant Cugat road network (OpenStreetMap)", () => {
   });
 
   it("one-way streets only allow their mapped direction", () => {
-    const road = net.roads.find((r) => r.oneway === 1 && !r.roundabout && r.nodes.length >= 2)!;
-    const seg = net.segs.find((s) => s.road === road && s.len > 10)!;
-    const x = (seg.ax + seg.bx) / 2;
-    const z = (seg.az + seg.bz) / 2;
-    const exp = map.expectedDir(x, z);
-    if (exp) expect(exp.x * seg.tx + exp.z * seg.tz).toBeCloseTo(1);
+    const segs = net.segs.filter((s) => {
+      if (s.road.oneway !== 1 || s.road.roundabout || s.len < 15) return false;
+      const n = net.nearest((s.ax + s.bx) / 2, (s.az + s.bz) / 2);
+      return n?.seg === s && !net.junctionAt((s.ax + s.bx) / 2, (s.az + s.bz) / 2, 2);
+    });
+    expect(segs.length).toBeGreaterThan(50);
+    for (const seg of segs) {
+      const exp = map.expectedDir((seg.ax + seg.bx) / 2, (seg.az + seg.bz) / 2)!;
+      expect(exp.x * seg.tx + exp.z * seg.tz).toBeCloseTo(1);
+    }
   });
 
   it("two-way streets drive on the right", () => {

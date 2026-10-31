@@ -157,8 +157,8 @@ export class Game {
   t = 0;
   examTime = 0;
   /** Driving area chosen before a session (the exam always uses a map with an exam route). */
-  mapId: MapId = "santcugat";
-  map: WorldMap = getMap("santcugat");
+  mapId: MapId = "circuito";
+  map: WorldMap = getMap("circuito");
   car: CarState = makeCar(this.map.start.x, this.map.start.z, this.map.start.yaw);
   keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
   /** Player steering settings (keyboard steering speed, self-centring speed). */
