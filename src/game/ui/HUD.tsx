@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound, Lightbulb, TriangleAlert } from "lucide-react";
 import { GEARBOX, clutchEngagement } from "../sim/transmission";
 import type { Game } from "../sim/game";
@@ -6,6 +6,7 @@ import { EVALUATION_CONFIG } from "../sim/rules-config";
 import { BAYS, EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
 import { santCugatNetwork } from "../sim/maps";
 import { fmtTime, isMuted, setMuted } from "./services";
+import { BigMap } from "./BigMap";
 
 function useTicker(ms: number) {
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -202,6 +203,7 @@ function Minimap({ game }: { game: Game }) {
 
 export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: () => void; onToggleCamera: () => void }) {
   useTicker(100);
+  const [bigMap, setBigMap] = useState(false);
   const pt = game.pt;
   const manual = pt.type === "manual";
   const hint =
@@ -289,12 +291,18 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       </div>
 
       {/* Minimap */}
-      <div className="absolute bottom-4 left-4 hud-panel p-2">
+      <button
+        className="pointer-events-auto absolute bottom-4 left-4 hud-panel cursor-zoom-in p-2 text-left hover:bg-secondary"
+        onClick={() => setBigMap(true)}
+        aria-label="Abrir el mapa grande"
+        title="Ver dónde estás en el mapa grande"
+      >
         <Minimap game={game} />
         <div className="mt-1 text-center font-display text-[11px] uppercase tracking-widest text-muted-foreground">
-          {exam ? "Punto verde: destino de la indicación" : game.map.id === "santcugat" ? "Sant Cugat · © OpenStreetMap" : "Mapa de la ciudad"}
+          {exam ? "Punto verde: destino · " : game.map.id === "santcugat" ? "Sant Cugat · " : ""}Pulsa para ampliar
         </div>
-      </div>
+      </button>
+      {bigMap && <BigMap game={game} onClose={() => setBigMap(false)} />}
 
       {/* Dashboard */}
       <div className="absolute bottom-4 right-4 flex items-end gap-3">

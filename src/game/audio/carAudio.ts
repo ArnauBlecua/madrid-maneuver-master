@@ -157,9 +157,9 @@ export class CarAudio {
     const rpm = s.engineOn ? Math.max(0, s.rpm) : 0;
     const fire = rpm / 30; // 4-cylinder four-stroke: two firings per revolution
     const load = s.engineOn ? 0.35 + 0.65 * s.throttle : 0;
-    this.engineOsc[0] && this.set(this.engineOsc[0].frequency, Math.max(20, fire), 0.03);
-    this.engineOsc[1] && this.set(this.engineOsc[1].frequency, Math.max(20, fire * 2), 0.03);
-    this.engineOsc[2] && this.set(this.engineOsc[2].frequency, Math.max(15, fire / 2), 0.03);
+    if (this.engineOsc[0]) this.set(this.engineOsc[0].frequency, Math.max(20, fire), 0.03);
+    if (this.engineOsc[1]) this.set(this.engineOsc[1].frequency, Math.max(20, fire * 2), 0.03);
+    if (this.engineOsc[2]) this.set(this.engineOsc[2].frequency, Math.max(15, fire / 2), 0.03);
     this.set(this.engineFilter.frequency, 220 + rpm * 0.22 + s.throttle * 1400, 0.05);
     const engineVol = s.engineOn ? SOUND.ENGINE * (0.45 + 0.55 * load) * (s.inside ? 1.15 : 0.85) : 0;
     this.set(this.engineGain.gain, engineVol, 0.05);

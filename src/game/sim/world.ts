@@ -422,6 +422,8 @@ export interface SignDef {
   value?: number;
   x: number;
   z: number;
+  /** Ground height of the post (signs on bridges / ramps). */
+  y?: number;
   rotY: number;
 }
 export interface LightPost {

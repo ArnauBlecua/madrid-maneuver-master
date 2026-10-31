@@ -1,8 +1,11 @@
 // Road network built from real OpenStreetMap geometry (pure TypeScript: no React / three).
 // Conventions match world.ts: X east, Z south, forward = (sin yaw, cos yaw), right = (-cos yaw, sin yaw).
+// Heights: Y up. Bridges / tunnels come from OSM layer tags (see elevation.ts); queries take an optional
+// level `y` so a car on a bridge never reads the street underneath (and vice versa).
 import { mulberry32, type AABB, type Crossing, type Junction, type LightGroup, type Surface, type Vec2 } from "../world";
 import { buildPath, type Path, type PathCross, type PathStop, type StopFinder } from "../traffic";
 import { CROSSING_HALF } from "../world";
+import { ELEV, propagateHeights, segmentsCross, type GraphEdge } from "./elevation";
 
 export interface RawRoad {
   n: string; // name
@@ -35,18 +38,33 @@ export interface RawMap {
   parks: number[][];
 }
 
+/** Railways and bus stops (santcugat-extra.json, from extract_extra.py.txt). */
+export interface RawExtra {
+  rails: { p: number[]; t: number }[]; // flat x,z,...; t: 0 ground, 1 tunnel, 2 bridge
+  busStops: [number, number, string][];
+}
+
 export interface NetRoad {
   id: number;
   name: string;
   kind: string;
   oneway: 0 | 1 | -1;
   lanes: number;
-  hw: number; // half width (m)
+  hw: number; // half width (m), parking strips included
   limit: number; // km/h
   /** True when the limit comes from OSM; false = generic urban limit (simulated). */
   limitTagged: boolean;
   roundabout: boolean;
   nodes: number[];
+  /** OSM layer (bridges > 0, tunnels < 0). */
+  layer: number;
+  /** Bridge lifted over a road / railway it really crosses. */
+  bridge: boolean;
+  /** Bridge tag over nothing we draw (streams): stays at ground level, parapets only. */
+  flatBridge: boolean;
+  tunnel: boolean;
+  /** Width of the parking strip on each side (0 = no street parking). */
+  park: number;
 }
 export interface Seg {
   road: NetRoad;
@@ -59,10 +77,14 @@ export interface Seg {
   tx: number;
   tz: number;
   len: number;
+  /** Road surface height at a and b. */
+  ha: number;
+  hb: number;
 }
 export interface StopLine {
   x: number;
   z: number;
+  y: number;
   tx: number; // direction of travel that must stop
   tz: number;
   hw: number;
@@ -74,6 +96,7 @@ export interface NetJunction {
   node: number;
   x: number;
   z: number;
+  y: number;
   r: number;
   roundabout: boolean;
   name: string;
@@ -91,6 +114,7 @@ export interface SignSpot {
   kind: "stop" | "yield";
   x: number;
   z: number;
+  y: number;
   rotY: number;
 }
 export interface LightPostSpot {
@@ -98,7 +122,30 @@ export interface LightPostSpot {
   group: LightGroup;
   x: number;
   z: number;
+  y: number;
   rotY: number;
+}
+export interface RailLine {
+  pts: Vec2[];
+  hs: number[];
+  tunnel: boolean;
+  bridge: boolean;
+}
+export interface BusStop {
+  x: number;
+  z: number;
+  rotY: number; // shelter front faces the road
+  name: string;
+  /** Point on the carriageway beside the stop (buses halt when their path passes it). */
+  roadX: number;
+  roadZ: number;
+}
+export interface ParkedCar {
+  x: number;
+  z: number;
+  yaw: number;
+  color: string;
+  van: boolean;
 }
 
 export const NET = {
@@ -108,7 +155,11 @@ export const NET = {
   EDGE_MARGIN: 0.6,
   LINE_BACK: 7, // stop line distance before a signalled junction node
   CORNER_INSET: 0.5, // junction disc radius = junction radius - inset (rounded kerbs)
+  PARK_W: 2.2, // street parking strip beside the kerb
+  PARK_PITCH: 5.4, // metres per parked car
 };
+
+const PARKED_COLORS = ["#d9d9d6", "#2b2b2b", "#8e9399", "#1f3f73", "#9a1f24", "#f0efe9", "#55606b", "#6b4b2f", "#2e5c3f", "#b8b2a2", "#3d3f44", "#c4c7cc"];
 
 /** Minimal binary min-heap of [priority, value] pairs (Dijkstra open set). */
 export class MinHeap {
@@ -170,6 +221,12 @@ class SpatialHash<T> {
 }
 const EMPTY: never[] = [];
 
+function hash01(i: number) {
+  let h = (i + 1) * 2654435761;
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
 function segDist(s: { ax: number; az: number; tx: number; tz: number; len: number }, x: number, z: number) {
   const px = x - s.ax;
   const pz = z - s.az;
@@ -214,6 +271,8 @@ export class RoadNetwork {
   readonly roads: NetRoad[];
   readonly segs: Seg[] = [];
   readonly degree: number[];
+  /** Road surface height of every node (m, ground = 0). */
+  nodeH: Float32Array = new Float32Array(0);
   readonly junctions: NetJunction[] = [];
   readonly junctionOf = new Map<number, NetJunction>();
   readonly stopLines: StopLine[] = [];
@@ -226,6 +285,8 @@ export class RoadNetwork {
   /** Street lamps (on the pavement, arm pointing over the road) and street trees along avenues. */
   readonly lamps: { x: number; z: number; rotY: number }[] = [];
   readonly streetTrees: Vec2[] = [];
+  readonly rails: RailLine[] = [];
+  readonly busStops: BusStop[] = [];
   readonly edges: Edge[] = [];
   outEdges: number[][] = [];
   readonly buildingEdges = new SpatialHash<{ ax: number; az: number; tx: number; tz: number; len: number; nx: number; nz: number }>(NET.CELL);
@@ -237,8 +298,9 @@ export class RoadNetwork {
   /** Edge the player starts on (exam routes begin here). */
   startEdge = -1;
   private loopCache: Path[] | null = null;
+  private parkedCache: ParkedCar[] | null = null;
 
-  constructor(raw: RawMap) {
+  constructor(raw: RawMap, extra?: RawExtra) {
     this.raw = raw;
     this.nodes = raw.nodes.map((n) => ({ x: n[0]!, z: n[1]! }));
     this.roads = raw.roads.map((r, id) => {
@@ -255,10 +317,13 @@ export class RoadNetwork {
       return {
         id, name: r.n, kind: r.h, oneway, lanes, hw,
         limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
+        layer: r.y ?? 0, bridge: false, flatBridge: false, tunnel: false, park: 0,
       };
     });
+    this.computeHeights(extra);
     this.buildBuildingEdges();
     this.fitWidthsToBuildings();
+    this.addParking();
     this.degree = this.nodes.map(() => 0);
     for (const road of this.roads) {
       for (let i = 0; i < road.nodes.length - 1; i++) {
@@ -268,7 +333,10 @@ export class RoadNetwork {
         const b = this.nodes[bi]!;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
         if (len < 0.05) continue;
-        const s: Seg = { road, ai, bi, ax: a.x, az: a.z, bx: b.x, bz: b.z, tx: (b.x - a.x) / len, tz: (b.z - a.z) / len, len };
+        const s: Seg = {
+          road, ai, bi, ax: a.x, az: a.z, bx: b.x, bz: b.z, tx: (b.x - a.x) / len, tz: (b.z - a.z) / len, len,
+          ha: this.nodeH[ai]!, hb: this.nodeH[bi]!,
+        };
         this.segs.push(s);
         this.degree[ai]!++;
         this.degree[bi]!++;
@@ -283,15 +351,214 @@ export class RoadNetwork {
     this.buildCrossings();
     this.buildBarriers();
     this.start = this.pickStart();
+    this.buildBusStops(extra);
     this.buildStreetFurniture();
   }
 
+  /** Height of a segment's road surface `u` metres from its start. */
+  static segH(s: Seg, u: number) {
+    return s.ha + (s.hb - s.ha) * (s.len > 0 ? u / s.len : 0);
+  }
+
+  /** True when no node of the road leaves ground level. */
+  isFlat(road: NetRoad) {
+    return road.nodes.every((n) => Math.abs(this.nodeH[n]!) < 0.05);
+  }
+
+  // ---------- heights (bridges, tunnels, ramps) ----------
+  private computeHeights(extra?: RawExtra) {
+    type S = { ax: number; az: number; bx: number; bz: number; road: number; a: number; b: number; layer: number };
+    const CELL = 60;
+    const grid = new Map<number, S[]>();
+    const cellsOf = (ax: number, az: number, bx: number, bz: number, f: (k: number) => void) => {
+      for (let cx = Math.floor(Math.min(ax, bx) / CELL); cx <= Math.floor(Math.max(ax, bx) / CELL); cx++)
+        for (let cz = Math.floor(Math.min(az, bz) / CELL); cz <= Math.floor(Math.max(az, bz) / CELL); cz++) f(hashKey(cx, cz));
+    };
+    const add = (s: S) =>
+      cellsOf(s.ax, s.az, s.bx, s.bz, (k) => {
+        let a = grid.get(k);
+        if (!a) grid.set(k, (a = []));
+        a.push(s);
+      });
+    for (const r of this.roads)
+      for (let i = 0; i < r.nodes.length - 1; i++) {
+        const a = this.nodes[r.nodes[i]!]!;
+        const b = this.nodes[r.nodes[i + 1]!]!;
+        add({ ax: a.x, az: a.z, bx: b.x, bz: b.z, road: r.id, a: r.nodes[i]!, b: r.nodes[i + 1]!, layer: r.layer });
+      }
+    const railPts = (extra?.rails ?? []).map((w) => {
+      const pts: Vec2[] = [];
+      for (let i = 0; i < w.p.length; i += 2) pts.push({ x: w.p[i]!, z: w.p[i + 1]! });
+      return pts;
+    });
+    railPts.forEach((pts, ri) => {
+      if (extra!.rails[ri]!.t !== 0) return; // only railways at ground level are crossed over
+      for (let i = 0; i < pts.length - 1; i++)
+        add({ ax: pts[i]!.x, az: pts[i]!.z, bx: pts[i + 1]!.x, bz: pts[i + 1]!.z, road: -1, a: -1, b: -1, layer: 0 });
+    });
+    /** Does the polyline cross (in plan) a road or railway on a lower layer? */
+    const crossesBelow = (pts: Vec2[], layer: number, self: number, roadsOnly = false) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i]!;
+        const q = pts[i + 1]!;
+        let hit = false;
+        cellsOf(p.x, p.z, q.x, q.z, (k) => {
+          if (hit) return;
+          for (const s of grid.get(k) ?? []) {
+            if (s.road === self && self >= 0) continue;
+            if (roadsOnly && s.road < 0) continue;
+            if (s.layer >= layer || s.layer < 0) continue;
+            if (segmentsCross(p.x, p.z, q.x, q.z, s.ax, s.az, s.bx, s.bz)) {
+              hit = true;
+              return;
+            }
+          }
+        });
+        if (hit) return true;
+      }
+      return false;
+    };
+    const pins = new Map<number, number>();
+    const pin = (n: number, h: number) => {
+      const old = pins.get(n);
+      if (old === undefined || Math.abs(h) > Math.abs(old)) pins.set(n, h);
+    };
+    const edges: GraphEdge[] = [];
+    for (const r of this.roads) {
+      const fast = this.isFast(r);
+      const pts = r.nodes.map((n) => this.nodes[n]!);
+      if (r.layer < 0) {
+        r.tunnel = true;
+        const d = (fast ? ELEV.TUNNEL_D : ELEV.TUNNEL_D_URBAN) * Math.min(2, -r.layer);
+        for (const n of r.nodes) pin(n, -d);
+      } else if (r.layer > 0) {
+        if (crossesBelow(pts, r.layer, r.id)) {
+          r.bridge = true;
+          for (const n of r.nodes) pin(n, ELEV.BRIDGE_H * Math.min(2, r.layer));
+        } else r.flatBridge = true;
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.z - pts[i]!.z);
+        edges.push({ a: r.nodes[i]!, b: r.nodes[i + 1]!, len, grade: fast ? ELEV.GRADE_FAST : ELEV.GRADE_URBAN });
+      }
+    }
+    this.nodeH = propagateHeights(this.nodes.length, edges, pins);
+
+    // railways: their own graph (ways joined at shared points), tunnels lowered, bridges over roads lifted
+    if (!extra) return;
+    const ids = new Map<string, number>();
+    const idOf = (p: Vec2) => {
+      const k = `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+      let i = ids.get(k);
+      if (i === undefined) ids.set(k, (i = ids.size));
+      return i;
+    };
+    const rNodes = railPts.map((pts) => pts.map(idOf));
+    const rPins = new Map<number, number>();
+    const rEdges: GraphEdge[] = [];
+    const bridges = extra.rails.map((w, ri) => w.t === 2 && crossesBelow(railPts[ri]!, 1, -1, true));
+    railPts.forEach((pts, ri) => {
+      const w = extra.rails[ri]!;
+      const ns = rNodes[ri]!;
+      if (w.t === 1) for (const n of ns) rPins.set(n, -ELEV.TUNNEL_D_URBAN);
+      if (bridges[ri]) for (const n of ns) rPins.set(n, ELEV.BRIDGE_H);
+      for (let i = 0; i < pts.length - 1; i++)
+        rEdges.push({ a: ns[i]!, b: ns[i + 1]!, len: Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.z - pts[i]!.z), grade: ELEV.GRADE_RAIL });
+    });
+    const rh = propagateHeights(ids.size, rEdges, rPins);
+    railPts.forEach((pts, ri) => {
+      this.rails.push({ pts, hs: rNodes[ri]!.map((n) => rh[n]!), tunnel: extra.rails[ri]!.t === 1, bridge: bridges[ri]! });
+    });
+  }
+
+  /** Parking strips on both sides of wide-enough residential / local streets at ground level (simulated: OSM rarely maps street parking). */
+  private addParking() {
+    const kinds = new Set(["residential", "tertiary", "unclassified"]);
+    for (const road of this.roads) {
+      if (!kinds.has(road.kind) || road.roundabout || road.layer !== 0 || !this.isFlat(road)) continue;
+      // a quarter of the streets without parking (yellow lines, loading zones, bus lanes...)
+      if (hash01(road.id * 13 + 5) < 0.25) continue;
+      const d: number[] = [];
+      let total = 0;
+      for (let i = 0; i < road.nodes.length - 1; i++) {
+        const a = this.nodes[road.nodes[i]!]!;
+        const b = this.nodes[road.nodes[i + 1]!]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        total += len;
+        for (let s = 2; s < len - 2; s += 5) d.push(this.wallDist(a.x + ((b.x - a.x) * s) / len, a.z + ((b.z - a.z) * s) / len, 14));
+      }
+      if (total < 50 || !d.length) continue;
+      d.sort((p, q) => p - q);
+      const p10 = d[Math.floor(d.length * 0.1)]!;
+      // façades must leave a pavement beyond the parked cars
+      if (p10 - 0.4 < road.hw + NET.PARK_W + 1.8) continue;
+      road.park = NET.PARK_W;
+      road.hw += NET.PARK_W;
+    }
+  }
+
+  /** OSM bus stops moved to the kerb of the nearest street, shelter facing the road. */
+  private buildBusStops(extra?: RawExtra) {
+    if (!extra) return;
+    for (const [x, z, name] of extra.busStops) {
+      const n = this.nearest(x, z, 0);
+      if (!n || this.isFast(n.seg.road) || n.d > n.seg.road.hw + 14 || this.junctionAt(x, z, 4, 0)) continue;
+      const s = n.seg;
+      const side = n.lat >= 0 ? 1 : -1; // right (1) or left of a→b
+      const nx = -s.tz * side;
+      const nz = s.tx * side;
+      const qx = s.ax + s.tx * n.u;
+      const qz = s.az + s.tz * n.u;
+      const off = s.road.hw + 1.3;
+      const bx = qx + nx * off;
+      const bz = qz + nz * off;
+      if (this.busStops.some((b) => Math.hypot(b.x - bx, b.z - bz) < 12)) continue;
+      if (this.pushOut(bx, bz, 0.8) || this.surfaceAt(bx, bz, 0) === "road" || this.junctionAt(bx, bz, 2, 0)) continue;
+      const laneOff = s.road.hw - s.road.park - NET.LANE_W;
+      this.busStops.push({ x: bx, z: bz, rotY: Math.atan2(-nx, -nz), name, roadX: qx + nx * laneOff, roadZ: qz + nz * laneOff });
+    }
+  }
+
+  /** Parked cars along parking strips, kept clear of junctions, crossings, stops and `exclude` points (deterministic). */
+  parkedCars(exclude: Vec2[] = []): ParkedCar[] {
+    if (this.parkedCache) return this.parkedCache;
+    const rng = mulberry32(5150);
+    const out: ParkedCar[] = [];
+    const near = (list: { x: number; z: number }[], x: number, z: number, d: number) => list.some((p) => Math.abs(p.x - x) < d && Math.abs(p.z - z) < d);
+    for (const s of this.segs) {
+      const r = s.road;
+      if (!r.park || s.len < 8) continue;
+      for (const side of [1, -1] as const) {
+        const off = r.hw - r.park / 2 - 0.05;
+        // two-way streets: the left-hand row faces the other way (parked with the traffic)
+        const back = r.oneway ? r.oneway === -1 : side === -1;
+        const yaw = back ? Math.atan2(-s.tx, -s.tz) : Math.atan2(s.tx, s.tz);
+        for (let u = 3.2; u < s.len - 3.2; u += NET.PARK_PITCH) {
+          const x = s.ax + s.tx * u - s.tz * off * side;
+          const z = s.az + s.tz * u + s.tx * off * side;
+          if (rng() < 0.3) continue; // free spaces
+          if (this.junctionAt(x, z, 5)) continue;
+          if (near(this.zebras, x, z, 7) || near(this.stopLines, x, z, 10) || near(this.busStops, x, z, 14)) continue;
+          if (near(this.lightPosts, x, z, 3) || near(this.signs, x, z, 3) || near(exclude, x, z, 45)) continue;
+          if (Math.hypot(x - this.start.x, z - this.start.z) < 25) continue;
+          if (this.pushOut(x, z, 1.1)) continue;
+          out.push({ x, z, yaw, color: PARKED_COLORS[Math.floor(rng() * PARKED_COLORS.length)]!, van: rng() < 0.12 });
+        }
+      }
+    }
+    this.parkedCache = out;
+    return out;
+  }
+
   // ---------- spatial queries ----------
-  nearest(x: number, z: number): { seg: Seg; d: number; u: number; lat: number } | null {
+  // `y` (optional) is the height of whoever asks: carriageways more than ELEV.LEVEL_TOL above or below are
+  // ignored. Without `y` every level counts and the faster road wins where carriageways overlap.
+  nearest(x: number, z: number, y?: number): { seg: Seg; d: number; u: number; lat: number } | null {
     let best: { seg: Seg; d: number; u: number; lat: number } | null = null;
     let bestEdge = Infinity;
     for (const s of this.segHash.at(x, z)) {
       const r = segDist(s, x, z);
+      if (y !== undefined && Math.abs(RoadNetwork.segH(s, r.u) - y) > ELEV.LEVEL_TOL) continue;
       const e = r.d - s.road.hw;
       // overlapping carriageways (junction mouths, bridges over streets): prefer the faster road, so a
       // motorway over a 30 km/h street never inherits the street's limit
@@ -304,11 +571,11 @@ export class RoadNetwork {
     return best;
   }
 
-  surfaceAt(x: number, z: number): Surface {
+  surfaceAt(x: number, z: number, y?: number): Surface {
     // junction corners are rounded: the area close to a junction node is carriageway
-    const j = this.junctionAt(x, z, -NET.CORNER_INSET);
+    const j = this.junctionAt(x, z, -NET.CORNER_INSET, y);
     if (j && !j.roundabout) return "road";
-    const n = this.nearest(x, z);
+    const n = this.nearest(x, z, y);
     if (!n) return "block";
     const e = n.d - n.seg.road.hw;
     if (e <= 0) return "road";
@@ -316,34 +583,38 @@ export class RoadNetwork {
     return "block";
   }
 
-  junctionAt(x: number, z: number, pad = 0): NetJunction | null {
-    for (const j of this.junctionHash.at(x, z)) if (Math.hypot(x - j.x, z - j.z) < j.r + pad) return j;
+  junctionAt(x: number, z: number, pad = 0, y?: number): NetJunction | null {
+    for (const j of this.junctionHash.at(x, z)) {
+      if (y !== undefined && Math.abs(j.y - y) > ELEV.LEVEL_TOL) continue;
+      if (Math.hypot(x - j.x, z - j.z) < j.r + pad) return j;
+    }
     return null;
   }
 
-  onRoundabout(x: number, z: number): boolean {
+  onRoundabout(x: number, z: number, y?: number): boolean {
     // any roundabout carriageway counts (approach arms overlap the ring near its nodes)
     for (const sg of this.segHash.at(x, z)) {
       if (!sg.road.roundabout) continue;
-      if (segDist(sg, x, z).d <= sg.road.hw + 0.3) return true;
+      const r = segDist(sg, x, z);
+      if (y !== undefined && Math.abs(RoadNetwork.segH(sg, r.u) - y) > ELEV.LEVEL_TOL) continue;
+      if (r.d <= sg.road.hw + 0.3) return true;
     }
     return false;
   }
 
   /** Distance from (x, z) to the right-hand kerb for a car heading `yaw` (null off the road). */
-  kerbGap(x: number, z: number, yaw: number): number | null {
-    const n = this.nearest(x, z);
+  kerbGap(x: number, z: number, yaw: number, y?: number): number | null {
+    const n = this.nearest(x, z, y);
     if (!n || n.d > n.seg.road.hw + 0.5) return null;
     const along = Math.sin(yaw) * n.seg.tx + Math.cos(yaw) * n.seg.tz;
     const latRight = along >= 0 ? n.lat : -n.lat;
     return n.seg.road.hw - latRight;
   }
 
-
-  expectedDir(x: number, z: number): Vec2 | null {
-    const n = this.nearest(x, z);
+  expectedDir(x: number, z: number, y?: number): Vec2 | null {
+    const n = this.nearest(x, z, y);
     if (!n || n.d > n.seg.road.hw) return null;
-    const j = this.junctionAt(x, z, 2);
+    const j = this.junctionAt(x, z, 2, y);
     // at junctions any direction goes, except on the roundabout carriageway itself
     if (j && (!j.roundabout || !n.seg.road.roundabout)) return null;
     const s = n.seg;
@@ -352,27 +623,95 @@ export class RoadNetwork {
     return n.lat > 0 ? { x: s.tx, z: s.tz } : { x: -s.tx, z: -s.tz };
   }
 
-  speedLimitAt(x: number, z: number): number {
-    const n = this.nearest(x, z);
+  speedLimitAt(x: number, z: number, y?: number): number {
+    const n = this.nearest(x, z, y);
     return n && n.d < n.seg.road.hw + 12 ? n.seg.road.limit : 30;
   }
 
-  roadAt(x: number, z: number): NetRoad | null {
-    const n = this.nearest(x, z);
+  roadAt(x: number, z: number, y?: number): NetRoad | null {
+    const n = this.nearest(x, z, y);
     return n && n.d < n.seg.road.hw + 12 ? n.seg.road : null;
   }
 
-  locationName(x: number, z: number): string {
-    const j = this.junctionAt(x, z, 4);
+  locationName(x: number, z: number, y?: number): string {
+    const j = this.junctionAt(x, z, 4, y);
     if (j) return j.name;
-    const r = this.roadAt(x, z);
+    const r = this.roadAt(x, z, y);
     if (!r) return "Fuera de la vía";
     if (r.roundabout) return r.name ? `Rotonda (${r.name})` : "Rotonda";
-    return r.name || "Calle sin nombre";
+    const name = r.name || "Calle sin nombre";
+    if (r.bridge && !/pont|puente/i.test(name)) return `${name} (puente)`;
+    if (r.tunnel && !/t[úu]nel/i.test(name)) return `${name} (túnel)`;
+    return name;
   }
 
-  /** Push a circle out of building walls. Returns the correction, or null when clear. */
-  pushOut(x: number, z: number, R: number): Vec2 | null {
+  /**
+   * Road surface height under (x, z). Where carriageways overlap (bridges, tunnels) the one closest to
+   * `hint` (the previous height) wins, so whoever follows a road keeps its level. Off the roads: ground (0).
+   */
+  heightAt(x: number, z: number, hint = 0): number {
+    let best = 0;
+    let bestScore = Infinity;
+    for (const s of this.segHash.at(x, z)) {
+      const r = segDist(s, x, z);
+      const out = r.d - s.road.hw;
+      if (out > NET.SIDEWALK) continue;
+      const h = RoadNetwork.segH(s, r.u);
+      const score = Math.abs(h - hint) + Math.max(0, out) * 2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = h;
+      }
+    }
+    for (const j of this.junctionHash.at(x, z)) {
+      if (Math.hypot(x - j.x, z - j.z) >= j.r) continue;
+      const score = Math.abs(j.y - hint);
+      if (score < bestScore) {
+        bestScore = score;
+        best = j.y;
+      }
+    }
+    return best;
+  }
+
+  /** Is (x, z) on a carriageway at level `y` (other than `except`)? */
+  private coveredAtLevel(x: number, z: number, y: number, except: Seg | null): boolean {
+    if (this.junctionAt(x, z, 0, y)) return true;
+    for (const s of this.segHash.at(x, z)) {
+      if (s === except) continue;
+      const r = segDist(s, x, z);
+      if (r.d <= s.road.hw + 0.3 && Math.abs(RoadNetwork.segH(s, r.u) - y) <= ELEV.LEVEL_TOL) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Parapets on bridges and ramps, walls in cuttings and tunnels: off ground level a circle of radius R
+   * cannot leave the carriageway it is on. Returns the correction, or null when clear.
+   */
+  levelPush(x: number, z: number, R: number, y: number): Vec2 | null {
+    if (Math.abs(y) < 0.8) return null;
+    const n = this.nearest(x, z, y);
+    if (!n || this.junctionAt(x, z, 0, y)) return null;
+    const s = n.seg;
+    const lim = s.road.hw + 0.3;
+    if (n.d + R <= lim) return null;
+    const qx = s.ax + s.tx * n.u;
+    const qz = s.az + s.tz * n.u;
+    let dx = x - qx;
+    let dz = z - qz;
+    const d = Math.hypot(dx, dz) || 1e-6;
+    dx /= d;
+    dz /= d;
+    // still carriageway just beyond this edge (slip roads merging, the next segment at a bend): no wall
+    if (this.coveredAtLevel(x + dx * R, z + dz * R, RoadNetwork.segH(s, n.u), s)) return null;
+    const pen = n.d + R - lim;
+    return { x: -dx * pen, z: -dz * pen };
+  }
+
+  /** Push a circle out of building walls. Returns the correction, or null when clear. Below / above ground (y) buildings do not count. */
+  pushOut(x: number, z: number, R: number, y?: number): Vec2 | null {
+    if (y !== undefined && Math.abs(y) > 2) return null;
     let px = 0;
     let pz = 0;
     for (const e of this.buildingEdges.at(x, z)) {
@@ -426,7 +765,7 @@ export class RoadNetwork {
           : names.length === 1
             ? `Cruce en ${names[0]}`
             : "Cruce";
-      const j: NetJunction = { node, x: p.x, z: p.z, r, roundabout, name };
+      const j: NetJunction = { node, x: p.x, z: p.z, y: this.nodeH[node]!, r, roundabout, name };
       this.junctions.push(j);
       this.junctionOf.set(node, j);
       this.junctionHash.insert(j, p.x - r - 6, p.z - r - 6, p.x + r + 6, p.z + r + 6);
@@ -444,7 +783,9 @@ export class RoadNetwork {
         startIdx = i;
         if (piece.length < 2) continue;
         const pts = piece.map((n) => this.nodes[n]!);
-        const off = road.oneway ? Math.max(0, road.hw - NET.EDGE_MARGIN - NET.LANE_W) : road.hw / 2 - 0.1;
+        // lane line from the driving width (parking strips excluded)
+        const dw = road.hw - road.park;
+        const off = road.oneway ? Math.max(0, dw - NET.EDGE_MARGIN - NET.LANE_W) : dw / 2 - 0.1;
         const len = pts.reduce((acc, p, k) => (k ? acc + Math.hypot(p.x - pts[k - 1]!.x, p.z - pts[k - 1]!.z) : 0), 0);
         if (len < 0.5) continue;
         let fwd = -1;
@@ -540,21 +881,21 @@ export class RoadNetwork {
     return out;
   }
 
-  private addLine(x: number, z: number, t: Vec2, road: NetRoad, junction: Junction | null, group: LightGroup, name: string) {
-    this.stopLines.push({ x, z, tx: t.x, tz: t.z, hw: road.hw, junction, group, name });
-    const { x: sx, z: sz } = this.postSpot(x, z, t, road.hw);
+  private addLine(x: number, z: number, y: number, t: Vec2, road: NetRoad, junction: Junction | null, group: LightGroup, name: string) {
+    this.stopLines.push({ x, z, y, tx: t.x, tz: t.z, hw: road.hw, junction, group, name });
+    const { x: sx, z: sz } = this.postSpot(x, z, t, road.hw, y);
     const rotY = Math.atan2(-t.x, -t.z);
-    if (junction) this.lightPosts.push({ junction, group, x: sx, z: sz, rotY });
-    else this.signs.push({ kind: "stop", x: sx, z: sz, rotY });
+    if (junction) this.lightPosts.push({ junction, group, x: sx, z: sz, y, rotY });
+    else this.signs.push({ kind: "stop", x: sx, z: sz, y, rotY });
   }
 
   /** Kerbside spot for a sign / signal post: right of the line, moved back if that would be on a carriageway. */
-  private postSpot(x: number, z: number, t: Vec2, hw: number): Vec2 {
+  private postSpot(x: number, z: number, t: Vec2, hw: number, y = 0): Vec2 {
     for (const back of [0, 2, 4, 6, 9, 12]) {
       for (const extra of [0.9, 1.6, 2.4]) {
         const px = x - t.x * back - t.z * (hw + extra);
         const pz = z - t.z * back + t.x * (hw + extra);
-        if (this.surfaceAt(px, pz) !== "road") return { x: px, z: pz };
+        if (this.surfaceAt(px, pz, y) !== "road") return { x: px, z: pz };
       }
     }
     return { x: x - t.z * (hw + 0.9), z: z + t.x * (hw + 0.9) };
@@ -588,7 +929,7 @@ export class RoadNetwork {
         if (this.degree[n]! >= 3) {
           // signal on the junction node itself: a line on every legal approach, a few metres back
           for (const a of this.approaches(n)) {
-            this.addLine(p.x - a.t.x * NET.LINE_BACK, p.z - a.t.z * NET.LINE_BACK, a.t, a.road, junction, groupOf(a.t), name);
+            this.addLine(p.x - a.t.x * NET.LINE_BACK, p.z - a.t.z * NET.LINE_BACK, this.nodeH[n]!, a.t, a.road, junction, groupOf(a.t), name);
           }
           continue;
         }
@@ -600,7 +941,7 @@ export class RoadNetwork {
             if (road.oneway && road.oneway !== sign) continue;
             const t = { x: tan.x * sign, z: tan.z * sign };
             if (!single && t.x * toC.x + t.z * toC.z <= 0) continue;
-            this.addLine(p.x, p.z, t, road, junction, groupOf(t), name);
+            this.addLine(p.x, p.z, this.nodeH[n]!, t, road, junction, groupOf(t), name);
           }
         }
       }
@@ -629,7 +970,7 @@ export class RoadNetwork {
         }
         if (!best || best.d > 30) continue;
         const tan = this.tangentAt(road, k);
-        this.addLine(p.x, p.z, { x: tan.x * best.sign, z: tan.z * best.sign }, road, null, "A", road.name ? `STOP en ${road.name}` : "STOP");
+        this.addLine(p.x, p.z, this.nodeH[n]!, { x: tan.x * best.sign, z: tan.z * best.sign }, road, null, "A", road.name ? `STOP en ${road.name}` : "STOP");
         break;
       }
     }
@@ -643,14 +984,16 @@ export class RoadNetwork {
       const sign = road.oneway === -1 ? -1 : 1;
       const t = { x: tan.x * sign, z: tan.z * sign };
       const spot = this.postSpot(p.x, p.z, t, road.hw);
-      this.signs.push({ kind: "yield", x: spot.x, z: spot.z, rotY: Math.atan2(-t.x, -t.z) });
+      const y = this.nodeH[n]!;
+      const spot2 = Math.abs(y) > 0.3 ? this.postSpot(p.x, p.z, t, road.hw, y) : spot;
+      this.signs.push({ kind: "yield", x: spot2.x, z: spot2.z, y, rotY: Math.atan2(-t.x, -t.z) });
     }
   }
 
   private buildCrossings() {
     let i = 0;
     for (const [n, type] of this.raw.crossings) {
-      if (type === 0 || !this.degree[n!]) continue;
+      if (type === 0 || !this.degree[n!] || Math.abs(this.nodeH[n!]!) > 0.3) continue;
       const through = this.roadsThrough(n!)[0];
       if (!through) continue;
       const tan = this.tangentAt(through.road, through.k);
@@ -678,10 +1021,11 @@ export class RoadNetwork {
       this.wallDist(x, z, 3) > r &&
       !this.zebras.some((c) => Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6) &&
       !this.signs.some((sg) => Math.abs(sg.x - x) < 2 && Math.abs(sg.z - z) < 2) &&
-      !this.lightPosts.some((l) => Math.abs(l.x - x) < 2 && Math.abs(l.z - z) < 2);
+      !this.lightPosts.some((l) => Math.abs(l.x - x) < 2 && Math.abs(l.z - z) < 2) &&
+      !this.busStops.some((b) => Math.abs(b.x - x) < 4 && Math.abs(b.z - z) < 4);
     const near = (list: Vec2[], x: number, z: number, d: number) => list.some((p) => Math.abs(p.x - x) < d && Math.abs(p.z - z) < d);
     for (const road of this.roads) {
-      if (this.isFast(road) || road.roundabout || road.kind.endsWith("_link")) continue;
+      if (this.isFast(road) || road.roundabout || road.kind.endsWith("_link") || road.layer !== 0 || !this.isFlat(road)) continue;
       const avenue = road.hw >= 3.4;
       let acc = 0;
       let side = 1;
@@ -747,7 +1091,8 @@ export class RoadNetwork {
    */
   private fitWidthsToBuildings() {
     for (const road of this.roads) {
-      if (road.roundabout) continue;
+      // roundabouts keep their width; tunnels and bridges do not see the façades above / below them
+      if (road.roundabout || road.layer !== 0 || road.nodes.some((n) => Math.abs(this.nodeH[n]!) > 1.5)) continue;
       const d: number[] = [];
       for (let i = 0; i < road.nodes.length - 1; i++) {
         const a = this.nodes[road.nodes[i]!]!;
@@ -846,18 +1191,20 @@ export class RoadNetwork {
   }
 
   // ---------- AI loops ----------
-  readonly stopFinder: StopFinder = (pts, step, length) => {
+  readonly stopFinder: StopFinder = (pts, step, length, ys) => {
     const N = pts.length;
     const stops: PathStop[] = [];
     const crosses: PathCross[] = [];
     for (let i = 0; i < N; i++) {
       const p = pts[i]!;
       const q = pts[(i - 1 + N) % N]!;
+      const py = ys?.[i] ?? 0;
       const dx = p.x - q.x;
       const dz = p.z - q.z;
       const dl = Math.hypot(dx, dz) || 1;
       for (const L of this.stopLines) {
         if (Math.abs(p.x - L.x) > 12 || Math.abs(p.z - L.z) > 12) continue;
+        if (Math.abs(L.y - py) > ELEV.LEVEL_TOL) continue; // a stop line on the street under a bridge
         const a1 = (p.x - L.x) * L.tx + (p.z - L.z) * L.tz;
         const a0 = (q.x - L.x) * L.tx + (q.z - L.z) * L.tz;
         const lat = Math.abs((p.x - L.x) * -L.tz + (p.z - L.z) * L.tx);
@@ -865,6 +1212,7 @@ export class RoadNetwork {
           stops.push({ s: (i * step - 1 + length) % length, j: L.junction, group: L.group });
         }
       }
+      if (Math.abs(py) > 1) continue;
       this.pedCrossings.forEach((c, idx) => {
         const inside = (v: Vec2) => {
           const ddx = v.x - c.x;
@@ -958,9 +1306,51 @@ export class RoadNetwork {
       for (const id of all) pts.push(...this.trimmedPts(this.edges[id]!, true, true));
       const total = all.reduce((a, id) => a + this.edges[id]!.len, 0);
       if (total < 300 || total > 7000) continue;
-      loops.push(buildPath(pts, 5, this.stopFinder));
+      const h0 = this.nodeH[e0.from]!;
+      const path = buildPath(pts, 5, this.stopFinder, (rp) => this.pathHeights(rp, h0));
+      path.busStops = this.busStopsOn(path);
+      loops.push(path);
     }
     this.loopCache = loops;
     return loops;
+  }
+
+  /** Heights along a resampled path, following the level continuously from `h0`. */
+  pathHeights(pts: Vec2[], h0: number): number[] {
+    const ys: number[] = [];
+    let h = h0;
+    for (const p of pts) {
+      h = this.heightAt(p.x, p.z, h);
+      ys.push(h);
+    }
+    // closed loop: a second lap fixes the start if it began under / over another road
+    for (let i = 0; i < pts.length; i++) {
+      h = this.heightAt(pts[i]!.x, pts[i]!.z, h);
+      ys[i] = h;
+    }
+    return ys;
+  }
+
+  /** Where a path passes bus stops on its right (distance along the path). */
+  private busStopsOn(path: Path): number[] {
+    const out: number[] = [];
+    const N = path.pts.length;
+    for (const b of this.busStops) {
+      for (let i = 0; i < N; i++) {
+        const p = path.pts[i]!;
+        if (Math.abs(p.x - b.roadX) > 4 || Math.abs(p.z - b.roadZ) > 4) continue;
+        if (Math.hypot(p.x - b.roadX, p.z - b.roadZ) > 2.6) continue;
+        if (Math.abs(path.ys?.[i] ?? 0) > 0.5) continue;
+        const q = path.pts[(i + 2) % N]!;
+        const rx = -(q.z - p.z);
+        const rz = q.x - p.x;
+        // the stop must be on the right-hand side of the direction of travel
+        if (rx * (b.x - p.x) + rz * (b.z - p.z) <= 0) continue;
+        const s = i * path.step;
+        if (!out.some((o) => Math.abs(o - s) < 40)) out.push(s);
+        break;
+      }
+    }
+    return out.sort((a, b) => a - b);
   }
 }

@@ -258,7 +258,7 @@ export function Signs({ list }: { list?: SignDef[] }) {
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     signs.forEach((s, i) => {
-      o.position.set(s.x, 1.35, s.z);
+      o.position.set(s.x, 1.35 + (s.y ?? 0), s.z);
       o.updateMatrix();
       poleRef.current?.setMatrixAt(i, o.matrix);
     });
@@ -278,7 +278,7 @@ export function Signs({ list }: { list?: SignDef[] }) {
       {signs.map((s, i) => {
         const mat = faceMats.get(`${s.kind}:${s.value ?? ""}`)!;
         return (
-          <group key={i} position={[s.x, 2.45, s.z]} rotation={[0, s.rotY, 0]}>
+          <group key={i} position={[s.x, 2.45 + (s.y ?? 0), s.z]} rotation={[0, s.rotY, 0]}>
             <mesh material={mat} position={[0, 0, 0.06]}>
               <planeGeometry args={[0.85, 0.85]} />
             </mesh>

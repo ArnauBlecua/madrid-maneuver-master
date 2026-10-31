@@ -39,8 +39,10 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     const lastLeg = g.legIndex === plan.legs.length - 1;
     const tgt = plan.legs[plan.legs.length - 1]!.target;
     const dEnd = Math.hypot(c.x - tgt.x, c.z - tgt.z);
-    let look = line[Math.min(line.length - 1, idx + (Math.abs(c.speed) < 4 ? 3 : 5))]!;
-    if (lastLeg && dEnd < 45) {
+    const easing = lastLeg && dEnd < 70;
+    // a longer look-ahead while easing over to the kerb (wide parking strips) avoids overshooting it
+    let look = line[Math.min(line.length - 1, idx + (easing ? 9 : Math.abs(c.speed) < 4 ? 3 : 5))]!;
+    if (easing) {
       // ease towards the right kerb
       // aim at the point on the line moved right until it is 1.2 m from the kerb
       const gap = map.kerbGap!(look.x, look.z, c.yaw) ?? 1.2;
@@ -83,10 +85,10 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
         }
       } else if (along > 10) stopDone.delete(li);
     });
-    if (lastLeg && dEnd < 45) {
+    if (lastLeg && dEnd < 70) {
       const gapNow = map.kerbGap!(c.x, c.z, c.yaw) ?? 9;
       // stop near the target only once close enough to the kerb; otherwise creep on (the target radius is 14 m)
-      target = dEnd < 3 && gapNow <= 1.5 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
+      target = dEnd < 8 && gapNow <= 1.5 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
     }
     // analog steering (as with a controller) for a smooth line through tight old-town corners
     g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
@@ -145,6 +147,7 @@ describe("Sant Cugat exam route", () => {
     g.select("D");
     g.ai = [];
     g.peds = [];
+    g.walkers = [];
     const ln = routeLine();
     autopilot(g, ln, 1200);
     const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);

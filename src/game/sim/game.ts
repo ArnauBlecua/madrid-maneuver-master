@@ -16,7 +16,8 @@ import {
   type Junction,
   type Vec2,
 } from "./world";
-import { makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped, type RoadUser } from "./traffic";
+import { AI, VEHICLE, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
+import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, StopLine } from "./maps/network";
@@ -86,7 +87,18 @@ export interface Notice {
   until: number;
 }
 
-const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f"];
+const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f", "#8e9399", "#f0efe9"];
+/** Sant Cugat urban buses (light blue / white livery, simulated) and motorbike colours. */
+const BUS_COLOR = "#2a8fd0";
+const MOTO_COLORS = ["#c0392b", "#111111", "#f1c40f", "#2e86c1", "#e8e8e8"];
+
+/** Vehicle mix on real-street maps (deterministic by spawn index): buses, motorbikes, vans, cars. */
+export function kindForSpawn(i: number, realStreets: boolean): VehicleKind {
+  if (realStreets && i % 9 === 4) return "bus";
+  if (realStreets && i % 5 === 1) return "moto";
+  if (i % 4 === 3) return "van";
+  return "car";
+}
 
 interface RuleState {
   junction: Junction | null;
@@ -167,6 +179,9 @@ export class Game {
   mapId: MapId = "circuito";
   map: WorldMap = getMap("circuito");
   car: CarState = makeCar(this.map.start.x, this.map.start.z, this.map.start.yaw);
+  /** Height of the road under the player (bridges, tunnels, ramps) and slope along the nose (+ uphill). */
+  carY = 0;
+  carGrade = 0;
   keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
   /** Player steering settings (keyboard steering speed, self-centring speed). */
   steerTuning = { keyRate: 1, returnRate: 1 };
@@ -221,6 +236,9 @@ export class Game {
     if (mode === "exam" && !map.examRoute()) map = getMap("circuito");
     this.map = map;
     this.car = makeCar(map.start.x, map.start.z, map.start.yaw);
+    this.carY = 0;
+    this.carGrade = 0;
+    this.updateLevel();
     this.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
     this.pt = makePowertrain(this.transmission, this.forwardGears);
     this.notice = null;
@@ -240,19 +258,21 @@ export class Game {
     this.rng = mulberry32(99);
     const loops = map.loops();
     this.ai = [];
+    const real = !!map.network;
     for (const [li, frac, pref] of map.aiSpawns()) {
       const loop = loops[li];
       if (!loop) continue;
-      const a = makeAI(this.ai.length + 1, loop, loop.length * frac, AI_COLORS[this.ai.length % AI_COLORS.length]!, pref);
-      // never spawn on top of another car or the player
-      if (this.ai.some((b) => Math.hypot(b.x - a.x, b.z - a.z) < 14) || Math.hypot(a.x - this.car.x, a.z - this.car.z) < 25) continue;
+      const i = this.ai.length;
+      const kind = kindForSpawn(i, real);
+      const color = kind === "bus" ? BUS_COLOR : kind === "moto" ? MOTO_COLORS[i % MOTO_COLORS.length]! : AI_COLORS[i % AI_COLORS.length]!;
+      const a = makeAI(i + 1, loop, loop.length * frac, color, kind === "bus" ? Math.min(pref, 0.8) : kind === "moto" ? Math.min(1, pref + 0.06) : pref, kind);
+      // never spawn on top of another vehicle or the player
+      const gap = kind === "bus" ? 22 : 14;
+      if (this.ai.some((b) => Math.hypot(b.x - a.x, b.z - a.z) < gap && Math.abs(b.y - a.y) < 3) || Math.hypot(a.x - this.car.x, a.z - this.car.z) < 25) continue;
       this.ai.push(a);
     }
     const pedColors = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085"];
     this.peds = map.crossings.map((c, i) => makePed(c, i, pedColors[i % pedColors.length]!));
-    this.ai.forEach((a, i) => {
-      if (i % 4 === 3) a.kind = "van";
-    });
     this.walkers = map.network ? makeWalkers(map.network, this.rng, WALKERS_NEAR, this.car, 260) : [];
     this.horn = false;
     this.route = mode === "exam" ? map.examRoute() ?? [] : [];
@@ -447,6 +467,7 @@ export class Game {
         steerAbsolute: wheel,
         steerRateScale: keySteer !== 0 ? this.steerTuning.keyRate : 1,
         steerReturnScale: this.steerTuning.returnRate,
+        slope: this.carGrade,
       };
       if (out.stalled) {
         this.addViolation("calado", `Motor calado en ${GEAR_NAMES[this.pt.gear]}`);
@@ -460,11 +481,12 @@ export class Game {
     if (this.notice && this.notice.until < this.t) this.notice = null;
 
     this.resolveCollisions(dt);
+    this.updateLevel();
 
-    const player: Vec2 = { x: this.car.x, z: this.car.z };
+    const player: RoadUser = { x: this.car.x, z: this.car.z, y: this.carY, half: 2.1 };
     for (const a of this.ai) {
       const others: RoadUser[] = [player];
-      for (const b of this.ai) if (b !== a) others.push(b);
+      for (const b of this.ai) if (b !== a) others.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: VEHICLE[b.kind].half });
       stepAI(a, others, this.peds, this.t, dt, this.map.aiEnv);
     }
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
@@ -496,7 +518,7 @@ export class Game {
         if (this.examTime >= this.examLimit) this.finish(false);
       }
     }
-    this.speedLimit = this.map.speedLimitAt(this.car.x, this.car.z);
+    this.speedLimit = this.map.speedLimitAt(this.car.x, this.car.z, this.carY);
     this.rs.prevX = this.car.x;
     this.rs.prevZ = this.car.z;
     this.warnings = this.warnings.filter((w) => w.until > this.t);
@@ -512,7 +534,9 @@ export class Game {
     const R = CAR.CIRCLE_R;
     let hit = false;
     let impact = 0;
-    for (const ob of this.map.obstacles) {
+    // posts, trees and kerbside objects stand at ground level: skip them on bridges / in tunnels
+    const ground = Math.abs(this.carY) < 2.5;
+    for (const ob of ground ? this.map.obstacles : []) {
       if (c.x < ob.x0 - 4 || c.x > ob.x1 + 4 || c.z < ob.z0 - 4 || c.z > ob.z1 + 4) continue;
       for (const sgn of [1, -1]) {
         const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
@@ -548,12 +572,32 @@ export class Game {
       for (const sgn of [1, -1]) {
         const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
         const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
-        const p = this.map.pushOut(cx, cz, R);
+        const p = this.map.pushOut(cx, cz, R, this.carY);
         if (!p) continue;
         c.x += p.x;
         c.z += p.z;
         impact = Math.max(impact, Math.abs(c.speed));
         hit = true;
+      }
+    }
+    // parked cars (two circles each)
+    if (ground && this.map.parked.length) {
+      for (const pc of this.map.parked) {
+        if (Math.abs(pc.x - c.x) > 6 || Math.abs(pc.z - c.z) > 6) continue;
+        for (const o of vehicleCircles("car", pc.x, pc.z, pc.yaw)) {
+          for (const sgn of [1, -1]) {
+            const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
+            const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
+            const dx = cx - o.x;
+            const dz = cz - o.z;
+            const d = Math.hypot(dx, dz);
+            if (d >= R + o.r || d < 1e-4) continue;
+            c.x += (dx / d) * (R + o.r - d);
+            c.z += (dz / d) * (R + o.r - d);
+            impact = Math.max(impact, Math.abs(c.speed));
+            hit = true;
+          }
+        }
       }
     }
     if (hit) {
@@ -563,17 +607,35 @@ export class Game {
         rs.obstacleCd = 3;
       }
     }
+    // parapets on bridges / ramps and tunnel walls: the car scrapes along them
+    if (this.map.levelPush) {
+      for (const sgn of [1, -1]) {
+        const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const p = this.map.levelPush(cx, cz, R, this.carY);
+        if (!p) continue;
+        c.x += p.x;
+        c.z += p.z;
+        const l = Math.hypot(p.x, p.z) || 1;
+        const into = Math.abs(c.speed * (Math.sin(c.yaw) * p.x + Math.cos(c.yaw) * p.z)) / l;
+        c.speed *= into > 2 ? 0.5 : 0.96;
+        if (this.active && into > 2.5 && rs.obstacleCd <= 0) {
+          this.addViolation("colision_obstaculo", `Roce contra el pretil o la pared a ${Math.round(into * 3.6)} km/h`);
+          rs.obstacleCd = 3;
+        }
+      }
+    }
     const mine = carCircles(c.x, c.z, c.yaw);
     for (const a of this.ai) {
-      if (Math.abs(a.x - c.x) > 8 || Math.abs(a.z - c.z) > 8) continue;
-      const theirs = carCircles(a.x, a.z, a.yaw);
+      if (Math.abs(a.x - c.x) > 12 || Math.abs(a.z - c.z) > 12 || !this.sameLevel(a)) continue;
+      const theirs = vehicleCircles(a.kind, a.x, a.z, a.yaw);
       for (const m of mine) {
         for (const o of theirs) {
           const dx = m.x - o.x;
           const dz = m.z - o.z;
           const d = Math.hypot(dx, dz);
-          if (d < R * 2 && d > 1e-4) {
-            const push = R * 2 - d;
+          if (d < R + o.r && d > 1e-4) {
+            const push = R + o.r - d;
             c.x += (dx / d) * push;
             c.z += (dz / d) * push;
             const rel = Math.abs(c.speed) + a.speed;
@@ -587,6 +649,28 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Is an AI vehicle on the player's level (not on a bridge above / in a tunnel below)? */
+  private sameLevel(a: AICar) {
+    return Math.abs(a.y - this.carY) < AI.LEVEL;
+  }
+
+  /** Road height under the player and slope along the nose (flat maps: 0). */
+  private updateLevel() {
+    const hm = this.map.heightAt;
+    if (!hm) {
+      this.carY = 0;
+      this.carGrade = 0;
+      return;
+    }
+    const c = this.car;
+    this.carY = hm(c.x, c.z, this.carY);
+    const fx = Math.sin(c.yaw) * 1.3;
+    const fz = Math.cos(c.yaw) * 1.3;
+    const hf = hm(c.x + fx, c.z + fz, this.carY);
+    const hb = hm(c.x - fx, c.z - fz, this.carY);
+    this.carGrade = Math.max(-0.15, Math.min(0.15, (hf - hb) / 2.6));
   }
 
   // ---------- rule checks ----------
@@ -622,12 +706,12 @@ export class Game {
     if (!inStopApproach && !rs.junction) rs.stopMin = Infinity;
 
     // Roundabout
-    const inRing = this.map.ringAt(c.x, c.z);
+    const inRing = this.map.ringAt(c.x, c.z, this.carY);
     if (inRing !== rs.inRing) {
       if (inRing) {
         rs.ringEntryT = this.t;
         const yieldFail = this.ai.some((a) => {
-          if (!this.map.ringAt(a.x, a.z) || a.speed < 1) return false;
+          if (!this.sameLevel(a) || !this.map.ringAt(a.x, a.z, a.y) || a.speed < 1) return false;
           const dx = c.x - a.x;
           const dz = c.z - a.z;
           return Math.hypot(dx, dz) < 14 && a.vx * dx + a.vz * dz > 0;
@@ -647,7 +731,7 @@ export class Game {
       for (const lat of [0.8, -0.8]) {
         const wx = c.x + fwd.x * lon + right.x * lat;
         const wz = c.z + fwd.z * lon + right.z * lat;
-        if (this.map.surfaceAt(wx, wz) !== "road") off = true;
+        if (this.map.surfaceAt(wx, wz, this.carY) !== "road") off = true;
       }
     }
     if (off && speedAbs > 0.3) {
@@ -660,12 +744,12 @@ export class Game {
     }
     if (rs.offTimer > 0.25 && !rs.offActive) {
       rs.offActive = true;
-      const s = this.map.surfaceAt(c.x + fwd.x * 1.35, c.z + fwd.z * 1.35);
+      const s = this.map.surfaceAt(c.x + fwd.x * 1.35, c.z + fwd.z * 1.35, this.carY);
       this.addViolation("acera", s === "island" ? "Invasión de la isleta central" : "Las ruedas han invadido la acera");
     }
 
     // Wrong way
-    const exp = this.map.expectedDir(c.x, c.z);
+    const exp = this.map.expectedDir(c.x, c.z, this.carY);
     if (exp && c.speed > 2 && fwd.x * exp.x + fwd.z * exp.z < -0.5) rs.wrongTimer += dt;
     else rs.wrongTimer = Math.max(0, rs.wrongTimer - dt);
     if (rs.wrongTimer > 1.2 && !rs.wrongActive) {
@@ -675,7 +759,7 @@ export class Game {
     if (rs.wrongTimer === 0) rs.wrongActive = false;
 
     // Speed
-    const limit = this.map.speedLimitAt(c.x, c.z);
+    const limit = this.map.speedLimitAt(c.x, c.z, this.carY);
     const kmh = speedAbs * 3.6;
     const over = kmh - limit;
     if (over > EVALUATION_CONFIG.speedTolerance) {
@@ -741,6 +825,7 @@ export class Game {
         rs.lineMin.delete(L);
         continue;
       }
+      if (Math.abs(L.y - this.carY) > ELEV.LEVEL_TOL) continue; // stop line on another level
       const lat = Math.abs((c.x - L.x) * -L.tz + (c.z - L.z) * L.tx);
       if (lat > L.hw + 1) continue;
       const a1 = (c.x - L.x) * L.tx + (c.z - L.z) * L.tz;
@@ -755,7 +840,7 @@ export class Game {
           if (min > 0.6) this.addViolation("stop", `${L.name}: velocidad mínima antes de la línea ${Math.round(min * 3.6)} km/h`);
           else {
             const priority = this.ai.some((a) => {
-              if (a.speed < 1 || this.map.ringAt(a.x, a.z)) return false;
+              if (a.speed < 1 || !this.sameLevel(a) || this.map.ringAt(a.x, a.z, a.y)) return false;
               const dx = c.x - a.x;
               const dz = c.z - a.z;
               return Math.hypot(dx, dz) < 20 && a.vx * dx + a.vz * dz > 0 && Math.abs(a.vx * L.tx + a.vz * L.tz) < 0.5 * a.speed;
@@ -767,7 +852,7 @@ export class Game {
       }
     }
     // indicators when turning at a junction (roundabouts have their own check)
-    const j = this.map.junctionAt?.(c.x, c.z) ?? null;
+    const j = this.map.junctionAt?.(c.x, c.z, this.carY) ?? null;
     const nj = j && !j.roundabout ? j : null;
     if (nj !== rs.netJ) {
       if (rs.netJ) this.onJunctionExit();
@@ -839,10 +924,10 @@ export class Game {
     }
     if (leg.pullOver) {
       const near = Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius;
-      const gap = this.map.kerbGap?.(c.x, c.z, c.yaw) ?? null;
+      const gap = this.map.kerbGap?.(c.x, c.z, c.yaw, this.carY) ?? null;
       const stopped = Math.abs(c.speed) < 0.3;
       const close = gap !== null && gap <= PULL_OVER.MAX_GAP && gap >= PULL_OVER.MIN_GAP;
-      const exp = this.map.expectedDir(c.x, c.z);
+      const exp = this.map.expectedDir(c.x, c.z, this.carY);
       const aligned = !exp || Math.sin(c.yaw) * exp.x + Math.cos(c.yaw) * exp.z > 0.95;
       if (near && stopped && close && aligned) rs.parkTimer += dt;
       else rs.parkTimer = 0;
@@ -922,7 +1007,7 @@ export class Game {
       tip: def.tip,
       detail,
       time: opts.time ?? (this.mode === "exam" ? this.examTime : this.t),
-      location: this.map.locationName(x, z),
+      location: this.map.locationName(x, z, opts.x === undefined ? this.carY : undefined),
       x,
       z,
     };

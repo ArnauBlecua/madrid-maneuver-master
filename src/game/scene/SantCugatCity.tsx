@@ -2,10 +2,13 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
-import { NET, offsetPolyline, type RoadNetwork } from "../sim/maps/network";
+import { NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
+import { Flat, GROUND_STENCIL } from "./geom";
+import { Structures } from "./Structures";
+import { BusStops } from "./StreetLife";
 import type { PaintRect, RoadText } from "./markings";
 
 const FACADES = ["#ecdcb4", "#dca36b", "#f3e9d4", "#c98a5c", "#efe0a6", "#e7c6a3", "#bfc9b2", "#f5f0e6", "#d9b58c", "#e9b98f"];
@@ -18,65 +21,12 @@ function worldTex(make: () => THREE.Texture, tile: number) {
   return t;
 }
 
-/** Flat geometry builder: triangles in the XZ plane at height y, UVs in world metres. */
-class Flat {
-  pos: number[] = [];
-  tri(a: Vec2, b: Vec2, c: Vec2) {
-    // keep every triangle facing up
-    const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
-    if (cross > 0) this.pos.push(a.x, a.z, c.x, c.z, b.x, b.z);
-    else this.pos.push(a.x, a.z, b.x, b.z, c.x, c.z);
-  }
-  ribbon(pts: Vec2[], hw: number) {
-    if (pts.length < 2) return;
-    const L = offsetPolyline(pts, -hw);
-    const R = offsetPolyline(pts, hw);
-    for (let i = 0; i < pts.length - 1; i++) {
-      this.tri(L[i]!, R[i]!, R[i + 1]!);
-      this.tri(L[i]!, R[i + 1]!, L[i + 1]!);
-    }
-  }
-  disc(c: Vec2, r: number, n = 14) {
-    for (let k = 0; k < n; k++) {
-      const a0 = (k / n) * Math.PI * 2;
-      const a1 = ((k + 1) / n) * Math.PI * 2;
-      this.tri(c, { x: c.x + Math.cos(a0) * r, z: c.z + Math.sin(a0) * r }, { x: c.x + Math.cos(a1) * r, z: c.z + Math.sin(a1) * r });
-    }
-  }
-  polygon(flat: number[]) {
-    const contour: THREE.Vector2[] = [];
-    for (let i = 0; i < flat.length; i += 2) contour.push(new THREE.Vector2(flat[i]!, flat[i + 1]!));
-    for (const f of THREE.ShapeUtils.triangulateShape(contour, [])) {
-      const [a, b, c] = f.map((i) => ({ x: contour[i]!.x, z: contour[i]!.y })) as [Vec2, Vec2, Vec2];
-      this.tri(a, b, c);
-    }
-  }
-  geometry(y: number) {
-    const n = this.pos.length / 2;
-    const p = new Float32Array(n * 3);
-    const uv = new Float32Array(n * 2);
-    const nm = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const x = this.pos[i * 2]!;
-      const z = this.pos[i * 2 + 1]!;
-      p.set([x, y, z], i * 3);
-      uv.set([x, -z], i * 2);
-      nm.set([0, 1, 0], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(p, 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    g.setAttribute("normal", new THREE.BufferAttribute(nm, 3));
-    return g;
-  }
-}
-
 function Ground({ net }: { net: RoadNetwork }) {
   const b = net.raw.bounds;
   const w = b.x1 - b.x0 + 120;
   const d = b.z1 - b.z0 + 120;
-  const side = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(sidewalkTex(), w / 4, d / 4), roughness: 0.95 }), [w, d]);
-  const far = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b7a27f", roughness: 1 }), []);
+  const side = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(sidewalkTex(), w / 4, d / 4), roughness: 0.95, ...GROUND_STENCIL }), [w, d]);
+  const far = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b7a27f", roughness: 1, ...GROUND_STENCIL }), []);
   return (
     <>
       <mesh material={side} rotation={[-Math.PI / 2, 0, 0]} position={[(b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2]} receiveShadow>
@@ -94,15 +44,16 @@ function Surfaces({ net }: { net: RoadNetwork }) {
     const r = new Flat();
     for (const road of net.roads) {
       const pts = road.nodes.map((n) => net.nodes[n]!);
-      r.ribbon(pts, road.hw);
+      const hs = road.nodes.map((n) => net.nodeH[n]!);
+      r.ribbon(pts, road.hw, hs);
       for (let i = 0; i < pts.length; i++) {
         const n = road.nodes[i]!;
         // round joints at bends, junctions and street ends
-        if (i === 0 || i === pts.length - 1 || net.degree[n]! >= 3 || pts.length > 2) r.disc(pts[i]!, road.hw);
+        if (i === 0 || i === pts.length - 1 || net.degree[n]! >= 3 || pts.length > 2) r.disc(pts[i]!, road.hw, 14, hs[i]);
       }
     }
     // rounded kerbs at junctions (same area the rules treat as carriageway)
-    for (const j of net.junctions) if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20);
+    for (const j of net.junctions) if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20, j.y);
     const p = new Flat();
     for (const w of net.raw.peds) {
       const pts = w.p.map((n) => net.nodes[n]!);
@@ -113,8 +64,8 @@ function Surfaces({ net }: { net: RoadNetwork }) {
     return { roads: r.geometry(0.03), peds: p.geometry(0.018), parks: g.geometry(0.012) };
   }, [net]);
   const asphalt = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), roughness: 0.92 }), []);
-  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85 }), []);
-  const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1 }), []);
+  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85, ...GROUND_STENCIL }), []);
+  const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1, ...GROUND_STENCIL }), []);
   return (
     <>
       <mesh geometry={parks} material={grass} receiveShadow />
@@ -124,23 +75,27 @@ function Surfaces({ net }: { net: RoadNetwork }) {
   );
 }
 
-function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadText[] } {
-  const rects: PaintRect[] = [];
-  const texts: RoadText[] = [];
-  const nearJunction = (x: number, z: number) => !!net.junctionAt(x, z, 1.5);
+type NetRect = PaintRect & { y: number; pitch: number };
+
+function buildNetMarkings(net: RoadNetwork): { rects: NetRect[]; texts: (RoadText & { y: number })[] } {
+  const rects: NetRect[] = [];
+  const texts: (RoadText & { y: number })[] = [];
+  const nearJunction = (x: number, z: number, y: number) => !!net.junctionAt(x, z, 1.5, y);
   const nearZebra = (x: number, z: number) => net.zebras.some((c) => Math.abs(c.x - x) < 5 && Math.abs(c.z - z) < 5);
   for (const s of net.segs) {
     const r = s.road;
     const rot = Math.atan2(s.tx, s.tz);
+    const pitch = Math.atan2(s.hb - s.ha, s.len);
     const nx = -s.tz; // right of a→b
     const nz = s.tx;
     const lines: { off: number; dash: boolean }[] = [];
+    const dw = r.hw - r.park; // driving half width (parking strips outside it)
     if (!r.roundabout) {
-      lines.push({ off: -(r.hw - 0.35), dash: false }, { off: r.hw - 0.35, dash: false });
+      lines.push({ off: -(dw - (r.park ? 0.05 : 0.35)), dash: false }, { off: dw - (r.park ? 0.05 : 0.35), dash: false });
       if (!r.oneway) lines.push({ off: 0, dash: true });
       else if (r.lanes > 1) {
-        const lw = ((r.hw - 0.6) * 2) / r.lanes;
-        for (let k = 1; k < r.lanes; k++) lines.push({ off: -(r.hw - 0.6) + k * lw, dash: true });
+        const lw = ((dw - 0.6) * 2) / r.lanes;
+        for (let k = 1; k < r.lanes; k++) lines.push({ off: -(dw - 0.6) + k * lw, dash: true });
       }
     }
     for (const ln of lines) {
@@ -148,10 +103,24 @@ function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadTe
       for (let a = 1.5; a < s.len - 1; a += step) {
         const l = Math.min(3, s.len - 1 - a);
         if (l < 0.6) break;
-        const cx = s.ax + s.tx * (a + l / 2) + nx * ln.off;
-        const cz = s.az + s.tz * (a + l / 2) + nz * ln.off;
-        if (nearJunction(cx, cz) || nearZebra(cx, cz)) continue;
-        rects.push({ x: cx, z: cz, w: ln.dash ? 0.14 : 0.12, l: ln.dash ? Math.min(l, 3) : l + 0.02, rot });
+        const u = a + l / 2;
+        const cx = s.ax + s.tx * u + nx * ln.off;
+        const cz = s.az + s.tz * u + nz * ln.off;
+        const y = RoadNetwork.segH(s, u);
+        if (nearJunction(cx, cz, y) || nearZebra(cx, cz)) continue;
+        rects.push({ x: cx, z: cz, y, pitch, w: ln.dash ? 0.14 : 0.12, l: ln.dash ? Math.min(l, 3) : l + 0.02, rot });
+      }
+    }
+    // parking bays: short ticks across the strip
+    if (r.park) {
+      for (let a = 3; a < s.len - 3; a += NET.PARK_PITCH) {
+        for (const side of [1, -1]) {
+          const off = (r.hw - r.park / 2) * side;
+          const cx = s.ax + s.tx * a + nx * off;
+          const cz = s.az + s.tz * a + nz * off;
+          if (nearJunction(cx, cz, 0) || nearZebra(cx, cz)) continue;
+          rects.push({ x: cx, z: cz, y: 0, pitch: 0, w: r.park - 0.3, l: 0.12, rot });
+        }
       }
     }
   }
@@ -160,22 +129,23 @@ function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadTe
     const nx = c.tz;
     const nz = -c.tx;
     for (let k = -c.hw + 0.6; k <= c.hw - 0.4; k += 1.0) {
-      rects.push({ x: c.x + nx * k, z: c.z + nz * k, w: 0.5, l: CROSSING_HALF * 2, rot });
+      rects.push({ x: c.x + nx * k, z: c.z + nz * k, y: 0, pitch: 0, w: 0.5, l: CROSSING_HALF * 2, rot });
     }
   }
   for (const L of net.stopLines) {
     const rx = -L.tz;
     const rz = L.tx;
     // across the lanes of the stopping direction (right half on two-way streets)
-    const road = net.roadAt(L.x, L.z);
+    const road = net.roadAt(L.x, L.z, L.y);
     const half = road && !road.oneway;
-    const off = half ? L.hw / 2 : 0;
-    const width = half ? L.hw : L.hw * 2;
-    rects.push({ x: L.x + rx * off - L.tx * 0.3, z: L.z + rz * off - L.tz * 0.3, w: 0.5, l: width - 0.3, rot: Math.atan2(rx, rz) });
+    const dw = road ? road.hw - road.park : L.hw;
+    const off = half ? dw / 2 : 0;
+    const width = half ? dw : dw * 2;
+    rects.push({ x: L.x + rx * off - L.tx * 0.3, z: L.z + rz * off - L.tz * 0.3, y: L.y, pitch: 0, w: 0.5, l: width - 0.3, rot: Math.atan2(rx, rz) });
     if (!L.junction) {
       const tx = L.x + rx * off - L.tx * 3.2;
       const tz = L.z + rz * off - L.tz * 3.2;
-      texts.push({ text: "STOP", x: tx, z: tz, rot: Math.atan2(-L.tx, -L.tz) });
+      texts.push({ text: "STOP", x: tx, z: tz, y: L.y, rot: Math.atan2(-L.tx, -L.tz) });
     }
   }
   return { rects, texts };
@@ -190,21 +160,23 @@ function NetMarkings({ net }: { net: RoadNetwork }) {
     const m = ref.current;
     if (!m) return;
     const o = new THREE.Object3D();
+    o.rotation.order = "YXZ";
     rects.forEach((r, i) => {
-      o.position.set(r.x, 0.045, r.z);
-      o.rotation.set(0, r.rot, 0);
+      o.position.set(r.x, r.y + 0.045, r.z);
+      o.rotation.set(-r.pitch, r.rot, 0);
       o.scale.set(r.w, 1, r.l);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });
     m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
   }, [rects]);
   const textMat = useMemo(() => new THREE.MeshStandardMaterial({ map: roadTextTex("STOP"), transparent: true, depthWrite: false }), []);
   return (
     <>
       <instancedMesh ref={ref} args={[geo, mat, Math.max(1, rects.length)]} receiveShadow />
       {texts.map((t, i) => (
-        <mesh key={i} material={textMat} position={[t.x, 0.05, t.z]} rotation={[-Math.PI / 2, 0, t.rot]}>
+        <mesh key={i} material={textMat} position={[t.x, t.y + 0.05, t.z]} rotation={[-Math.PI / 2, 0, t.rot]}>
           <planeGeometry args={[3.4, 1.7]} />
         </mesh>
       ))}
@@ -271,7 +243,9 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
       const contour: THREE.Vector2[] = [];
       for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(p[i * 2]!, p[i * 2 + 1]!));
       for (const f of THREE.ShapeUtils.triangulateShape(contour, [])) {
-        let [a, bb, cc] = f.map((i) => contour[i]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+        const a = contour[f[0]!]!;
+        let bb = contour[f[1]!]!;
+        let cc = contour[f[2]!]!;
         // upward normal needs (b-a)×(c-a) with positive Y: (bz-az)(cx-ax) - (bx-ax)(cz-az) > 0
         if ((bb.y - a.y) * (cc.x - a.x) - (bb.x - a.x) * (cc.y - a.y) < 0) [bb, cc] = [cc, bb];
         for (const v of [a, bb, cc]) push(v.x, h, v.y, 0, 1, 0, 0.06, 0.06, roof);
@@ -335,8 +309,8 @@ function Kerbs({ net }: { net: RoadNetwork }) {
           // skip where this edge runs into another carriageway or a junction mouth
           const ex = sg.ax + sg.tx * um + nx * (o1 + 0.3 * side);
           const ez = sg.az + sg.tz * um + nz * (o1 + 0.3 * side);
-          if (net.surfaceAt(ex, ez) === "road") continue;
-          const P = (u: number, o: number, y: number) => [sg.ax + sg.tx * u + nx * o, y, sg.az + sg.tz * u + nz * o];
+          if (net.surfaceAt(ex, ez, RoadNetwork.segH(sg, um)) === "road") continue;
+          const P = (u: number, o: number, y: number) => [sg.ax + sg.tx * u + nx * o, y + RoadNetwork.segH(sg, u), sg.az + sg.tz * u + nz * o];
           // top face, then the face towards the road (material is double-sided, normals set explicitly)
           quad(P(u0, o0, H), P(u0, o1, H), P(u1, o1, H), P(u1, o0, H), [0, 1, 0]);
           quad(P(u0, o0, 0.02), P(u1, o0, 0.02), P(u1, o0, H), P(u0, o0, H), [-nx * side, 0, -nz * side]);
@@ -420,7 +394,7 @@ function parkTrees(net: RoadNetwork): Vec2[] {
 export function SantCugatCity() {
   const net = useMemo(() => santCugatNetwork(), []);
   const trees = useMemo(() => [...net.streetTrees, ...parkTrees(net)], [net]);
-  const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, rotY: s.rotY })), [net]);
+  const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, y: s.y, rotY: s.rotY })), [net]);
   return (
     <group>
       <Ground net={net} />
@@ -432,6 +406,8 @@ export function SantCugatCity() {
       <Kerbs net={net} />
       <Lamps net={net} />
       <Barriers net={net} />
+      <Structures net={net} />
+      <BusStops net={net} />
     </group>
   );
 }

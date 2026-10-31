@@ -7,6 +7,7 @@ import { City } from "./City";
 import { SantCugatCity } from "./SantCugatCity";
 import type { MapId } from "../sim/maps";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
+import { ParkedCars } from "./StreetLife";
 import { LOOK, look } from "./look";
 import { FEEL, feel } from "./feel";
 import { carAudio, ensureCarAudio } from "../audio/carAudio";
@@ -126,6 +127,9 @@ function CameraRig({ game }: { game: Game }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const lookAt = useRef(new THREE.Vector3());
   const last = useRef<string>("");
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __camera: unknown }).__camera = camera;
+  }, [camera]);
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const c = game.car;
@@ -151,10 +155,11 @@ function CameraRig({ game }: { game: Game }) {
         look.yaw -= look.yaw * k;
         look.pitch -= look.pitch * k;
       }
-      const lx = 0.36, ly = 1.24, lz = -0.1;
+      const lx = 0.36, ly = 1.24 + game.carY, lz = -0.1;
       camera.position.set(c.x + cy * lx + sy * lz, ly, c.z - sy * lx + cy * lz);
       const yaw = c.yaw + look.yaw;
-      const pitch = -0.035 + look.pitch;
+      // the head tilts with the road slope (climbing a ramp looks up the ramp)
+      const pitch = -0.035 + look.pitch + Math.atan(game.carGrade);
       lookPt.set(
         camera.position.x + Math.sin(yaw) * Math.cos(pitch) * 10,
         ly + Math.sin(pitch) * 10,
@@ -178,10 +183,14 @@ function CameraRig({ game }: { game: Game }) {
     const oy = c.yaw + look.yaw;
     const dist = 7.5 * Math.cos(look.pitch);
     const orbiting = look.dragging || Math.abs(look.yaw) > 0.02;
-    tmp.set(c.x - Math.sin(oy) * dist, 3.4 + 7.5 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
+    // the chase camera stays above the road height behind the car (bridges, tunnels)
+    const behindY = game.carY - Math.sin(Math.atan(game.carGrade)) * dist;
+    tmp.set(c.x - Math.sin(oy) * dist, behindY + 3.4 + 7.5 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
+    // never higher than a tunnel ceiling allows
+    if (game.carY < -2) tmp.y = Math.min(tmp.y, game.carY + 4.6);
     camera.position.lerp(tmp, snap || orbiting ? 1 : 1 - Math.exp(-5 * dt));
-    if (orbiting) look3.set(c.x, 1.1, c.z);
-    else look3.set(c.x + sy * 4, 1.1, c.z + cy * 4);
+    if (orbiting) look3.set(c.x, 1.1 + game.carY, c.z);
+    else look3.set(c.x + sy * 4, 1.1 + game.carY + game.carGrade * 4, c.z + cy * 4);
     lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
     if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
@@ -265,7 +274,7 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         last.current = null;
       }}
     >
-      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 1300, position: [150, 75, 0] }} gl={{ antialias: true }}>
+      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 1300, position: [150, 75, 0] }} gl={{ antialias: true, stencil: true }}>
         <Stepper game={game} />
         <VehicleFeel game={game} />
         <AudioRig game={game} />
@@ -281,6 +290,7 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         </Environment>
         <group key={mapId}>
           {mapId === "santcugat" ? <SantCugatCity /> : <City />}
+          {mapId === "santcugat" && <ParkedCars game={game} list={game.map.parked} />}
           <TrafficLights game={game} />
           <AICars game={game} />
           <Pedestrians game={game} />

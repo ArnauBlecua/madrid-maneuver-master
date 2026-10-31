@@ -44,7 +44,11 @@ export interface DriveInput {
   /** Player steering settings: × STEER_RATE while steering, × STEER_RETURN when centring. */
   steerRateScale?: number;
   steerReturnScale?: number;
+  /** Road slope along the car's nose (rise / run, positive uphill): gravity pulls back on climbs. */
+  slope?: number;
 }
+
+export const GRAVITY = 9.81;
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -82,6 +86,8 @@ export function stepCar(c: CarState, inp: DriveInput, dt: number) {
       }
     } else c.reverseHold = 0;
   }
+  // gravity along the slope (sin θ ≈ grade for road gradients); brakes / handbrake below can hold it
+  if (inp.slope) a -= GRAVITY * inp.slope;
   c.speed += a * dt;
 
   const drag =
