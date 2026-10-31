@@ -518,7 +518,7 @@ export class Game {
         if (this.examTime >= this.examLimit) this.finish(false);
       }
     }
-    this.speedLimit = this.map.speedLimitAt(this.car.x, this.car.z);
+    this.speedLimit = this.map.speedLimitAt(this.car.x, this.car.z, this.carY);
     this.rs.prevX = this.car.x;
     this.rs.prevZ = this.car.z;
     this.warnings = this.warnings.filter((w) => w.until > this.t);
@@ -644,12 +644,12 @@ export class Game {
     if (!inStopApproach && !rs.junction) rs.stopMin = Infinity;
 
     // Roundabout
-    const inRing = this.map.ringAt(c.x, c.z);
+    const inRing = this.map.ringAt(c.x, c.z, this.carY);
     if (inRing !== rs.inRing) {
       if (inRing) {
         rs.ringEntryT = this.t;
         const yieldFail = this.ai.some((a) => {
-          if (!this.map.ringAt(a.x, a.z) || a.speed < 1) return false;
+          if (!this.sameLevel(a) || !this.map.ringAt(a.x, a.z, a.y) || a.speed < 1) return false;
           const dx = c.x - a.x;
           const dz = c.z - a.z;
           return Math.hypot(dx, dz) < 14 && a.vx * dx + a.vz * dz > 0;
@@ -669,7 +669,7 @@ export class Game {
       for (const lat of [0.8, -0.8]) {
         const wx = c.x + fwd.x * lon + right.x * lat;
         const wz = c.z + fwd.z * lon + right.z * lat;
-        if (this.map.surfaceAt(wx, wz) !== "road") off = true;
+        if (this.map.surfaceAt(wx, wz, this.carY) !== "road") off = true;
       }
     }
     if (off && speedAbs > 0.3) {
@@ -682,12 +682,12 @@ export class Game {
     }
     if (rs.offTimer > 0.25 && !rs.offActive) {
       rs.offActive = true;
-      const s = this.map.surfaceAt(c.x + fwd.x * 1.35, c.z + fwd.z * 1.35);
+      const s = this.map.surfaceAt(c.x + fwd.x * 1.35, c.z + fwd.z * 1.35, this.carY);
       this.addViolation("acera", s === "island" ? "Invasión de la isleta central" : "Las ruedas han invadido la acera");
     }
 
     // Wrong way
-    const exp = this.map.expectedDir(c.x, c.z);
+    const exp = this.map.expectedDir(c.x, c.z, this.carY);
     if (exp && c.speed > 2 && fwd.x * exp.x + fwd.z * exp.z < -0.5) rs.wrongTimer += dt;
     else rs.wrongTimer = Math.max(0, rs.wrongTimer - dt);
     if (rs.wrongTimer > 1.2 && !rs.wrongActive) {
@@ -697,7 +697,7 @@ export class Game {
     if (rs.wrongTimer === 0) rs.wrongActive = false;
 
     // Speed
-    const limit = this.map.speedLimitAt(c.x, c.z);
+    const limit = this.map.speedLimitAt(c.x, c.z, this.carY);
     const kmh = speedAbs * 3.6;
     const over = kmh - limit;
     if (over > EVALUATION_CONFIG.speedTolerance) {
@@ -763,6 +763,7 @@ export class Game {
         rs.lineMin.delete(L);
         continue;
       }
+      if (Math.abs(L.y - this.carY) > ELEV.LEVEL_TOL) continue; // stop line on another level
       const lat = Math.abs((c.x - L.x) * -L.tz + (c.z - L.z) * L.tx);
       if (lat > L.hw + 1) continue;
       const a1 = (c.x - L.x) * L.tx + (c.z - L.z) * L.tz;
@@ -777,7 +778,7 @@ export class Game {
           if (min > 0.6) this.addViolation("stop", `${L.name}: velocidad mínima antes de la línea ${Math.round(min * 3.6)} km/h`);
           else {
             const priority = this.ai.some((a) => {
-              if (a.speed < 1 || this.map.ringAt(a.x, a.z)) return false;
+              if (a.speed < 1 || !this.sameLevel(a) || this.map.ringAt(a.x, a.z, a.y)) return false;
               const dx = c.x - a.x;
               const dz = c.z - a.z;
               return Math.hypot(dx, dz) < 20 && a.vx * dx + a.vz * dz > 0 && Math.abs(a.vx * L.tx + a.vz * L.tz) < 0.5 * a.speed;
@@ -789,7 +790,7 @@ export class Game {
       }
     }
     // indicators when turning at a junction (roundabouts have their own check)
-    const j = this.map.junctionAt?.(c.x, c.z) ?? null;
+    const j = this.map.junctionAt?.(c.x, c.z, this.carY) ?? null;
     const nj = j && !j.roundabout ? j : null;
     if (nj !== rs.netJ) {
       if (rs.netJ) this.onJunctionExit();
@@ -861,10 +862,10 @@ export class Game {
     }
     if (leg.pullOver) {
       const near = Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius;
-      const gap = this.map.kerbGap?.(c.x, c.z, c.yaw) ?? null;
+      const gap = this.map.kerbGap?.(c.x, c.z, c.yaw, this.carY) ?? null;
       const stopped = Math.abs(c.speed) < 0.3;
       const close = gap !== null && gap <= PULL_OVER.MAX_GAP && gap >= PULL_OVER.MIN_GAP;
-      const exp = this.map.expectedDir(c.x, c.z);
+      const exp = this.map.expectedDir(c.x, c.z, this.carY);
       const aligned = !exp || Math.sin(c.yaw) * exp.x + Math.cos(c.yaw) * exp.z > 0.95;
       if (near && stopped && close && aligned) rs.parkTimer += dt;
       else rs.parkTimer = 0;
@@ -944,7 +945,7 @@ export class Game {
       tip: def.tip,
       detail,
       time: opts.time ?? (this.mode === "exam" ? this.examTime : this.t),
-      location: this.map.locationName(x, z),
+      location: this.map.locationName(x, z, opts.x === undefined ? this.carY : undefined),
       x,
       z,
     };
