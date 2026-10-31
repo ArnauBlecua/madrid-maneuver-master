@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
+import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
 import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
-type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results";
+type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic";
 type PlayMode = "exam" | "practice";
 
 const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "clutch"> = {
@@ -240,6 +241,8 @@ export function App() {
           onPractice={() => openSetup("practice")}
           onCar={() => openSetup(null)}
           onControls={() => setScreen("controls")}
+          onHardware={() => setScreen("hardware")}
+          onDiagnostic={() => setScreen("diagnostic")}
           onHistory={() => {
             setHistory(loadHistory());
             setScreen("history");
@@ -262,6 +265,8 @@ export function App() {
           </div>
         </div>
       )}
+      {screen === "hardware" && <HardwareScreen onBack={() => setScreen("menu")} onDiagnostic={() => setScreen("diagnostic")} />}
+      {screen === "diagnostic" && <DiagnosticScreen onBack={() => setScreen("menu")} onCalibrate={() => setScreen("hardware")} />}
       {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (

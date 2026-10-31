@@ -1,4 +1,4 @@
-import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
 import type { ExamResult } from "../sim/game";
@@ -29,7 +29,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
         <div key={p.index} className={`hud-panel flex items-start gap-3 border-l-4 p-3 text-sm ${p.standard ? "border-l-primary" : "border-l-warning"}`}>
           <Gamepad2 className={`h-5 w-5 shrink-0 ${p.standard ? "text-primary" : "text-warning"}`} />
           <div>
-            <div className="font-display text-base font-bold uppercase tracking-wide">Mando conectado · {p.name}</div>
+            <div className="font-display text-base font-bold uppercase tracking-wide">{p.wheel ? "Volante conectado" : "Mando conectado"} · {p.name}</div>
             {!p.standard && <div className="text-warning">El navegador no reconoce la distribución de este mando: algunos botones o gatillos pueden no funcionar.</div>}
           </div>
         </div>
@@ -38,7 +38,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHistory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHistory: () => void }) {
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -68,6 +68,12 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
             </button>
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onHistory}>
               <History className="h-5 w-5" /> Mis resultados
+            </button>
+            <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onHardware}>
+              <Disc3 className="h-5 w-5" /> Volante y pedales
+            </button>
+            <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onDiagnostic}>
+              <Activity className="h-5 w-5" /> Diagnóstico
             </button>
           </div>
           <PadStatus pads={pads} supported={padSupported} />
