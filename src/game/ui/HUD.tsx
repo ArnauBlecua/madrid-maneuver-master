@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
-import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound } from "lucide-react";
+import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound } from "lucide-react";
+import { GEARBOX, clutchEngagement } from "../sim/transmission";
 import type { Game } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
 import { BAYS, EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
@@ -13,7 +14,7 @@ function useTicker(ms: number) {
   }, [ms]);
 }
 
-function Speedometer({ kmh, limit, reverse }: { kmh: number; limit: number; reverse: boolean }) {
+function Speedometer({ kmh, limit, gear }: { kmh: number; limit: number; gear: string }) {
   const max = 140;
   const a0 = -125;
   const a1 = 125;
@@ -50,10 +51,45 @@ function Speedometer({ kmh, limit, reverse }: { kmh: number; limit: number; reve
       <text x="80" y="104" textAnchor="middle" className="fill-muted-foreground font-display text-[10px] tracking-widest">
         KM/H
       </text>
-      <text x="80" y="134" textAnchor="middle" className={`font-display text-[16px] font-bold ${reverse ? "fill-warning" : "fill-primary"}`}>
-        {reverse ? "R" : "D"}
+      <text x="80" y="136" textAnchor="middle" className={`font-display text-[20px] font-bold ${gear === "R" ? "fill-warning" : "fill-primary"}`}>
+        {gear}
       </text>
     </svg>
+  );
+}
+
+function Tachometer({ rpm, on }: { rpm: number; on: boolean }) {
+  const max = 7000;
+  const segs = 28;
+  const lit = Math.round((Math.min(rpm, max) / max) * segs);
+  const red = Math.round((GEARBOX.REDLINE_RPM / max) * segs) - 2;
+  return (
+    <div className="flex w-40 flex-col gap-1 px-2 py-1.5">
+      <div className="flex items-baseline justify-between font-display text-[11px] uppercase tracking-widest text-muted-foreground">
+        <span>RPM ×1000</span>
+        <span className={`text-base font-bold tabular-nums ${on ? "text-foreground" : "text-destructive"}`}>{on ? (rpm / 1000).toFixed(1) : "OFF"}</span>
+      </div>
+      <div className="flex h-3 gap-[2px]">
+        {Array.from({ length: segs }, (_, i) => (
+          <div key={i} className={`flex-1 rounded-[1px] ${i < lit ? (i >= red ? "bg-destructive" : i >= red - 6 ? "bg-warning" : "bg-primary") : "bg-muted"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ClutchBar({ pedal }: { pedal: number }) {
+  const e = clutchEngagement(pedal);
+  return (
+    <div className="flex w-40 flex-col gap-1 px-2 pb-1.5">
+      <div className="flex justify-between font-display text-[11px] uppercase tracking-widest text-muted-foreground">
+        <span>Embrague</span>
+        <span>{pedal > 0.95 ? "Pisado" : e >= 1 ? "Suelto" : "Patinando"}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted">
+        <div className="h-full bg-warning" style={{ width: `${pedal * 100}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -145,8 +181,18 @@ function Minimap({ game }: { game: Game }) {
   return <canvas ref={ref} width={MAP} height={MAP} className="block" />;
 }
 
-export function HUD({ game, onPause }: { game: Game; onPause: () => void }) {
+export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: () => void; onToggleCamera: () => void }) {
   useTicker(100);
+  const pt = game.pt;
+  const manual = pt.type === "manual";
+  const hint =
+    manual && pt.engineOn && pt.gear === 0 && game.speedKmh < 1
+      ? "Pisa el embrague (Shift) y mete primera (1)"
+      : manual && pt.engineOn && pt.gear !== 0 && pt.clutch > 0.9 && game.speedKmh < 1
+        ? "Mantén W y suelta Shift poco a poco"
+        : !manual && pt.selector === "P"
+          ? "Pulsa W para salir (cambia a D)"
+          : null;
   const exam = game.mode === "exam";
   const kmh = game.speedKmh;
   const muted = isMuted();
@@ -187,7 +233,7 @@ export function HUD({ game, onPause }: { game: Game; onPause: () => void }) {
           <button className="hud-panel p-2.5 hover:bg-secondary" onClick={() => setMuted(!muted)} aria-label="Voz del examinador">
             {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
           </button>
-          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={() => game.toggleCamera()} aria-label="Cambiar cámara">
+          <button className="hud-panel p-2.5 hover:bg-secondary" onClick={onToggleCamera} aria-label="Cambiar cámara">
             <Camera className="h-5 w-5" />
           </button>
         </div>
@@ -207,6 +253,22 @@ export function HUD({ game, onPause }: { game: Game; onPause: () => void }) {
         </div>
       )}
 
+      {/* Engine / gearbox messages */}
+      <div className="absolute left-1/2 top-[38%] flex -translate-x-1/2 flex-col items-center gap-3">
+        {!pt.engineOn && (
+          <div className="hud-panel pointer-events-auto flex flex-col items-center gap-3 border-l-4 border-l-destructive px-6 py-4 text-center">
+            <div className="font-display text-3xl font-extrabold uppercase text-destructive">Motor calado</div>
+            <button className="btn btn-primary px-5 py-2.5 text-lg" onClick={() => game.restartEngine()}>
+              <KeyRound className="h-5 w-5" /> Arrancar motor <span className="kbd ml-1">K</span>
+            </button>
+            <div className="text-sm text-muted-foreground">Pisa el embrague (Shift) o pon punto muerto (0) antes de arrancar.</div>
+          </div>
+        )}
+        {game.notice && pt.engineOn && (
+          <div className="hud-panel animate-slide-in px-5 py-2.5 text-center text-lg">{game.notice.text}</div>
+        )}
+      </div>
+
       {/* Minimap */}
       <div className="absolute bottom-4 left-4 hud-panel p-2">
         <Minimap game={game} />
@@ -225,13 +287,23 @@ export function HUD({ game, onPause }: { game: Game; onPause: () => void }) {
             <ArrowBigRight className={`h-7 w-7 ${game.indicator === "right" ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
           </div>
         </div>
-        <div className="hud-panel p-1">
-          <Speedometer kmh={kmh} limit={game.speedLimit} reverse={game.car.speed < -0.1} />
+        <div className="hud-panel flex flex-col items-center p-1">
+          <Speedometer kmh={kmh} limit={game.speedLimit} gear={game.gearLabel} />
+          <Tachometer rpm={pt.rpm} on={pt.engineOn} />
+          {manual && <ClutchBar pedal={pt.clutch} />}
+          {!manual && (
+            <div className="flex gap-2 pb-1.5 font-display text-lg font-bold">
+              {(["P", "R", "N", "D"] as const).map((s) => (
+                <span key={s} className={pt.selector === s ? "text-primary" : "text-muted"}>{s}</span>
+              ))}
+            </div>
+          )}
+          {hint && <div className="max-w-40 px-2 pb-1.5 text-center text-xs text-warning">{hint}</div>}
         </div>
       </div>
 
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center font-display text-xs uppercase tracking-widest text-foreground/70">
-        Cámara: {game.cameraMode === "first" ? "conductor" : "exterior"} · C cambia · Esc pausa
+        {manual ? "Manual" : "Automático"} · Cámara: {game.cameraMode === "first" ? "primera persona (arrastra para mirar)" : "tercera persona"} · C cambia · Esc pausa
       </div>
     </div>
   );
