@@ -11,6 +11,7 @@ export interface RawRoad {
   l: number | null; // lanes tag
   s: number | null; // maxspeed tag
   r: number; // 1 = roundabout
+  y?: number; // OSM layer (bridges > 0, tunnels < 0)
   p: number[]; // node indices
 }
 export interface RawBuilding {
@@ -200,12 +201,15 @@ export class RoadNetwork {
     this.nodes = raw.nodes.map((n) => ({ x: n[0]!, z: n[1]! }));
     this.roads = raw.roads.map((r, id) => {
       const oneway = (r.o === 1 ? 1 : r.o === -1 ? -1 : 0) as 0 | 1 | -1;
-      const major = r.h.startsWith("primary") || r.h.startsWith("secondary");
+      const major = r.h.startsWith("primary") || r.h.startsWith("secondary") || r.h === "motorway" || r.h === "trunk";
       const lanes = Math.max(1, r.l ?? (oneway ? (major ? 2 : 1) : 2));
       let hw = lanes * NET.LANE_W + NET.EDGE_MARGIN;
       if (r.r) hw = Math.max(hw, 3.2);
       const perDir = oneway ? lanes : lanes / 2;
-      const generic = r.h === "living_street" ? 20 : perDir >= 2 ? 50 : 30;
+      const fast = r.h === "motorway" || r.h === "trunk";
+      const link = r.h === "motorway_link" || r.h === "trunk_link";
+      // generic limits: autopista/autovía 120, slip roads (simulated) 80, urban by lanes per direction
+      const generic = fast ? 120 : link ? 80 : r.h === "living_street" ? 20 : perDir >= 2 ? 50 : 30;
       return {
         id, name: r.n, kind: r.h, oneway, lanes, hw,
         limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
@@ -246,7 +250,10 @@ export class RoadNetwork {
     for (const s of this.segHash.at(x, z)) {
       const r = segDist(s, x, z);
       const e = r.d - s.road.hw;
-      if (e < bestEdge) {
+      // overlapping carriageways (junction mouths, bridges over streets): prefer the faster road, so a
+      // motorway over a 30 km/h street never inherits the street's limit
+      const covers = e <= 0 && bestEdge <= 0;
+      if (covers ? s.road.limit > best!.seg.road.limit || (s.road.limit === best!.seg.road.limit && e < bestEdge) : e < bestEdge) {
         bestEdge = e;
         best = { seg: s, ...r };
       }
