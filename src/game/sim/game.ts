@@ -159,6 +159,8 @@ export class Game {
   examTime = 0;
   car: CarState = makeCar(PLAYER_START.x, PLAYER_START.z, PLAYER_START.yaw);
   keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
+  /** Player steering settings (keyboard steering speed, self-centring speed). */
+  steerTuning = { keyRate: 1, returnRate: 1 };
   indicator: Indicator = "none";
   lastLeftOn = -99;
   lastRightOn = -99;
@@ -405,6 +407,8 @@ export class Game {
         handbrake: this.handbrakeOn || out.park,
         engine: out.accel,
         steerAbsolute: wheel,
+        steerRateScale: keySteer !== 0 ? this.steerTuning.keyRate : 1,
+        steerReturnScale: this.steerTuning.returnRate,
       };
       if (out.stalled) {
         this.addViolation("calado", `Motor calado en ${GEAR_NAMES[this.pt.gear]}`);

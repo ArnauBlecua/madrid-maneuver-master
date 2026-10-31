@@ -7,30 +7,24 @@ import { CoachScreen } from "./CoachScreen";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
+import { buildKeyMap, type ControlsConfig, type KeyAction } from "../input/controls";
+import { getControls, onControls } from "./controlsStore";
+import { ControlSettingsScreen } from "./ControlSettingsScreen";
 import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
-type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach";
+type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach" | "settings";
 type PlayMode = "exam" | "practice";
 
-const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "clutch"> = {
-  KeyW: "up",
-  ArrowUp: "up",
-  KeyS: "down",
-  ArrowDown: "down",
-  KeyA: "left",
-  ArrowLeft: "left",
-  KeyD: "right",
-  ArrowRight: "right",
-  Space: "space",
-  ShiftLeft: "clutch",
-  ShiftRight: "clutch",
+const HELD_KEYS: Partial<Record<KeyAction, "up" | "down" | "left" | "right" | "space" | "clutch">> = {
+  throttle: "up",
+  brake: "down",
+  left: "left",
+  right: "right",
+  handbrake: "space",
+  clutch: "clutch",
 };
 
-const GEAR_KEYS: Record<string, number> = {
-  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, Digit0: 0,
-  Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad6: 6, Numpad0: 0,
-  KeyX: -1,
-};
+const GEAR_ACTIONS: Partial<Record<KeyAction, number>> = { gear1: 1, gear2: 2, gear3: 3, gear4: 4, gear5: 5, gear6: 6, neutral: 0, reverse: -1 };
 
 export function App() {
   const [game] = useState(() => new Game());
@@ -38,6 +32,7 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5 });
+  const [settingsFrom, setSettingsFrom] = useState<Screen>("menu");
   const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
   const [padWarning, setPadWarning] = useState<string | null>(null);
@@ -100,6 +95,7 @@ export function App() {
   const onPadAction = useCallback(
     (a: PadAction) => {
       if (a === "pause") {
+        if (screenRef.current !== "playing") return;
         setPause(!game.paused);
         if (game.paused === false) setPadWarning(null);
         return;
@@ -146,39 +142,50 @@ export function App() {
     setScreen("menu");
   }, [game, setPause]);
 
-  // keyboard
+  // keyboard (bindings come from the player's saved controls)
   useEffect(() => {
+    let keyMap = buildKeyMap(getControls());
+    const applySteering = (c: ControlsConfig) => {
+      game.steerTuning = { keyRate: c.steering.keyboardSpeed, returnRate: c.steering.returnSpeed };
+    };
+    applySteering(getControls());
+    const off = onControls((c) => {
+      keyMap = buildKeyMap(c);
+      applySteering(c);
+    });
     const down = (e: KeyboardEvent) => {
       if (screenRef.current !== "playing") return;
-      const k = DRIVE_KEYS[e.code];
-      if (k) {
-        e.preventDefault();
-        game.keys[k] = true;
+      const action = keyMap.get(e.code);
+      if (!action) return;
+      e.preventDefault();
+      const held = HELD_KEYS[action];
+      if (held) {
+        game.keys[held] = true;
         return;
       }
       if (e.repeat) return;
-      const gear = GEAR_KEYS[e.code];
+      const gear = GEAR_ACTIONS[action];
       if (gear !== undefined) {
-        e.preventDefault();
         if (game.pt.type === "manual") game.shift(gear);
         else game.select(gear < 0 ? "R" : gear === 0 ? "N" : "D");
         return;
       }
-      if (e.code === "KeyP") game.select("P");
-      else if (e.code === "KeyK") game.restartEngine();
-      else if (e.code === "KeyL") game.toggleHeadlights();
-      else if (e.code === "KeyH") game.toggleHazard();
-      else if (e.code === "KeyQ") game.toggleIndicator("left");
-      else if (e.code === "KeyE") game.toggleIndicator("right");
-      else if (e.code === "KeyC") toggleCamera();
-      else if (e.code === "KeyR") {
+      if (action === "park") game.select("P");
+      else if (action === "restartEngine") game.restartEngine();
+      else if (action === "headlights") game.toggleHeadlights();
+      else if (action === "hazard") game.toggleHazard();
+      else if (action === "indicatorLeft") game.toggleIndicator("left");
+      else if (action === "indicatorRight") game.toggleIndicator("right");
+      else if (action === "camera") toggleCamera();
+      else if (action === "restart") {
         game.restart();
         setPause(false);
-      } else if (e.code === "Escape") setPause(!game.paused);
+      } else if (action === "pause") setPause(!game.paused);
     };
     const up = (e: KeyboardEvent) => {
-      const k = DRIVE_KEYS[e.code];
-      if (k) game.keys[k] = false;
+      const action = keyMap.get(e.code);
+      const held = action && HELD_KEYS[action];
+      if (held) game.keys[held] = false;
     };
     const blur = () => {
       game.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
@@ -187,6 +194,7 @@ export function App() {
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
     return () => {
+      off();
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
@@ -208,6 +216,10 @@ export function App() {
   const openSetup = (mode: PlayMode | null) => {
     setPending(mode);
     setScreen("setup");
+  };
+  const openControlSettings = (from: Screen) => {
+    setSettingsFrom(from);
+    setScreen("settings");
   };
   const openCoach = () => {
     setHistory(loadHistory());
@@ -235,6 +247,7 @@ export function App() {
             game.finish(false);
           }}
           onMenu={toMenu}
+          onSettings={() => openControlSettings("playing")}
         />
       )}
       {screen === "menu" && (
@@ -246,6 +259,7 @@ export function App() {
           onPractice={() => openSetup("practice")}
           onCar={() => openSetup(null)}
           onControls={() => setScreen("controls")}
+          onSettings={() => openControlSettings("menu")}
           onHardware={() => setScreen("hardware")}
           onDiagnostic={() => setScreen("diagnostic")}
           onHistory={() => {
@@ -273,7 +287,8 @@ export function App() {
       )}
       {screen === "hardware" && <HardwareScreen onBack={() => setScreen("menu")} onDiagnostic={() => setScreen("diagnostic")} />}
       {screen === "diagnostic" && <DiagnosticScreen onBack={() => setScreen("menu")} onCalibrate={() => setScreen("hardware")} />}
-      {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} />}
+      {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} onSettings={() => openControlSettings("controls")} />}
+      {screen === "settings" && <ControlSettingsScreen pads={pads} padSupported={padOk} onBack={() => setScreen(settingsFrom)} onWheel={() => setScreen("hardware")} />}
       {screen === "coach" && <CoachScreen history={history} onBack={() => setScreen("menu")} onPractice={() => openSetup("practice")} onExam={() => openSetup("exam")} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (

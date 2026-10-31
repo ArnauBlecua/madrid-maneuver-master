@@ -10,7 +10,7 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 
 ## Controllers brief (separate track)
 - [x] C1 — Gamepad API, PlayStation/Xbox detection ("Mando conectado"), analog stick/triggers, default bindings, pause on disconnect, headlights + hazard lights
-- [ ] C2 — Rebinding PlayStation/Xbox pad buttons and pad sensitivity sliders (wheel calibration + diagnostics already done in C3)
+- [x] C2 — Control settings screen: keyboard + pad remapping, steering sensitivity
 - [x] C3 — Hardware abstraction, steering wheel / pedal / H-shifter calibration screen, diagnostic screen, 5 or 6 gears, analog clutch
 - [ ] C3b — Native hardware bridge for devices the browser cannot see (design only so far)
 - [ ] C4 — Physics refinements and force-feedback/vibration investigation (waits on user go-ahead)

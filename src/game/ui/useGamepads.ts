@@ -5,6 +5,7 @@ import type { Game } from "../sim/game";
 import { padFamily, type PadAction, type PadFamily } from "../input/gamepad";
 import { boundDeviceIds, looksLikeWheel, newlyHeld, resolveInput, type RawDevice } from "../input/hardware";
 import { gamepadApiProvider, getHardwareConfig, listDevices } from "./hardwareStore";
+import { getPadOptions } from "./controlsStore";
 
 export interface PadInfo {
   index: number;
@@ -87,7 +88,7 @@ export function useGamepads({ game, playing, onAction, onConnect, onDisconnect }
       sync(devices);
       if (!devices.length) return;
       const cfg = getHardwareConfig();
-      const r = resolveInput(devices, cfg);
+      const r = resolveInput(devices, cfg, getPadOptions());
       const actions = newlyHeld(prevHeld, r.held);
       prevHeld = r.held;
 

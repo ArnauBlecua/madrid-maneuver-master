@@ -41,6 +41,9 @@ export interface DriveInput {
   engine?: number;
   /** Steering wheel hardware: steer is an absolute wheel position, no speed-based lock reduction. */
   steerAbsolute?: boolean;
+  /** Player steering settings: × STEER_RATE while steering, × STEER_RETURN when centring. */
+  steerRateScale?: number;
+  steerReturnScale?: number;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -52,7 +55,11 @@ export function makeCar(x: number, z: number, yaw: number): CarState {
 export function stepCar(c: CarState, inp: DriveInput, dt: number) {
   const sf = inp.steerAbsolute ? 1 : 1 / (1 + Math.abs(c.speed) / CAR.STEER_SPEED_REF);
   const target = clamp(inp.steer, -1, 1) * CAR.MAX_STEER * sf;
-  const rate = inp.steerAbsolute ? CAR.WHEEL_STEER_RATE : inp.steer === 0 ? CAR.STEER_RETURN : CAR.STEER_RATE;
+  const rate = inp.steerAbsolute
+    ? CAR.WHEEL_STEER_RATE
+    : inp.steer === 0
+      ? CAR.STEER_RETURN * (inp.steerReturnScale ?? 1)
+      : CAR.STEER_RATE * (inp.steerRateScale ?? 1);
   c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
 
   const powered = inp.engine !== undefined;
