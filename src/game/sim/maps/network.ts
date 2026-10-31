@@ -221,6 +221,12 @@ class SpatialHash<T> {
 }
 const EMPTY: never[] = [];
 
+function hash01(i: number) {
+  let h = (i + 1) * 2654435761;
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
 function segDist(s: { ax: number; az: number; tx: number; tz: number; len: number }, x: number, z: number) {
   const px = x - s.ax;
   const pz = z - s.az;
