@@ -293,7 +293,8 @@ export class RoadNetwork {
     const n = this.nearest(x, z);
     if (!n || n.d > n.seg.road.hw) return null;
     const j = this.junctionAt(x, z, 2);
-    if (j && !j.roundabout) return null;
+    // at junctions any direction goes, except on the roundabout carriageway itself
+    if (j && (!j.roundabout || !n.seg.road.roundabout)) return null;
     const s = n.seg;
     if (s.road.oneway) return { x: s.tx * s.road.oneway, z: s.tz * s.road.oneway };
     if (Math.abs(n.lat) < 0.4) return null;
