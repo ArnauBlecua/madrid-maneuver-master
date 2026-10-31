@@ -83,17 +83,15 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
       } else if (along > 10) stopDone.delete(li);
     });
     if (lastLeg && dEnd < 45) target = dEnd < 2 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
-    if (Math.hypot(c.x + 283, c.z - 339) < 25 && Math.round(t * 30) % 6 === 0) console.log("TR", c.x.toFixed(1), c.z.toFixed(1), "v", c.speed.toFixed(2), "tgt", target.toFixed(2), "sharp", sharp.toFixed(2), "err", err.toFixed(2), "idx", idx, "gear", g.gearLabel);
     // analog steering (as with a controller) for a smooth line through tight old-town corners
     g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
     g.keys.up = c.speed < target - 0.2;
     g.keys.down = c.speed > target + 0.5;
     g.keys.space = target === 0 && Math.abs(c.speed) < 0.5;
     g.step(dt);
-    if (Math.round(t * 30) % 3 === 0) TRACE.push([+c.x.toFixed(1), +c.z.toFixed(1)]);
   }
 }
-const TRACE: number[][] = [];
+
 
 describe("Sant Cugat exam route", () => {
   it("is a legal itinerary of exam length with a roundabout, turns and real street names", () => {
@@ -133,7 +131,7 @@ describe("Sant Cugat exam route", () => {
     expect(g.currentLeg?.text).toContain("Sant Cugat");
   });
 
-  it("a careful driver completes the route, pulls over at the kerb and gets APTO with no false faults", async () => {
+  it("a careful driver completes the route, pulls over at the kerb and gets APTO with no false faults", () => {
     const g = new Game();
     g.mapId = "santcugat";
     g.transmission = "automatic";
@@ -142,17 +140,7 @@ describe("Sant Cugat exam route", () => {
     g.ai = [];
     g.peds = [];
     const ln = routeLine();
-    g.onViolation = (v) => {
-      if ((globalThis as { __n?: number }).__n === undefined) (globalThis as { __n?: number }).__n = 0;
-      if (((globalThis as { __n?: number }).__n = ((globalThis as { __n?: number }).__n ?? 0) + 1) > 8) return;
-      const c = g.car;
-      let bd = 1e9; for (const p of ln) bd = Math.min(bd, Math.hypot(p.x - c.x, p.z - c.z));
-      const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) }, rt = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
-      const w = [[1.35, 0.8], [1.35, -0.8], [-1.35, 0.8], [-1.35, -0.8]].map(([lo, la]) => map.surfaceAt(c.x + fwd.x * lo! + rt.x * la!, c.z + fwd.z * lo! + rt.z * la!)[0]).join("");
-      console.log("VIOL", v.type, c.x.toFixed(1), c.z.toFixed(1), "speed", c.speed.toFixed(1), "steer", c.steer.toFixed(2), "lineDist", bd.toFixed(2), "wheels FL FR RL RR", w, "hw", net.roadAt(c.x, c.z)?.hw.toFixed(1), net.roadAt(c.x,c.z)?.name);
-    };
     autopilot(g, ln, 1200);
-    (await import("node:fs")).writeFileSync("/tmp/trace.json", JSON.stringify({ trace: TRACE, line: ln.map((p) => [p.x, p.z]), segs: net.segs.map((q) => [q.ax, q.az, q.bx, q.bz, q.road.hw, q.road.roundabout ? 1 : 0]), v: g.violations.map((v) => [v.x, v.z]) }));
     const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);
     expect(faults).toEqual([]);
     expect(g.finished).toBe(true);

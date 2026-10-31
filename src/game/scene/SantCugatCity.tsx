@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
-import { offsetPolyline, type RoadNetwork } from "../sim/maps/network";
+import { NET, offsetPolyline, type RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
@@ -101,6 +101,8 @@ function Surfaces({ net }: { net: RoadNetwork }) {
         if (i === 0 || i === pts.length - 1 || net.degree[n]! >= 3 || pts.length > 2) r.disc(pts[i]!, road.hw);
       }
     }
+    // rounded kerbs at junctions (same area the rules treat as carriageway)
+    for (const j of net.junctions) if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20);
     const p = new Flat();
     for (const w of net.raw.peds) {
       const pts = w.p.map((n) => net.nodes[n]!);
