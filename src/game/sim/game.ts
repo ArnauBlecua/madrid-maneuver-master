@@ -2,7 +2,6 @@
 import { CAR, carCircles, makeCar, stepCar, wrapAngle, type CarState, type DriveInput } from "./vehicle";
 import {
   ARM_VEC,
-  CROSSINGS,
   CROSSING_HALF,
   JH,
   JUNCTIONS,
