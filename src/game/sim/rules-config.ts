@@ -135,6 +135,8 @@ export const EVALUATION_CONFIG = {
   speedEliminatoriaOver: 30,
   examTargetSeconds: 300,
   examMaxSeconds: 600,
+  /** Longer routes on real streets (Sant Cugat): about the length of a real practical exam drive. */
+  examMaxSecondsRealStreets: 1500,
 };
 
 export type EvaluationConfig = typeof EVALUATION_CONFIG;

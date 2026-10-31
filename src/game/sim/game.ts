@@ -312,6 +312,11 @@ export class Game {
     return Math.abs(this.car.speed) * 3.6;
   }
 
+  /** Exam time limit for the active map (seconds). */
+  get examLimit() {
+    return this.map.id === "circuito" ? EVALUATION_CONFIG.examMaxSeconds : EVALUATION_CONFIG.examMaxSecondsRealStreets;
+  }
+
   get currentLeg() {
     return this.mode === "exam" ? this.route[this.legIndex] ?? null : null;
   }
@@ -452,7 +457,7 @@ export class Game {
       this.updateRules(dt);
       if (this.mode === "exam") {
         this.updateRoute(dt);
-        if (this.examTime >= EVALUATION_CONFIG.examMaxSeconds) this.finish(false);
+        if (this.examTime >= this.examLimit) this.finish(false);
       }
     }
     this.speedLimit = this.map.speedLimitAt(this.car.x, this.car.z);
@@ -829,7 +834,7 @@ export class Game {
   finish(completed: boolean) {
     if (this.finished || this.mode !== "exam") return;
     this.closeSpeedEpisode();
-    if (!completed) this.addViolation("recorrido_incompleto", this.examTime >= EVALUATION_CONFIG.examMaxSeconds ? "Tiempo máximo agotado" : "Examen finalizado antes de terminar la ruta");
+    if (!completed) this.addViolation("recorrido_incompleto", this.examTime >= this.examLimit ? "Tiempo máximo agotado" : "Examen finalizado antes de terminar la ruta");
     const counts: FaultCounts = { leve: 0, deficiente: 0, eliminatoria: 0 };
     for (const v of this.violations) counts[v.severity]++;
     const ev = evaluate(counts);
