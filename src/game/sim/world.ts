@@ -469,7 +469,7 @@ function genSigns(): SignDef[] {
   out.push({ kind: "speed", value: 50, ...roadPlace("v-120", -100, 1) });
   out.push({ kind: "speed", value: 50, ...roadPlace("v120", -104, 1) });
   for (const c of CROSSINGS) {
-    for (const dir of [1, -1] as const) out.push({ kind: "crossing", ...roadPlace(c.road.id, c.along - dir * 4, dir) });
+    for (const dir of [1, -1] as const) out.push({ kind: "crossing", ...roadPlace(c.road!.id, c.along - dir * 4, dir) });
   }
   out.push({ kind: "parking", x: -128.4, z: 47, rotY: Math.PI });
   return out;
