@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { Game } from "../sim/game";
 import { City } from "./City";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
+import { LOOK, look } from "./look";
 
 /** The one stepper: advances the simulation before anything draws it. */
 function Stepper({ game }: { game: Game }) {
@@ -13,7 +14,8 @@ function Stepper({ game }: { game: Game }) {
 }
 
 const tmp = new THREE.Vector3();
-const look = new THREE.Vector3();
+const look3 = new THREE.Vector3();
+const lookPt = new THREE.Vector3();
 
 function CameraRig({ game }: { game: Game }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -31,26 +33,37 @@ function CameraRig({ game }: { game: Game }) {
       const a = game.t * 0.04;
       tmp.set(Math.cos(a) * 150, 75, Math.sin(a) * 150);
       camera.position.lerp(tmp, snap ? 1 : 1 - Math.exp(-2 * dt));
-      look.set(0, 0, 0);
-      lookAt.current.lerp(look, snap ? 1 : 1 - Math.exp(-2 * dt));
+      look3.set(0, 0, 0);
+      lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-2 * dt));
       camera.lookAt(lookAt.current);
       if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
       return;
     }
     if (mode === "first") {
       // driver sits on the left (Spain): local +X is the car's left side
+      if (!look.dragging) {
+        const k = 1 - Math.exp(-LOOK.RETURN * dt);
+        look.yaw -= look.yaw * k;
+        look.pitch -= look.pitch * k;
+      }
       const lx = 0.36, ly = 1.3, lz = -0.1;
       camera.position.set(c.x + cy * lx + sy * lz, ly, c.z - sy * lx + cy * lz);
-      look.set(camera.position.x + sy * 10, 0.95, camera.position.z + cy * 10);
-      lookAt.current.copy(look);
-      camera.lookAt(look);
+      const yaw = c.yaw + look.yaw;
+      const pitch = -0.035 + look.pitch;
+      lookPt.set(
+        camera.position.x + Math.sin(yaw) * Math.cos(pitch) * 10,
+        ly + Math.sin(pitch) * 10,
+        camera.position.z + Math.cos(yaw) * Math.cos(pitch) * 10,
+      );
+      lookAt.current.copy(lookPt);
+      camera.lookAt(lookPt);
       if (camera.fov !== 72) { camera.fov = 72; camera.updateProjectionMatrix(); }
       return;
     }
     tmp.set(c.x - sy * 7.5, 3.4, c.z - cy * 7.5);
     camera.position.lerp(tmp, snap ? 1 : 1 - Math.exp(-5 * dt));
-    look.set(c.x + sy * 4, 1.1, c.z + cy * 4);
-    lookAt.current.lerp(look, snap ? 1 : 1 - Math.exp(-8 * dt));
+    look3.set(c.x + sy * 4, 1.1, c.z + cy * 4);
+    lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
     if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
   });
@@ -97,8 +110,37 @@ function ReadySignal({ target }: { target: React.RefObject<HTMLDivElement | null
 
 export function GameCanvas({ game }: { game: Game }) {
   const wrap = useRef<HTMLDivElement>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const fpActive = () => game.cameraMode === "first" && game.mode !== "menu" && !game.paused;
   return (
-    <div ref={wrap} className="absolute inset-0">
+    <div
+      ref={wrap}
+      className="absolute inset-0"
+      onPointerDown={(e) => {
+        if (!fpActive()) return;
+        look.dragging = true;
+        last.current = { x: e.clientX, y: e.clientY };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.style.cursor = "grabbing";
+      }}
+      onPointerMove={(e) => {
+        if (!look.dragging || !last.current) return;
+        const dx = e.clientX - last.current.x;
+        const dy = e.clientY - last.current.y;
+        last.current = { x: e.clientX, y: e.clientY };
+        look.yaw = Math.max(-LOOK.MAX_YAW, Math.min(LOOK.MAX_YAW, look.yaw - dx * LOOK.YAW_SENS));
+        look.pitch = Math.max(LOOK.MIN_PITCH, Math.min(LOOK.MAX_PITCH, look.pitch - dy * LOOK.PITCH_SENS));
+      }}
+      onPointerUp={(e) => {
+        look.dragging = false;
+        last.current = null;
+        e.currentTarget.style.cursor = "";
+      }}
+      onPointerCancel={() => {
+        look.dragging = false;
+        last.current = null;
+      }}
+    >
       <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 900, position: [150, 75, 0] }} gl={{ antialias: true }}>
         <Stepper game={game} />
         <color attach="background" args={["#9cc6ea"]} />
