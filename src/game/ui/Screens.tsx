@@ -1,8 +1,10 @@
-import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
 import type { ExamResult } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
+import { DEFAULT_KEYS, keysFor, type ControlsConfig, type KeyAction } from "../input/controls";
+import { useControls } from "./controlsStore";
 import { clearHistory, fmtTime, type HistoryEntry, type Settings } from "./services";
 
 const TRANSMISSION_LABEL = { manual: "Manual", automatic: "Automático" } as const;
@@ -44,7 +46,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void }) {
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -81,6 +83,9 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onHardware}>
               <Disc3 className="h-5 w-5" /> Volante y pedales
             </button>
+            <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onSettings}>
+              <SlidersHorizontal className="h-5 w-5" /> Ajustes
+            </button>
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onDiagnostic}>
               <Activity className="h-5 w-5" /> Diagnóstico
             </button>
@@ -111,36 +116,46 @@ export function Panel({ title, onBack, children }: { title: string; onBack: () =
   );
 }
 
-const CONTROLS: [string[], string][] = [
-  [["W", "↑"], "Acelerar"],
-  [["S", "↓"], "Frenar (automático: mantener parado para marcha atrás)"],
-  [["A", "←"], "Girar a la izquierda"],
-  [["D", "→"], "Girar a la derecha"],
-  [["Q"], "Intermitente izquierdo"],
-  [["E"], "Intermitente derecho"],
-  [["Espacio"], "Freno de mano"],
-  [["L"], "Luces"],
-  [["H"], "Luces de emergencia"],
-  [["C"], "Cambiar cámara (primera / tercera persona)"],
+type Row = [KeyAction[] | string[], string];
+const isActions = (r: KeyAction[] | string[]): r is KeyAction[] => r.length > 0 && (r as string[]).every((a) => a in DEFAULT_KEYS);
+
+const CONTROLS: Row[] = [
+  [["throttle"], "Acelerar"],
+  [["brake"], "Frenar (automático: mantener parado para marcha atrás)"],
+  [["left"], "Girar a la izquierda"],
+  [["right"], "Girar a la derecha"],
+  [["indicatorLeft"], "Intermitente izquierdo"],
+  [["indicatorRight"], "Intermitente derecho"],
+  [["handbrake"], "Freno de mano"],
+  [["headlights"], "Luces"],
+  [["hazard"], "Luces de emergencia"],
+  [["camera"], "Cambiar cámara (primera / tercera persona)"],
   [["Ratón"], "Arrastrar para mirar alrededor (primera persona)"],
-  [["R"], "Reiniciar examen"],
-  [["Esc"], "Pausa"],
+  [["restart"], "Reiniciar examen"],
+  [["pause"], "Pausa"],
 ];
 
-const GEAR_CONTROLS_MANUAL: [string[], string][] = [
-  [["Shift"], "Embrague (mantener pisado)"],
-  [["1", "2", "3", "4", "5", "6"], "Primera a sexta (6 solo en caja de 6)"],
-  [["0"], "Punto muerto (N)"],
-  [["X"], "Marcha atrás (R), con el coche parado"],
-  [["K"], "Arrancar el motor si se ha calado"],
+const GEAR_CONTROLS_MANUAL: Row[] = [
+  [["clutch"], "Embrague (mantener pisado)"],
+  [["gear1", "gear2", "gear3", "gear4", "gear5", "gear6"], "Primera a sexta (6 solo en caja de 6)"],
+  [["neutral"], "Punto muerto (N)"],
+  [["reverse"], "Marcha atrás (R), con el coche parado"],
+  [["restartEngine"], "Arrancar el motor si se ha calado"],
 ];
 
-const GEAR_CONTROLS_AUTO: [string[], string][] = [
-  [["P"], "Parking (con el coche parado)"],
-  [["X"], "Marcha atrás (R)"],
-  [["0"], "Punto muerto (N)"],
-  [["1"], "Conducción (D)"],
+const GEAR_CONTROLS_AUTO: Row[] = [
+  [["park"], "Parking (con el coche parado)"],
+  [["reverse"], "Marcha atrás (R)"],
+  [["neutral"], "Punto muerto (N)"],
+  [["gear1"], "Conducción (D)"],
 ];
+
+/** Key labels for a row: the first key of each action (gear rows), or every key (single action). */
+function rowKeys(cfg: ControlsConfig, r: KeyAction[] | string[]): string[] {
+  if (!isActions(r)) return r;
+  if (r.length === 1) return keysFor(cfg, r[0]!).length ? keysFor(cfg, r[0]!) : ["—"];
+  return r.map((a) => keysFor(cfg, a)[0] ?? "—");
+}
 
 function ControlRow({ keys, label }: { keys: string[]; label: string }) {
   return (
@@ -228,17 +243,22 @@ const PAD_ACTION_LABEL: Record<PadAction, string> = {
   pause: "Pausa",
 };
 
-export function ControlsScreen({ onBack, pads, padSupported }: { onBack: () => void; pads: PadInfo[]; padSupported: boolean }) {
+export function ControlsScreen({ onBack, pads, padSupported, onSettings }: { onBack: () => void; pads: PadInfo[]; padSupported: boolean; onSettings: () => void }) {
+  const cfg = useControls();
+  const k = (a: KeyAction) => keysFor(cfg, a)[0] ?? "—";
   return (
     <Panel title="Controles" onBack={onBack}>
+      <button className="btn btn-primary -mt-2 mb-6 px-5 py-2.5 text-lg" onClick={onSettings}>
+        <SlidersHorizontal className="h-5 w-5" /> Personalizar teclas, botones y dirección
+      </button>
       <h3 className="mb-2 font-display text-2xl font-bold uppercase">Teclado</h3>
 
       <div className="hud-panel divide-y divide-border">
-        {CONTROLS.map(([keys, label]) => (
+        {CONTROLS.map(([acts, label]) => (
           <div key={label} className="flex items-center justify-between px-5 py-3">
             <span className="text-lg">{label}</span>
             <span className="flex gap-2">
-              {keys.map((k) => (
+              {rowKeys(cfg, acts).map((k) => (
                 <span key={k} className="kbd">{k}</span>
               ))}
             </span>
@@ -248,16 +268,16 @@ export function ControlsScreen({ onBack, pads, padSupported }: { onBack: () => v
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <div className="hud-panel divide-y divide-border">
           <h3 className="px-5 pt-4 pb-2 font-display text-xl font-bold uppercase text-primary">Coche manual</h3>
-          {GEAR_CONTROLS_MANUAL.map(([keys, label]) => (
-            <ControlRow key={label} keys={keys} label={label} />
+          {GEAR_CONTROLS_MANUAL.map(([acts, label]) => (
+            <ControlRow key={label} keys={rowKeys(cfg, acts)} label={label} />
           ))}
         </div>
         <div className="hud-panel divide-y divide-border">
           <h3 className="px-5 pt-4 pb-2 font-display text-xl font-bold uppercase text-primary">Coche automático</h3>
-          {GEAR_CONTROLS_AUTO.map(([keys, label]) => (
-            <ControlRow key={label} keys={keys} label={label} />
+          {GEAR_CONTROLS_AUTO.map(([acts, label]) => (
+            <ControlRow key={label} keys={rowKeys(cfg, acts)} label={label} />
           ))}
-          <p className="px-5 py-3 text-sm text-muted-foreground">Las marchas suben y bajan solas. Pulsa W para salir de P.</p>
+          <p className="px-5 py-3 text-sm text-muted-foreground">Las marchas suben y bajan solas. Pulsa {k("throttle")} para salir de P.</p>
         </div>
       </div>
       <h3 className="mb-2 mt-10 font-display text-2xl font-bold uppercase">Mando PlayStation / Xbox</h3>
@@ -281,20 +301,20 @@ export function ControlsScreen({ onBack, pads, padSupported }: { onBack: () => v
             {(Object.keys(DEFAULT_BINDINGS) as PadAction[]).map((a) => (
               <tr key={a} className="border-b border-border/50 last:border-0">
                 <td className="px-5 py-2.5">{PAD_ACTION_LABEL[a]}</td>
-                <td className="px-5 py-2.5"><span className="kbd">{BUTTON_LABELS.playstation[DEFAULT_BINDINGS[a]]}</span></td>
-                <td className="px-5 py-2.5"><span className="kbd">{BUTTON_LABELS.xbox[DEFAULT_BINDINGS[a]]}</span></td>
+                <td className="px-5 py-2.5"><span className="kbd">{BUTTON_LABELS.playstation[cfg.pad[a]] ?? `Botón ${cfg.pad[a]}`}</span></td>
+                <td className="px-5 py-2.5"><span className="kbd">{BUTTON_LABELS.xbox[cfg.pad[a]] ?? `Botón ${cfg.pad[a]}`}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Con el mando, las marchas se cambian en secuencia: manual R · N · 1-5 (pisa el embrague con L1 / LB), automático P · R · N · D.
-        La personalización de botones, la calibración y los volantes llegarán en próximas fases.
+        Con el mando, las marchas se cambian en secuencia: manual R · N · 1-5 (pisa el embrague con {BUTTON_LABELS.playstation[cfg.pad.clutch] ?? "?"} / {BUTTON_LABELS.xbox[cfg.pad.clutch] ?? "?"}), automático P · R · N · D.
+        Volantes, pedales y cambio en H se configuran en «Volante y pedales».
       </p>
       <div className="mt-4 hud-panel p-5 text-muted-foreground">
         <span className="font-display font-bold uppercase text-foreground">Cómo salir con el manual: </span>
-        pisa el embrague (mantén Shift), mete primera (1), mantén W y suelta Shift. Si sueltas el embrague sin dar gas, el motor
+        pisa el embrague (mantén {k("clutch")}), mete primera ({k("gear1")}), mantén {k("throttle")} y suelta {k("clutch")}. Si sueltas el embrague sin dar gas, el motor
         se cala. Al frenar hasta parar, pisa también el embrague.
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -479,7 +499,7 @@ export function ResultsScreen({ result, previous, onRetry, onMenu, onCoach }: { 
   );
 }
 
-export function PauseMenu({ exam, warning, onResume, onRestart, onFinish, onMenu }: { exam: boolean; warning?: string | null; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void }) {
+export function PauseMenu({ exam, warning, onResume, onRestart, onFinish, onMenu, onSettings }: { exam: boolean; warning?: string | null; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void; onSettings: () => void }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-sm">
       <div className="hud-panel flex w-80 flex-col gap-3 p-6">
@@ -493,6 +513,7 @@ export function PauseMenu({ exam, warning, onResume, onRestart, onFinish, onMenu
         <button className="btn btn-primary justify-center py-3 text-lg" onClick={onResume}>Continuar</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onRestart}>{exam ? "Reiniciar examen" : "Reiniciar"}</button>
         {exam && <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onFinish}>Terminar examen</button>}
+        <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onSettings}>Ajustes de controles</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onMenu}>Menú principal</button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 // Browser storage for the player's remapped controls and steering settings.
 import { defaultControls, padTuning, sanitizeControls, type ControlsConfig } from "../input/controls";
 import type { PadOptions } from "../input/hardware";
@@ -44,4 +45,10 @@ export function onControls(l: (c: ControlsConfig) => void) {
   return () => {
     listeners.delete(l);
   };
+}
+
+export function useControls(): ControlsConfig {
+  const [c, setC] = useState(() => getControls());
+  useEffect(() => onControls(setC), []);
+  return c;
 }

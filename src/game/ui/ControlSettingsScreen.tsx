@@ -14,12 +14,11 @@ import {
   defaultControls,
   keyLabel,
   padTuning,
-  type ControlsConfig,
   type KeyAction,
   type SteeringSettings,
 } from "../input/controls";
 import { BUTTON_LABELS, stickToSteer, type PadAction, type PadFamily } from "../input/gamepad";
-import { getControls, onControls, setControls } from "./controlsStore";
+import { getControls, setControls, useControls } from "./controlsStore";
 import { listDevices } from "./hardwareStore";
 import { Range } from "./HardwareScreens";
 import { PadStatus, Panel } from "./Screens";
@@ -46,12 +45,6 @@ type Listen = { kind: "key"; action: KeyAction; slot: 0 | 1 } | { kind: "pad"; a
 
 const x = (v: number) => `${v.toFixed(2)}×`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-
-export function useControls(): ControlsConfig {
-  const [c, setC] = useState(() => getControls());
-  useEffect(() => onControls(setC), []);
-  return c;
-}
 
 export function ControlSettingsScreen({ pads, padSupported, onBack, onWheel }: { pads: PadInfo[]; padSupported: boolean; onBack: () => void; onWheel: () => void }) {
   const cfg = useControls();
