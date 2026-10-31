@@ -81,7 +81,7 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
   );
 }
 
-function Panel({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
+export function Panel({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
   return (
     <div className="menu-backdrop absolute inset-0 overflow-y-auto">
       <div className="mx-auto my-10 max-w-3xl px-6">
