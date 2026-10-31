@@ -31,7 +31,7 @@ import {
   type Powertrain,
   type TransmissionType,
 } from "./transmission";
-import { EXAM_ROUTE, ROUTE_DEVIATION_M, distToPolyline } from "./route";
+import { ROUTE_DEVIATION_M, distToPolyline, type Leg } from "./route";
 import {
   EVALUATION_CONFIG,
   VIOLATIONS,
@@ -149,6 +149,9 @@ export interface HardwareInput {
   wheelAngleDeg?: number | null;
 }
 
+/** Final pull-over: distance from the car's centre to the right kerb (car half width ≈ 0.9 m). */
+export const PULL_OVER = { MIN_GAP: 0.85, MAX_GAP: 1.7 };
+
 const NO_HW: HardwareInput = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
 
 export class Game {
@@ -182,6 +185,9 @@ export class Game {
   violations: Violation[] = [];
   warnings: Warning[] = [];
   legIndex = 0;
+  /** Exam legs of the active map. */
+  route: Leg[] = [];
+  private pullOverHint = false;
   instruction = "";
   finished = false;
   result: ExamResult | null = null;
@@ -203,7 +209,7 @@ export class Game {
     this.paused = false;
     this.examTime = 0;
     let map = getMap(this.mapId);
-    if (mode === "exam" && !map.hasExam) map = getMap("circuito");
+    if (mode === "exam" && !map.examRoute()) map = getMap("circuito");
     this.map = map;
     this.car = makeCar(map.start.x, map.start.z, map.start.yaw);
     this.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
@@ -235,7 +241,9 @@ export class Game {
     }
     const pedColors = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085"];
     this.peds = map.crossings.map((c, i) => makePed(c, i, pedColors[i % pedColors.length]!));
-    if (mode === "exam") this.say(EXAM_ROUTE[0]!.text);
+    this.route = mode === "exam" ? map.examRoute() ?? [] : [];
+    this.pullOverHint = false;
+    if (mode === "exam" && this.route[0]) this.say(this.route[0].text);
     else if (mode === "practice")
       this.say(
         map.id === "santcugat"
@@ -305,7 +313,7 @@ export class Game {
   }
 
   get currentLeg() {
-    return this.mode === "exam" ? EXAM_ROUTE[this.legIndex] ?? null : null;
+    return this.mode === "exam" ? this.route[this.legIndex] ?? null : null;
   }
 
   get gearLabel() {
@@ -771,7 +779,7 @@ export class Game {
 
   // ---------- exam route ----------
   private updateRoute(dt: number) {
-    const leg = EXAM_ROUTE[this.legIndex];
+    const leg = this.route[this.legIndex];
     if (!leg) return;
     const c = this.car;
     const rs = this.rs;
@@ -779,6 +787,25 @@ export class Game {
       rs.legDeviated = true;
       this.addViolation("instrucciones", `Desvío durante la indicación: «${leg.text}»`);
       this.say("Se ha desviado del recorrido. Regrese a la ruta cuando sea posible; el punto verde del mapa le indica el destino.");
+    }
+    if (leg.pullOver) {
+      const near = Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius;
+      const gap = this.map.kerbGap?.(c.x, c.z, c.yaw) ?? null;
+      const stopped = Math.abs(c.speed) < 0.3;
+      const close = gap !== null && gap <= PULL_OVER.MAX_GAP && gap >= PULL_OVER.MIN_GAP;
+      const exp = this.map.expectedDir(c.x, c.z);
+      const aligned = !exp || Math.sin(c.yaw) * exp.x + Math.cos(c.yaw) * exp.z > 0.95;
+      if (near && stopped && close && aligned) rs.parkTimer += dt;
+      else rs.parkTimer = 0;
+      if (near && stopped && !close && !this.pullOverHint) {
+        this.pullOverHint = true;
+        this.notify("Arrime más el coche a la acera de la derecha antes de detenerse.");
+      }
+      if (rs.parkTimer > 1.5) {
+        this.say("Ha detenido el vehículo correctamente. El examen ha terminado.");
+        this.finish(true);
+      }
+      return;
     }
     if (leg.park) {
       const inside = c.x >= PARK_TARGET.x0 && c.x <= PARK_TARGET.x1 && c.z >= PARK_TARGET.z0 && c.z <= PARK_TARGET.z1;
@@ -794,7 +821,7 @@ export class Game {
     if (Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius) {
       this.legIndex++;
       rs.legDeviated = false;
-      const next = EXAM_ROUTE[this.legIndex];
+      const next = this.route[this.legIndex];
       if (next) this.say(next.text);
     }
   }

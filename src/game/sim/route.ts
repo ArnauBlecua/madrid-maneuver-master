@@ -6,6 +6,8 @@ export interface Leg {
   radius: number;
   path: Vec2[]; // planned driving line, used to detect deviations
   park?: boolean;
+  /** Final leg on real maps: stop at the right-hand kerb near the target. */
+  pullOver?: boolean;
 }
 
 /** Points on the roundabout driving line, angles in degrees counter-clockwise from east on the map. */

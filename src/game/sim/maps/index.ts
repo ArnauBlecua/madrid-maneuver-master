@@ -19,6 +19,8 @@ import {
 } from "../world";
 import { buildLoops, circuitAIEnv, type AIEnv, type Path } from "../traffic";
 import { RoadNetwork, type NetJunction, type RawMap, type StopLine } from "./network";
+import { EXAM_ROUTE, type Leg } from "../route";
+import { santCugatExam } from "./examRoute";
 import santCugatRaw from "./santcugat.json";
 
 export type MapId = "circuito" | "santcugat";
@@ -54,8 +56,10 @@ export interface WorldMap {
   /** Real-network rule data (null on the grid circuit, which uses its own junction boxes). */
   stopLines: StopLine[] | null;
   junctionAt?: (x: number, z: number) => NetJunction | null;
-  /** Only the circuit has the exam route. */
-  hasExam: boolean;
+  /** Exam itinerary (null when the area has none). */
+  examRoute: () => Leg[] | null;
+  /** Distance from a point to the right-hand kerb for a car heading `yaw` (real maps; for pulling over). */
+  kerbGap?: (x: number, z: number, yaw: number) => number | null;
 }
 
 let circuit: WorldMap | null = null;
@@ -85,7 +89,7 @@ export function circuitMap(): WorldMap {
     ],
     aiEnv: circuitAIEnv,
     stopLines: null,
-    hasExam: true,
+    examRoute: () => EXAM_ROUTE,
   };
   return circuit;
 }
@@ -131,7 +135,8 @@ export function santCugatMap(): WorldMap {
     aiEnv: { limitAt: (x, z) => net.speedLimitAt(x, z), ringAt },
     stopLines: net.stopLines,
     junctionAt: (x, z) => net.junctionAt(x, z),
-    hasExam: false,
+    examRoute: () => santCugatExam(net)?.legs ?? null,
+    kerbGap: (x, z, yaw) => net.kerbGap(x, z, yaw),
   };
   return santCugat;
 }
