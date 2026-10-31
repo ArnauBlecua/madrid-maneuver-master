@@ -1,4 +1,5 @@
 // Steering wheel / pedals / H-shifter calibration and the live hardware diagnostic screen.
+import { getPadOptions } from "./controlsStore";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Activity, Gauge, RotateCcw, TriangleAlert, Info, Crosshair, X } from "lucide-react";
 import { Panel } from "./Screens";
@@ -260,7 +261,7 @@ export function HardwareScreen({ onBack, onDiagnostic }: { onBack: () => void; o
   }, [save]);
 
   const steerRaw = readAxis(devices, cfg.steering.binding);
-  const resolved = resolveInput(devices, cfg);
+  const resolved = resolveInput(devices, cfg, getPadOptions());
   const isListening = (t: Target) => !!listen && JSON.stringify(listen.target) === JSON.stringify(t);
 
   const assignButton = (target: Target, compact = false) => {
@@ -463,7 +464,7 @@ export function DiagnosticScreen({ onBack, onCalibrate }: { onBack: () => void; 
   useTick(50);
   const [cfg] = useHardwareConfig();
   const devices = listDevices();
-  const r = resolveInput(devices, cfg);
+  const r = resolveInput(devices, cfg, getPadOptions());
   const i = r.input;
   const gear = i.shifterGear == null ? "—" : i.shifterGear === 0 ? "N" : i.shifterGear === -1 ? "R" : String(i.shifterGear);
   const stat = (label: string, value: string, bar?: number, center?: boolean) => (

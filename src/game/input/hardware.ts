@@ -11,7 +11,7 @@
 //   { "devices": [{ "id": "...", "name": "...", "axes": [..], "buttons": [{ "pressed": true, "value": 1 }] }] }
 // Calibration, bindings and the diagnostic screen then work unchanged.
 
-import { readPad, justPressed, isHeld, type PadAction } from "./gamepad";
+import { readPad, justPressed, isHeld, type PadAction, type PadTuning } from "./gamepad";
 import type { HardwareInput } from "../sim/game";
 
 export interface RawButton {
