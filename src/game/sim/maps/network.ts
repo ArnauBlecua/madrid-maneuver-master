@@ -211,6 +211,8 @@ export class RoadNetwork {
         limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
       };
     });
+    this.buildBuildingEdges();
+    this.fitWidthsToBuildings();
     this.degree = this.nodes.map(() => 0);
     for (const road of this.roads) {
       for (let i = 0; i < road.nodes.length - 1; i++) {
@@ -234,7 +236,6 @@ export class RoadNetwork {
     this.buildStopSigns();
     this.buildCrossings();
     this.buildBarriers();
-    this.buildBuildingEdges();
     this.start = this.pickStart();
   }
 
@@ -617,6 +618,39 @@ export class RoadNetwork {
         const h = s.road.hw + 0.5;
         this.barriers.push({ x0: cx - h, x1: cx + h, z0: cz - h, z1: cz + h });
       }
+    }
+  }
+
+  /** Distance from a point to the nearest building wall (searched up to `max` metres). */
+  wallDist(x: number, z: number, max = 12): number {
+    let best = max;
+    const c = NET.CELL;
+    for (let dx = -c; dx <= c; dx += c)
+      for (let dz = -c; dz <= c; dz += c)
+        for (const e of this.buildingEdges.at(x + dx, z + dz)) best = Math.min(best, segDist(e, x, z).d);
+    return best;
+  }
+
+  /**
+   * OSM rarely tags street width: narrow a street where real façades are closer than its default width
+   * (keeps a 0.4 m margin, never below one lane each way / one lane for one-way streets).
+   */
+  private fitWidthsToBuildings() {
+    for (const road of this.roads) {
+      if (road.roundabout) continue;
+      const d: number[] = [];
+      for (let i = 0; i < road.nodes.length - 1; i++) {
+        const a = this.nodes[road.nodes[i]!]!;
+        const b = this.nodes[road.nodes[i + 1]!]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        for (let s = 2; s < len - 2; s += 5) d.push(this.wallDist(a.x + ((b.x - a.x) * s) / len, a.z + ((b.z - a.z) * s) / len));
+      }
+      if (!d.length) continue;
+      d.sort((p, q) => p - q);
+      const p10 = d[Math.floor(d.length * 0.1)]!;
+      const minHw = road.oneway ? NET.LANE_W + NET.EDGE_MARGIN : 2 * NET.LANE_W + 0.2;
+      road.hw = Math.max(minHw, Math.min(road.hw, p10 - 0.4));
+      road.lanes = Math.max(1, Math.min(road.lanes, Math.floor((road.hw - NET.EDGE_MARGIN) / NET.LANE_W + 0.01)));
     }
   }
 
