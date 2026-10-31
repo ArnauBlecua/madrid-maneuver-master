@@ -244,6 +244,8 @@ export class Game {
   /** Manual gear request: -1 = R, 0 = N, 1..5. */
   shift(gear: number) {
     if (this.pt.type !== "manual" || !this.active) return;
+    // holding Shift counts as clutch down even if the pedal is still travelling
+    if (this.keys.clutch) this.pt.clutch = Math.max(this.pt.clutch, 1);
     const r = requestGear(this.pt, gear, this.car.speed);
     if (r.ok) return;
     if (this.rs.gearCd > 0) return;
