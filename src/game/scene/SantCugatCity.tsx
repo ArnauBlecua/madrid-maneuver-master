@@ -142,23 +142,27 @@ function Surfaces({ net }: { net: RoadNetwork }) {
   );
 }
 
-function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadText[] } {
-  const rects: PaintRect[] = [];
-  const texts: RoadText[] = [];
-  const nearJunction = (x: number, z: number) => !!net.junctionAt(x, z, 1.5);
+type NetRect = PaintRect & { y: number; pitch: number };
+
+function buildNetMarkings(net: RoadNetwork): { rects: NetRect[]; texts: (RoadText & { y: number })[] } {
+  const rects: NetRect[] = [];
+  const texts: (RoadText & { y: number })[] = [];
+  const nearJunction = (x: number, z: number, y: number) => !!net.junctionAt(x, z, 1.5, y);
   const nearZebra = (x: number, z: number) => net.zebras.some((c) => Math.abs(c.x - x) < 5 && Math.abs(c.z - z) < 5);
   for (const s of net.segs) {
     const r = s.road;
     const rot = Math.atan2(s.tx, s.tz);
+    const pitch = Math.atan2(s.hb - s.ha, s.len);
     const nx = -s.tz; // right of a→b
     const nz = s.tx;
     const lines: { off: number; dash: boolean }[] = [];
+    const dw = r.hw - r.park; // driving half width (parking strips outside it)
     if (!r.roundabout) {
-      lines.push({ off: -(r.hw - 0.35), dash: false }, { off: r.hw - 0.35, dash: false });
+      lines.push({ off: -(dw - (r.park ? 0.05 : 0.35)), dash: false }, { off: dw - (r.park ? 0.05 : 0.35), dash: false });
       if (!r.oneway) lines.push({ off: 0, dash: true });
       else if (r.lanes > 1) {
-        const lw = ((r.hw - 0.6) * 2) / r.lanes;
-        for (let k = 1; k < r.lanes; k++) lines.push({ off: -(r.hw - 0.6) + k * lw, dash: true });
+        const lw = ((dw - 0.6) * 2) / r.lanes;
+        for (let k = 1; k < r.lanes; k++) lines.push({ off: -(dw - 0.6) + k * lw, dash: true });
       }
     }
     for (const ln of lines) {
@@ -166,10 +170,24 @@ function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadTe
       for (let a = 1.5; a < s.len - 1; a += step) {
         const l = Math.min(3, s.len - 1 - a);
         if (l < 0.6) break;
-        const cx = s.ax + s.tx * (a + l / 2) + nx * ln.off;
-        const cz = s.az + s.tz * (a + l / 2) + nz * ln.off;
-        if (nearJunction(cx, cz) || nearZebra(cx, cz)) continue;
-        rects.push({ x: cx, z: cz, w: ln.dash ? 0.14 : 0.12, l: ln.dash ? Math.min(l, 3) : l + 0.02, rot });
+        const u = a + l / 2;
+        const cx = s.ax + s.tx * u + nx * ln.off;
+        const cz = s.az + s.tz * u + nz * ln.off;
+        const y = RoadNetwork.segH(s, u);
+        if (nearJunction(cx, cz, y) || nearZebra(cx, cz)) continue;
+        rects.push({ x: cx, z: cz, y, pitch, w: ln.dash ? 0.14 : 0.12, l: ln.dash ? Math.min(l, 3) : l + 0.02, rot });
+      }
+    }
+    // parking bays: short ticks across the strip
+    if (r.park) {
+      for (let a = 3; a < s.len - 3; a += NET.PARK_PITCH) {
+        for (const side of [1, -1]) {
+          const off = (r.hw - r.park / 2) * side;
+          const cx = s.ax + s.tx * a + nx * off;
+          const cz = s.az + s.tz * a + nz * off;
+          if (nearJunction(cx, cz, 0) || nearZebra(cx, cz)) continue;
+          rects.push({ x: cx, z: cz, y: 0, pitch: 0, w: r.park - 0.3, l: 0.12, rot });
+        }
       }
     }
   }
@@ -178,22 +196,23 @@ function buildNetMarkings(net: RoadNetwork): { rects: PaintRect[]; texts: RoadTe
     const nx = c.tz;
     const nz = -c.tx;
     for (let k = -c.hw + 0.6; k <= c.hw - 0.4; k += 1.0) {
-      rects.push({ x: c.x + nx * k, z: c.z + nz * k, w: 0.5, l: CROSSING_HALF * 2, rot });
+      rects.push({ x: c.x + nx * k, z: c.z + nz * k, y: 0, pitch: 0, w: 0.5, l: CROSSING_HALF * 2, rot });
     }
   }
   for (const L of net.stopLines) {
     const rx = -L.tz;
     const rz = L.tx;
     // across the lanes of the stopping direction (right half on two-way streets)
-    const road = net.roadAt(L.x, L.z);
+    const road = net.roadAt(L.x, L.z, L.y);
     const half = road && !road.oneway;
-    const off = half ? L.hw / 2 : 0;
-    const width = half ? L.hw : L.hw * 2;
-    rects.push({ x: L.x + rx * off - L.tx * 0.3, z: L.z + rz * off - L.tz * 0.3, w: 0.5, l: width - 0.3, rot: Math.atan2(rx, rz) });
+    const dw = road ? road.hw - road.park : L.hw;
+    const off = half ? dw / 2 : 0;
+    const width = half ? dw : dw * 2;
+    rects.push({ x: L.x + rx * off - L.tx * 0.3, z: L.z + rz * off - L.tz * 0.3, y: L.y, pitch: 0, w: 0.5, l: width - 0.3, rot: Math.atan2(rx, rz) });
     if (!L.junction) {
       const tx = L.x + rx * off - L.tx * 3.2;
       const tz = L.z + rz * off - L.tz * 3.2;
-      texts.push({ text: "STOP", x: tx, z: tz, rot: Math.atan2(-L.tx, -L.tz) });
+      texts.push({ text: "STOP", x: tx, z: tz, y: L.y, rot: Math.atan2(-L.tx, -L.tz) });
     }
   }
   return { rects, texts };
@@ -208,21 +227,23 @@ function NetMarkings({ net }: { net: RoadNetwork }) {
     const m = ref.current;
     if (!m) return;
     const o = new THREE.Object3D();
+    o.rotation.order = "YXZ";
     rects.forEach((r, i) => {
-      o.position.set(r.x, 0.045, r.z);
-      o.rotation.set(0, r.rot, 0);
+      o.position.set(r.x, r.y + 0.045, r.z);
+      o.rotation.set(-r.pitch, r.rot, 0);
       o.scale.set(r.w, 1, r.l);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });
     m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
   }, [rects]);
   const textMat = useMemo(() => new THREE.MeshStandardMaterial({ map: roadTextTex("STOP"), transparent: true, depthWrite: false }), []);
   return (
     <>
       <instancedMesh ref={ref} args={[geo, mat, Math.max(1, rects.length)]} receiveShadow />
       {texts.map((t, i) => (
-        <mesh key={i} material={textMat} position={[t.x, 0.05, t.z]} rotation={[-Math.PI / 2, 0, t.rot]}>
+        <mesh key={i} material={textMat} position={[t.x, t.y + 0.05, t.z]} rotation={[-Math.PI / 2, 0, t.rot]}>
           <planeGeometry args={[3.4, 1.7]} />
         </mesh>
       ))}
