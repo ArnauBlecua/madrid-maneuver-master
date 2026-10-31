@@ -324,7 +324,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       </div>
 
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center font-display text-xs uppercase tracking-widest text-foreground/70">
-        {manual ? "Manual" : "Automático"} · Cámara: {game.cameraMode === "first" ? "primera persona (arrastra para mirar)" : "tercera persona"} · C cambia · Esc pausa
+        {manual ? "Manual" : "Automático"} · Cámara: {game.cameraMode === "first" ? "primera persona (arrastra para mirar)" : "tercera persona (arrastra para girar)"} · C cambia · Esc pausa
       </div>
     </div>
   );

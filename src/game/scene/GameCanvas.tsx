@@ -62,9 +62,19 @@ function CameraRig({ game }: { game: Game }) {
       if (camera.fov !== 66) { camera.fov = 66; camera.updateProjectionMatrix(); }
       return;
     }
-    tmp.set(c.x - sy * 7.5, 3.4, c.z - cy * 7.5);
-    camera.position.lerp(tmp, snap ? 1 : 1 - Math.exp(-5 * dt));
-    look3.set(c.x + sy * 4, 1.1, c.z + cy * 4);
+    // third person: drag orbits the camera around the car, springs back on release
+    if (!look.dragging) {
+      const k = 1 - Math.exp(-LOOK.RETURN * 0.8 * dt);
+      look.yaw -= look.yaw * k;
+      look.pitch -= look.pitch * k;
+    }
+    const oy = c.yaw + look.yaw;
+    const dist = 7.5 * Math.cos(look.pitch);
+    const orbiting = look.dragging || Math.abs(look.yaw) > 0.02;
+    tmp.set(c.x - Math.sin(oy) * dist, 3.4 + 7.5 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
+    camera.position.lerp(tmp, snap || orbiting ? 1 : 1 - Math.exp(-5 * dt));
+    if (orbiting) look3.set(c.x, 1.1, c.z);
+    else look3.set(c.x + sy * 4, 1.1, c.z + cy * 4);
     lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
     if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
@@ -113,13 +123,13 @@ function ReadySignal({ target }: { target: React.RefObject<HTMLDivElement | null
 export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
   const wrap = useRef<HTMLDivElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
-  const fpActive = () => game.cameraMode === "first" && game.mode !== "menu" && !game.paused;
+  const lookActive = () => game.mode !== "menu" && !game.paused;
   return (
     <div
       ref={wrap}
       className="absolute inset-0"
       onPointerDown={(e) => {
-        if (!fpActive()) return;
+        if (!lookActive()) return;
         look.dragging = true;
         last.current = { x: e.clientX, y: e.clientY };
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -130,8 +140,13 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         const dx = e.clientX - last.current.x;
         const dy = e.clientY - last.current.y;
         last.current = { x: e.clientX, y: e.clientY };
-        look.yaw = Math.max(-LOOK.MAX_YAW, Math.min(LOOK.MAX_YAW, look.yaw - dx * LOOK.YAW_SENS));
-        look.pitch = Math.max(LOOK.MIN_PITCH, Math.min(LOOK.MAX_PITCH, look.pitch - dy * LOOK.PITCH_SENS));
+        if (game.cameraMode === "first") {
+          look.yaw = Math.max(-LOOK.MAX_YAW, Math.min(LOOK.MAX_YAW, look.yaw - dx * LOOK.YAW_SENS));
+          look.pitch = Math.max(LOOK.MIN_PITCH, Math.min(LOOK.MAX_PITCH, look.pitch - dy * LOOK.PITCH_SENS));
+        } else {
+          look.yaw = Math.max(-LOOK.MAX_YAW_THIRD, Math.min(LOOK.MAX_YAW_THIRD, look.yaw - dx * LOOK.YAW_SENS));
+          look.pitch = Math.max(LOOK.MIN_PITCH_THIRD, Math.min(LOOK.MAX_PITCH_THIRD, look.pitch + dy * LOOK.PITCH_SENS));
+        }
       }}
       onPointerUp={(e) => {
         look.dragging = false;

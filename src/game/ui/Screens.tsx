@@ -131,7 +131,7 @@ const CONTROLS: Row[] = [
   [["headlights"], "Luces"],
   [["hazard"], "Luces de emergencia"],
   [["camera"], "Cambiar cámara (primera / tercera persona)"],
-  [["Ratón"], "Arrastrar para mirar alrededor (primera persona)"],
+  [["Ratón"], "Arrastrar para mirar alrededor (en tercera persona gira la cámara alrededor del coche)"],
   [["restart"], "Reiniciar examen"],
   [["pause"], "Pausa"],
 ];
@@ -233,7 +233,7 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
       <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cámara</h3>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
         <Choice label="Primera persona" desc="Desde el asiento del conductor: volante, cuadro, espejos. Arrastra el ratón para mirar." selected={settings.camera === "first"} onClick={() => onChange({ ...settings, camera: "first" })} />
-        <Choice label="Tercera persona" desc="Detrás y por encima del coche, siguiéndolo con suavidad." selected={settings.camera === "third"} onClick={() => onChange({ ...settings, camera: "third" })} />
+        <Choice label="Tercera persona" desc="Detrás y por encima del coche (arrastra el ratón para girar la cámara), siguiéndolo con suavidad." selected={settings.camera === "third"} onClick={() => onChange({ ...settings, camera: "third" })} />
       </div>
       <p className="mt-4 text-sm text-muted-foreground">Puedes cambiar de cámara en cualquier momento con la tecla C. Recordaremos tu elección.</p>
       <button className="btn btn-primary mt-8 px-7 py-4 text-2xl" onClick={onStart}>
