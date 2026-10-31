@@ -139,7 +139,7 @@ export function isHeld(now: boolean[], action: PadAction, bindings: Record<PadAc
 
 /** Button labels per family, for on-screen help. */
 export const BUTTON_LABELS: Record<PadFamily, Partial<Record<number, string>>> = {
-  playstation: { 0: "✕", 1: "○", 2: "□", 3: "△", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "Create", 9: "Options", 12: "↑", 13: "↓", 14: "←", 15: "→" },
-  xbox: { 0: "A", 1: "B", 2: "X", 3: "Y", 4: "LB", 5: "RB", 6: "LT", 7: "RT", 8: "View", 9: "Menú", 12: "↑", 13: "↓", 14: "←", 15: "→" },
-  generic: { 0: "Botón 0", 1: "Botón 1", 2: "Botón 2", 3: "Botón 3", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "Select", 9: "Start", 12: "↑", 13: "↓", 14: "←", 15: "→" },
+  playstation: { 0: "✕", 1: "○", 2: "□", 3: "△", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "Create", 9: "Options", 10: "L3", 11: "R3", 12: "↑", 13: "↓", 14: "←", 15: "→", 16: "PS" },
+  xbox: { 0: "A", 1: "B", 2: "X", 3: "Y", 4: "LB", 5: "RB", 6: "LT", 7: "RT", 8: "View", 9: "Menú", 10: "LS", 11: "RS", 12: "↑", 13: "↓", 14: "←", 15: "→", 16: "Xbox" },
+  generic: { 0: "Botón 0", 1: "Botón 1", 2: "Botón 2", 3: "Botón 3", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "Select", 9: "Start", 10: "L3", 11: "R3", 12: "↑", 13: "↓", 14: "←", 15: "→", 16: "Home" },
 };
