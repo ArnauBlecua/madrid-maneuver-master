@@ -81,6 +81,13 @@ export interface ExamResult {
   counts: FaultCounts;
   violations: Violation[];
   suggestions: string[];
+  transmission: TransmissionType;
+  camera: CameraMode;
+}
+
+export interface Notice {
+  text: string;
+  until: number;
 }
 
 const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f"];
