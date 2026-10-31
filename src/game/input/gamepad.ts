@@ -80,8 +80,8 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export function padFamily(id: string): PadFamily {
   const s = id.toLowerCase();
-  if (/dualsense|dualshock|wireless controller|playstation|sony|054c/.test(s)) return "playstation";
   if (/xbox|xinput|045e|microsoft/.test(s)) return "xbox";
+  if (/dualsense|dualshock|wireless controller|playstation|sony|054c/.test(s)) return "playstation";
   return "generic";
 }
 
@@ -107,7 +107,7 @@ export function applyDeadzone(v: number, dz: number): number {
 export function stickToSteer(x: number, t: PadTuning = PAD_TUNING): number {
   const d = applyDeadzone(x, t.steerDeadzone);
   const shaped = Math.sign(d) * Math.pow(Math.abs(d), t.steerCurve);
-  return clamp(-shaped * t.steerSensitivity, -1, 1);
+  return shaped === 0 ? 0 : clamp(-shaped * t.steerSensitivity, -1, 1);
 }
 
 export function triggerValue(v: number, sensitivity: number, t: PadTuning = PAD_TUNING): number {
