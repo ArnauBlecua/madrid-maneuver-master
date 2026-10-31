@@ -114,7 +114,7 @@ const CONTROLS: [string[], string][] = [
 
 const GEAR_CONTROLS_MANUAL: [string[], string][] = [
   [["Shift"], "Embrague (mantener pisado)"],
-  [["1", "2", "3", "4", "5"], "Primera a quinta"],
+  [["1", "2", "3", "4", "5", "6"], "Primera a sexta (6 solo en caja de 6)"],
   [["0"], "Punto muerto (N)"],
   [["X"], "Marcha atrás (R), con el coche parado"],
   [["K"], "Arrancar el motor si se ha calado"],
@@ -164,6 +164,15 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
         <Choice label="Manual" desc="Embrague (Shift), cinco marchas y marcha atrás. El motor se puede calar." selected={settings.transmission === "manual"} onClick={() => onChange({ ...settings, transmission: "manual" })} />
         <Choice label="Automático" desc="P · R · N · D. Solo acelerar, frenar y girar; las marchas cambian solas." selected={settings.transmission === "automatic"} onClick={() => onChange({ ...settings, transmission: "automatic" })} />
       </div>
+      {settings.transmission === "manual" && (
+        <>
+          <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Caja de cambios</h3>
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
+            <Choice label="5 marchas" desc="La caja habitual en los coches de autoescuela." selected={settings.forwardGears === 5} onClick={() => onChange({ ...settings, forwardGears: 5 })} />
+            <Choice label="6 marchas" desc="Sexta marcha larga para vías rápidas (tecla 6 o posición 6 del cambio en H)." selected={settings.forwardGears === 6} onClick={() => onChange({ ...settings, forwardGears: 6 })} />
+          </div>
+        </>
+      )}
       <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cámara</h3>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
         <Choice label="Primera persona" desc="Desde el asiento del conductor: volante, cuadro, espejos. Arrastra el ratón para mirar." selected={settings.camera === "first"} onClick={() => onChange({ ...settings, camera: "first" })} />

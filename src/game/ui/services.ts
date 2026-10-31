@@ -5,10 +5,11 @@ import type { TransmissionType } from "../sim/transmission";
 export interface Settings {
   transmission: TransmissionType;
   camera: CameraMode;
+  forwardGears: 5 | 6;
 }
 
 const SETTINGS_KEY = "autoescuela3d.settings.v1";
-const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third" };
+const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5 };
 
 export function loadSettings(): Settings {
   try {
@@ -17,6 +18,7 @@ export function loadSettings(): Settings {
     return {
       transmission: s.transmission === "automatic" ? "automatic" : s.transmission === "manual" ? "manual" : DEFAULT_SETTINGS.transmission,
       camera: s.camera === "first" ? "first" : s.camera === "third" ? "third" : DEFAULT_SETTINGS.camera,
+      forwardGears: s.forwardGears === 6 ? 6 : 5,
     };
   } catch {
     return DEFAULT_SETTINGS;

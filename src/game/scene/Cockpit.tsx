@@ -153,7 +153,9 @@ export function Cockpit({ game }: { game: Game }) {
     if (root.current) root.current.visible = fp;
     if (!fp) return;
     const c = game.car;
-    if (wheel.current) wheel.current.rotation.z = -c.steer * 4;
+    // a physical wheel shows its real angle; keyboard / pads show the road-wheel angle scaled up
+    const deg = game.pad.wheelAngleDeg;
+    if (wheel.current) wheel.current.rotation.z = deg != null ? -(deg * Math.PI) / 180 : -c.steer * 4;
 
     // instrument cluster at ~12 Hz
     if (game.t - lastDraw.current > 0.08 || game.t < lastDraw.current) {

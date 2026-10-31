@@ -25,8 +25,8 @@ const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "c
 };
 
 const GEAR_KEYS: Record<string, number> = {
-  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit0: 0,
-  Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad0: 0,
+  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, Digit0: 0,
+  Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad6: 6, Numpad0: 0,
   KeyX: -1,
 };
 
@@ -35,7 +35,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third" });
+  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5 });
   const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
   const [padWarning, setPadWarning] = useState<string | null>(null);
@@ -77,6 +77,7 @@ export function App() {
   const start = useCallback(
     (mode: PlayMode, s: Settings) => {
       game.transmission = s.transmission;
+      game.forwardGears = s.forwardGears;
       game.cameraMode = s.camera;
       game.start(mode);
       setPause(false);
