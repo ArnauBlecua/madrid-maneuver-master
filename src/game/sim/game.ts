@@ -25,6 +25,17 @@ import {
   type Vec2,
 } from "./world";
 import { buildLoops, makeAI, pedOnRoad, placePed, stepAI, stepPed, type AICar, type Ped } from "./traffic";
+import {
+  gearLabel,
+  makePowertrain,
+  requestGear,
+  requestSelector,
+  restartEngine,
+  stepPowertrain,
+  type AutoSelector,
+  type Powertrain,
+  type TransmissionType,
+} from "./transmission";
 import { EXAM_ROUTE, ROUTE_DEVIATION_M, distToPolyline } from "./route";
 import {
   EVALUATION_CONFIG,
@@ -70,6 +81,13 @@ export interface ExamResult {
   counts: FaultCounts;
   violations: Violation[];
   suggestions: string[];
+  transmission: TransmissionType;
+  camera: CameraMode;
+}
+
+export interface Notice {
+  text: string;
+  until: number;
 }
 
 const AI_COLORS = ["#b0262c", "#1f4f9a", "#e2e2e2", "#2b2b2b", "#c7a24a", "#2f6b3f"];
@@ -99,6 +117,7 @@ interface RuleState {
   crossingsInside: boolean[];
   legDeviated: boolean;
   parkTimer: number;
+  gearCd: number;
 }
 
 function freshRules(): RuleState {
@@ -107,9 +126,11 @@ function freshRules(): RuleState {
     offTimer: 0, onTimer: 0, offActive: false, wrongTimer: 0, wrongActive: false,
     overTimer: 0, overActive: false, overMax: 0, overLimit: 50, overX: 0, overZ: 0, overT: 0,
     obstacleCd: 0, vehicleCd: 0, pedCd: 0, crossingsInside: CROSSINGS.map(() => false),
-    legDeviated: false, parkTimer: 0,
+    legDeviated: false, parkTimer: 0, gearCd: 0,
   };
 }
+
+const GEAR_NAMES: Record<number, string> = { [-1]: "marcha atrás", 0: "punto muerto", 1: "primera", 2: "segunda", 3: "tercera", 4: "cuarta", 5: "quinta" };
 
 export class Game {
   mode: Mode = "menu";
@@ -117,11 +138,15 @@ export class Game {
   t = 0;
   examTime = 0;
   car: CarState = makeCar(PLAYER_START.x, PLAYER_START.z, PLAYER_START.yaw);
-  keys = { up: false, down: false, left: false, right: false, space: false };
+  keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
   indicator: Indicator = "none";
   lastLeftOn = -99;
   lastRightOn = -99;
   cameraMode: CameraMode = "third";
+  /** Chosen before a session; applied on start(). */
+  transmission: TransmissionType = "automatic";
+  pt: Powertrain = makePowertrain("automatic");
+  notice: Notice | null = null;
   ai: AICar[] = [];
   peds: Ped[] = [];
   violations: Violation[] = [];
@@ -149,7 +174,9 @@ export class Game {
     this.paused = false;
     this.examTime = 0;
     this.car = makeCar(PLAYER_START.x, PLAYER_START.z, PLAYER_START.yaw);
-    this.keys = { up: false, down: false, left: false, right: false, space: false };
+    this.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
+    this.pt = makePowertrain(this.transmission);
+    this.notice = null;
     this.indicator = "none";
     this.lastLeftOn = -99;
     this.lastRightOn = -99;
@@ -209,17 +236,64 @@ export class Game {
     return this.mode === "exam" ? EXAM_ROUTE[this.legIndex] ?? null : null;
   }
 
+  get gearLabel() {
+    return gearLabel(this.pt);
+  }
+
+  // ---------- transmission ----------
+  /** Manual gear request: -1 = R, 0 = N, 1..5. */
+  shift(gear: number) {
+    if (this.pt.type !== "manual" || !this.active) return;
+    // holding Shift counts as clutch down even if the pedal is still travelling
+    if (this.keys.clutch) this.pt.clutch = Math.max(this.pt.clutch, 1);
+    const r = requestGear(this.pt, gear, this.car.speed);
+    if (r.ok) return;
+    if (this.rs.gearCd > 0) return;
+    this.rs.gearCd = 2;
+    this.addViolation(
+      "cambio_marcha",
+      r.reason === "sin_embrague" ? `Intento de meter ${GEAR_NAMES[gear]} sin pisar el embrague` : `Intento de meter ${GEAR_NAMES[gear]} con el coche en movimiento`,
+    );
+    this.notify(r.reason === "sin_embrague" ? "¡Crac! Pisa el embrague (Shift) para cambiar de marcha." : "Detén el coche antes de cambiar el sentido de la marcha.");
+  }
+
+  /** Automatic selector request (P / R / N / D). */
+  select(sel: AutoSelector) {
+    if (this.pt.type !== "automatic" || !this.active) return;
+    if (!requestSelector(this.pt, sel, this.car.speed)) this.notify("Detén el coche antes de seleccionar P o R.");
+  }
+
+  restartEngine() {
+    if (!this.active || this.pt.engineOn) return;
+    if (!restartEngine(this.pt)) this.notify("Pisa el embrague (Shift) o pon punto muerto (0) para arrancar el motor.");
+    else this.notify("Motor arrancado.");
+  }
+
+  notify(text: string) {
+    this.notice = { text, until: this.t + 3.5 };
+  }
+
   step(rawDt: number) {
     if (this.paused) return;
     const dt = Math.min(rawDt, 0.05);
     this.t += dt;
     if (this.mode === "exam" && !this.finished) this.examTime += dt;
+    this.rs.gearCd -= dt;
     const k = this.keys;
-    const inp: DriveInput = this.active
-      ? { throttle: k.up ? 1 : 0, brake: k.down ? 1 : 0, steer: (k.left ? 1 : 0) - (k.right ? 1 : 0), handbrake: k.space }
-      : { throttle: 0, brake: 0, steer: 0, handbrake: true };
+    let inp: DriveInput;
+    if (this.active) {
+      const out = stepPowertrain(this.pt, { throttle: k.up ? 1 : 0, brake: k.down ? 1 : 0, clutch: k.clutch }, this.car.speed, dt);
+      inp = { throttle: 0, brake: out.brake, steer: (k.left ? 1 : 0) - (k.right ? 1 : 0), handbrake: k.space || out.park, engine: out.accel };
+      if (out.stalled) {
+        this.addViolation("calado", `Motor calado en ${GEAR_NAMES[this.pt.gear]}`);
+        this.notify("Motor calado. Pisa el embrague y pulsa K (o ARRANCAR) para volver a arrancar.");
+      }
+    } else {
+      inp = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+    }
     stepCar(this.car, inp, dt);
-    this.braking = (inp.brake > 0 && this.car.speed > 0.2) || inp.handbrake;
+    this.braking = (inp.brake > 0 && Math.abs(this.car.speed) > 0.2) || inp.handbrake;
+    if (this.notice && this.notice.until < this.t) this.notice = null;
 
     this.resolveCollisions(dt);
 
@@ -550,6 +624,8 @@ export class Game {
       counts,
       violations: [...this.violations],
       suggestions,
+      transmission: this.pt.type,
+      camera: this.cameraMode,
     };
     this.finished = true;
     this.onFinish?.(this.result);

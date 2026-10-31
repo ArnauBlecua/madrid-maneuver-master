@@ -1,5 +1,35 @@
 // Browser-side helpers: speech, indicator tick, results history.
-import type { ExamResult } from "../sim/game";
+import type { CameraMode, ExamResult } from "../sim/game";
+import type { TransmissionType } from "../sim/transmission";
+
+export interface Settings {
+  transmission: TransmissionType;
+  camera: CameraMode;
+}
+
+const SETTINGS_KEY = "autoescuela3d.settings.v1";
+const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third" };
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const s = raw ? (JSON.parse(raw) as Partial<Settings>) : {};
+    return {
+      transmission: s.transmission === "automatic" ? "automatic" : s.transmission === "manual" ? "manual" : DEFAULT_SETTINGS.transmission,
+      camera: s.camera === "first" ? "first" : s.camera === "third" ? "third" : DEFAULT_SETTINGS.camera,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(s: Settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 let muted = false;
 export function setMuted(m: boolean) {
@@ -49,6 +79,8 @@ export interface HistoryEntry {
   deficiente: number;
   eliminatoria: number;
   total: number;
+  transmission?: TransmissionType;
+  camera?: CameraMode;
 }
 
 const KEY = "autoescuela3d.history.v1";
@@ -71,6 +103,8 @@ export function saveResult(r: ExamResult): HistoryEntry[] {
     deficiente: r.counts.deficiente,
     eliminatoria: r.counts.eliminatoria,
     total: r.violations.length,
+    transmission: r.transmission,
+    camera: r.camera,
   };
   const list = [entry, ...loadHistory()].slice(0, 50);
   localStorage.setItem(KEY, JSON.stringify(list));

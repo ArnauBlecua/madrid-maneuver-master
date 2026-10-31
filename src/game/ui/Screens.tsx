@@ -1,9 +1,12 @@
-import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check } from "lucide-react";
 import type { ExamResult } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
-import { clearHistory, fmtTime, type HistoryEntry } from "./services";
+import { clearHistory, fmtTime, type HistoryEntry, type Settings } from "./services";
 
-export function MainMenu({ onExam, onPractice, onControls, onHistory }: { onExam: () => void; onPractice: () => void; onControls: () => void; onHistory: () => void }) {
+const TRANSMISSION_LABEL = { manual: "Manual", automatic: "Automático" } as const;
+const CAMERA_LABEL = { first: "Primera persona", third: "Tercera persona" } as const;
+
+export function MainMenu({ settings, onExam, onPractice, onCar, onControls, onHistory }: { settings: Settings; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHistory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -20,6 +23,12 @@ export function MainMenu({ onExam, onPractice, onControls, onHistory }: { onExam
           </button>
           <button className="btn btn-ghost px-7 py-3.5 text-xl" onClick={onPractice}>
             <Car className="h-6 w-6" /> Modo práctica
+          </button>
+          <button className="btn btn-ghost px-7 py-3 text-lg" onClick={onCar}>
+            <Settings2 className="h-5 w-5" /> Seleccionar coche
+            <span className="ml-auto text-sm font-medium normal-case tracking-normal text-muted-foreground">
+              {TRANSMISSION_LABEL[settings.transmission]} · {CAMERA_LABEL[settings.camera]}
+            </span>
           </button>
           <div className="grid grid-cols-2 gap-3">
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onControls}>
@@ -56,20 +65,96 @@ function Panel({ title, onBack, children }: { title: string; onBack: () => void;
 
 const CONTROLS: [string[], string][] = [
   [["W", "↑"], "Acelerar"],
-  [["S", "↓"], "Frenar / marcha atrás (mantener parado)"],
+  [["S", "↓"], "Frenar (automático: mantener parado para marcha atrás)"],
   [["A", "←"], "Girar a la izquierda"],
   [["D", "→"], "Girar a la derecha"],
   [["Q"], "Intermitente izquierdo"],
   [["E"], "Intermitente derecho"],
   [["Espacio"], "Freno de mano"],
-  [["C"], "Cambiar cámara (exterior / conductor)"],
+  [["C"], "Cambiar cámara (primera / tercera persona)"],
+  [["Ratón"], "Arrastrar para mirar alrededor (primera persona)"],
   [["R"], "Reiniciar examen"],
   [["Esc"], "Pausa"],
 ];
 
+const GEAR_CONTROLS_MANUAL: [string[], string][] = [
+  [["Shift"], "Embrague (mantener pisado)"],
+  [["1", "2", "3", "4", "5"], "Primera a quinta"],
+  [["0"], "Punto muerto (N)"],
+  [["X"], "Marcha atrás (R), con el coche parado"],
+  [["K"], "Arrancar el motor si se ha calado"],
+];
+
+const GEAR_CONTROLS_AUTO: [string[], string][] = [
+  [["P"], "Parking (con el coche parado)"],
+  [["X"], "Marcha atrás (R)"],
+  [["0"], "Punto muerto (N)"],
+  [["1"], "Conducción (D)"],
+];
+
+function ControlRow({ keys, label }: { keys: string[]; label: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-5 py-3">
+      <span className="text-lg">{label}</span>
+      <span className="flex flex-wrap justify-end gap-1.5">
+        {keys.map((k) => (
+          <span key={k} className="kbd">{k}</span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function Choice({ label, desc, selected, onClick }: { label: string; desc: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`hud-panel relative flex flex-col items-start gap-1 p-5 text-left transition-colors ${selected ? "border-primary ring-2 ring-primary" : "hover:bg-secondary"}`}
+    >
+      {selected && <Check className="absolute right-4 top-4 h-5 w-5 text-primary" />}
+      <span className="font-display text-2xl font-bold uppercase">{label}</span>
+      <span className="text-sm text-muted-foreground">{desc}</span>
+    </button>
+  );
+}
+
+export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mode: "exam" | "practice" | null; settings: Settings; onChange: (s: Settings) => void; onStart: () => void; onBack: () => void }) {
+  const title = mode === "exam" ? "Preparar examen" : mode === "practice" ? "Preparar práctica" : "Seleccionar coche";
+  return (
+    <Panel title={title} onBack={onBack}>
+      <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Transmisión</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <Choice label="Manual" desc="Embrague (Shift), cinco marchas y marcha atrás. El motor se puede calar." selected={settings.transmission === "manual"} onClick={() => onChange({ ...settings, transmission: "manual" })} />
+        <Choice label="Automático" desc="P · R · N · D. Solo acelerar, frenar y girar; las marchas cambian solas." selected={settings.transmission === "automatic"} onClick={() => onChange({ ...settings, transmission: "automatic" })} />
+      </div>
+      <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cámara</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <Choice label="Primera persona" desc="Desde el asiento del conductor: volante, cuadro, espejos. Arrastra el ratón para mirar." selected={settings.camera === "first"} onClick={() => onChange({ ...settings, camera: "first" })} />
+        <Choice label="Tercera persona" desc="Detrás y por encima del coche, siguiéndolo con suavidad." selected={settings.camera === "third"} onClick={() => onChange({ ...settings, camera: "third" })} />
+      </div>
+      <p className="mt-4 text-sm text-muted-foreground">Puedes cambiar de cámara en cualquier momento con la tecla C. Recordaremos tu elección.</p>
+      <button className="btn btn-primary mt-8 px-7 py-4 text-2xl" onClick={onStart}>
+        {mode ? (
+          <>
+            <Play className="h-6 w-6" /> Empezar
+          </>
+        ) : (
+          <>
+            <Check className="h-6 w-6" /> Guardar
+          </>
+        )}
+      </button>
+    </Panel>
+  );
+}
+
+
 export function ControlsScreen({ onBack }: { onBack: () => void }) {
   return (
     <Panel title="Controles" onBack={onBack}>
+
       <div className="hud-panel divide-y divide-border">
         {CONTROLS.map(([keys, label]) => (
           <div key={label} className="flex items-center justify-between px-5 py-3">
@@ -81,6 +166,26 @@ export function ControlsScreen({ onBack }: { onBack: () => void }) {
             </span>
           </div>
         ))}
+      </div>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="hud-panel divide-y divide-border">
+          <h3 className="px-5 pt-4 pb-2 font-display text-xl font-bold uppercase text-primary">Coche manual</h3>
+          {GEAR_CONTROLS_MANUAL.map(([keys, label]) => (
+            <ControlRow key={label} keys={keys} label={label} />
+          ))}
+        </div>
+        <div className="hud-panel divide-y divide-border">
+          <h3 className="px-5 pt-4 pb-2 font-display text-xl font-bold uppercase text-primary">Coche automático</h3>
+          {GEAR_CONTROLS_AUTO.map(([keys, label]) => (
+            <ControlRow key={label} keys={keys} label={label} />
+          ))}
+          <p className="px-5 py-3 text-sm text-muted-foreground">Las marchas suben y bajan solas. Pulsa W para salir de P.</p>
+        </div>
+      </div>
+      <div className="mt-4 hud-panel p-5 text-muted-foreground">
+        <span className="font-display font-bold uppercase text-foreground">Cómo salir con el manual: </span>
+        pisa el embrague (mantén Shift), mete primera (1), mantén W y suelta Shift. Si sueltas el embrague sin dar gas, el motor
+        se cala. Al frenar hasta parar, pisa también el embrague.
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <div className="hud-panel p-5">
@@ -179,7 +284,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="hud-panel p-4">
       <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">{label}</div>
-      <div className="font-display text-4xl font-bold">{value}</div>
+      <div className={`font-display font-bold ${typeof value === "string" && value.length > 8 ? "text-2xl leading-10" : "text-4xl"}`}>{value}</div>
     </div>
   );
 }

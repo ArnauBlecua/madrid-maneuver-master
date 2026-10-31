@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Game } from "../sim/game";
 import { armGroup, getLightPosts, lightState } from "../sim/world";
 import { CarModel, emptyParts, type CarParts } from "./CarModel";
+import { Cockpit } from "./Cockpit";
 
 const BLINK = 0.75; // s per on/off cycle
 
@@ -22,9 +23,7 @@ export function PlayerCar({ game }: { game: Game }) {
     g.rotation.y = c.yaw;
     const p = parts.current;
     for (const w of p.frontWheels) w.rotation.y = c.steer;
-    if (p.steeringWheel) p.steeringWheel.rotation.z = -c.steer * 4;
     const fp = game.cameraMode === "first" && game.mode !== "menu";
-    if (p.interior) p.interior.visible = fp;
     if (p.roof) p.roof.visible = !fp;
     const on = blinkOn(game.t);
     for (const o of p.indL) o.visible = game.indicator === "left" && on;
@@ -34,6 +33,7 @@ export function PlayerCar({ game }: { game: Game }) {
   return (
     <group ref={group}>
       <CarModel color="#f4f4f2" player parts={parts} />
+      <Cockpit game={game} />
     </group>
   );
 }

@@ -94,6 +94,7 @@ describe("game", () => {
   it("driving straight through a red-light junction registers the fault", () => {
     const g = new Game();
     g.start("practice");
+    g.select("D"); // automatic starts in P
     // northbound on Calle Mayor towards the light at (0,-120) (phase B = stem)
     g.car.x = 2; g.car.z = -100; g.car.yaw = Math.PI; g.car.speed = 10;
     g.t = 0; // B is red at t = 0
@@ -105,6 +106,7 @@ describe("game", () => {
   it("rolling through a STOP sign registers the fault", () => {
     const g = new Game();
     g.start("practice");
+    g.select("D");
     g.car.x = -2; g.car.z = 95; g.car.yaw = 0; g.car.speed = 8;
     g.keys.up = true;
     g.sim(3);

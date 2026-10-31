@@ -151,41 +151,6 @@ export function CarModel({ color, lite, player, parts }: Props) {
           <boxGeometry args={[0.95, 0.24, 0.3]} />
         </mesh>
       )}
-      {player && (
-        <group
-          visible={false}
-          ref={(g) => {
-            if (g && parts?.current) parts.current.interior = g;
-          }}
-        >
-          <mesh material={m.dash} position={[0, 0.92, 0.82]}>
-            <boxGeometry args={[1.56, 0.16, 0.4]} />
-          </mesh>
-          <mesh material={m.dash} position={[0.36, 0.99, 0.66]}>
-            <boxGeometry args={[0.42, 0.1, 0.12]} />
-          </mesh>
-          <group
-            position={[0.36, 0.97, 0.5]}
-            rotation={[-0.45, 0, 0]}
-            ref={(g) => {
-              if (g && parts?.current) parts.current.steeringWheel = g;
-            }}
-          >
-            <mesh material={m.trim}>
-              <torusGeometry args={[0.17, 0.022, 10, 32]} />
-            </mesh>
-            <mesh material={m.trim}>
-              <boxGeometry args={[0.32, 0.03, 0.02]} />
-            </mesh>
-            <mesh material={m.trim} position={[0, -0.08, 0]}>
-              <boxGeometry args={[0.03, 0.16, 0.02]} />
-            </mesh>
-            <mesh material={body} position={[0, 0, 0.015]}>
-              <cylinderGeometry args={[0.045, 0.045, 0.02, 16]} />
-            </mesh>
-          </group>
-        </group>
-      )}
     </group>
   );
 }

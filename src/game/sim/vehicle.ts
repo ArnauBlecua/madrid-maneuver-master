@@ -36,6 +36,8 @@ export interface DriveInput {
   brake: number;
   steer: number; // -1 right .. 1 left
   handbrake: boolean;
+  /** When set, a powertrain supplies the drive acceleration and `brake` is a pure service brake. */
+  engine?: number;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -50,26 +52,33 @@ export function stepCar(c: CarState, inp: DriveInput, dt: number) {
   const rate = inp.steer === 0 ? CAR.STEER_RETURN : CAR.STEER_RATE;
   c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
 
+  const powered = inp.engine !== undefined;
   let a = 0;
-  if (inp.throttle > 0) {
-    if (c.speed < -0.2) a += CAR.BRAKE;
-    else a += CAR.ACCEL * Math.max(0, 1 - c.speed / CAR.MAX_SPEED);
-  }
-  if (inp.brake > 0) {
-    if (c.speed > 0.2) {
-      a -= CAR.BRAKE;
-      c.reverseHold = 0;
-    } else {
-      c.reverseHold += dt;
-      if (c.reverseHold > CAR.REVERSE_DELAY) a -= CAR.REVERSE_ACCEL * Math.max(0, 1 + c.speed / CAR.MAX_REVERSE);
+  if (powered) {
+    a = inp.engine!;
+    c.reverseHold = 0;
+  } else {
+    if (inp.throttle > 0) {
+      if (c.speed < -0.2) a += CAR.BRAKE;
+      else a += CAR.ACCEL * Math.max(0, 1 - c.speed / CAR.MAX_SPEED);
     }
-  } else c.reverseHold = 0;
+    if (inp.brake > 0) {
+      if (c.speed > 0.2) {
+        a -= CAR.BRAKE;
+        c.reverseHold = 0;
+      } else {
+        c.reverseHold += dt;
+        if (c.reverseHold > CAR.REVERSE_DELAY) a -= CAR.REVERSE_ACCEL * Math.max(0, 1 + c.speed / CAR.MAX_REVERSE);
+      }
+    } else c.reverseHold = 0;
+  }
   c.speed += a * dt;
 
   const drag =
     CAR.ROLL +
     CAR.AIR * c.speed * c.speed +
-    (inp.throttle === 0 && inp.brake === 0 ? CAR.COAST : 0) +
+    (!powered && inp.throttle === 0 && inp.brake === 0 ? CAR.COAST : 0) +
+    (powered ? CAR.BRAKE * inp.brake : 0) +
     (inp.handbrake ? CAR.HANDBRAKE : 0);
   c.speed -= Math.sign(c.speed) * Math.min(drag * dt, Math.abs(c.speed));
 

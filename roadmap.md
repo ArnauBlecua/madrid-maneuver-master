@@ -1,0 +1,9 @@
+# Roadmap — AUTOESCUELA 3D improvements
+
+User brief: extend (never rebuild) the game in phases; finish one phase, report, wait for go-ahead.
+
+- [x] Phase 1 — Manual / automatic transmission (clutch, gears N/1-5/R, RPM, stalling, restart), camera selection before start, remembered camera, C toggle, cockpit with gauges, mouse look and mirrors
+- [ ] Phase 2 — PRACTICAR APARCAMIENTO (parallel, perpendicular fwd/rev, leaving a space), parking evaluation, guides in practice only (waits on user go-ahead)
+- [ ] Phase 3 — Sant Cugat del Vallès real road network (OpenStreetMap geometry if Google Maps terms forbid reuse), zone selection screen (waits on user go-ahead)
+- [ ] Phase 4 — Sant Cugat exam routes, richer examiner instructions, clickable fault locations on a map (waits on user go-ahead)
+- [ ] Later — full main menu rework (EXAMEN PRÁCTICO, CONDUCCIÓN LIBRE, …), extra faults (inappropriate gear, unsafe reversing, lane position)

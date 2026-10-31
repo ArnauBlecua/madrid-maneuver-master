@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
-import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen } from "./Screens";
-import { loadHistory, saveResult, speak, tick, type HistoryEntry } from "./services";
+import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
+import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
-type Screen = "menu" | "controls" | "history" | "playing" | "results";
+type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results";
+type PlayMode = "exam" | "practice";
 
-const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space"> = {
+const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "clutch"> = {
   KeyW: "up",
   ArrowUp: "up",
   KeyS: "down",
@@ -17,6 +18,14 @@ const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space"> = {
   KeyD: "right",
   ArrowRight: "right",
   Space: "space",
+  ShiftLeft: "clutch",
+  ShiftRight: "clutch",
+};
+
+const GEAR_KEYS: Record<string, number> = {
+  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit0: 0,
+  Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad0: 0,
+  KeyX: -1,
 };
 
 export function App() {
@@ -24,12 +33,15 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third" });
+  const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
 
   useEffect(() => {
     setHistory(loadHistory());
+    setSettings(loadSettings());
     game.onSpeak = (t) => speak(t);
     game.onFinish = (r) => {
       const prev = loadHistory()[0] ?? null;
@@ -44,6 +56,11 @@ export function App() {
     };
   }, [game]);
 
+  const updateSettings = useCallback((s: Settings) => {
+    setSettings(s);
+    saveSettings(s);
+  }, []);
+
   const setPause = useCallback(
     (p: boolean) => {
       game.paused = p;
@@ -53,13 +70,24 @@ export function App() {
   );
 
   const start = useCallback(
-    (mode: "exam" | "practice") => {
+    (mode: PlayMode, s: Settings) => {
+      game.transmission = s.transmission;
+      game.cameraMode = s.camera;
       game.start(mode);
       setPause(false);
       setScreen("playing");
     },
     [game, setPause],
   );
+
+  const toggleCamera = useCallback(() => {
+    game.toggleCamera();
+    setSettings((prev) => {
+      const next = { ...prev, camera: game.cameraMode };
+      saveSettings(next);
+      return next;
+    });
+  }, [game]);
 
   const toMenu = useCallback(() => {
     game.start("menu");
@@ -79,9 +107,18 @@ export function App() {
         return;
       }
       if (e.repeat) return;
-      if (e.code === "KeyQ") game.toggleIndicator("left");
+      const gear = GEAR_KEYS[e.code];
+      if (gear !== undefined) {
+        e.preventDefault();
+        if (game.pt.type === "manual") game.shift(gear);
+        else game.select(gear < 0 ? "R" : gear === 0 ? "N" : "D");
+        return;
+      }
+      if (e.code === "KeyP") game.select("P");
+      else if (e.code === "KeyK") game.restartEngine();
+      else if (e.code === "KeyQ") game.toggleIndicator("left");
       else if (e.code === "KeyE") game.toggleIndicator("right");
-      else if (e.code === "KeyC") game.toggleCamera();
+      else if (e.code === "KeyC") toggleCamera();
       else if (e.code === "KeyR") {
         game.restart();
         setPause(false);
@@ -92,7 +129,7 @@ export function App() {
       if (k) game.keys[k] = false;
     };
     const blur = () => {
-      game.keys = { up: false, down: false, left: false, right: false, space: false };
+      game.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -102,7 +139,7 @@ export function App() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [game, setPause]);
+  }, [game, setPause, toggleCamera]);
 
   // indicator tick sound
   useEffect(() => {
@@ -116,10 +153,15 @@ export function App() {
     return () => window.clearInterval(id);
   }, [game]);
 
+  const openSetup = (mode: PlayMode | null) => {
+    setPending(mode);
+    setScreen("setup");
+  };
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
       <GameCanvas game={game} />
-      {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} />}
+      {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
         <PauseMenu
           exam={game.mode === "exam"}
@@ -137,8 +179,10 @@ export function App() {
       )}
       {screen === "menu" && (
         <MainMenu
-          onExam={() => start("exam")}
-          onPractice={() => start("practice")}
+          settings={settings}
+          onExam={() => openSetup("exam")}
+          onPractice={() => openSetup("practice")}
+          onCar={() => openSetup(null)}
           onControls={() => setScreen("controls")}
           onHistory={() => {
             setHistory(loadHistory());
@@ -146,15 +190,19 @@ export function App() {
           }}
         />
       )}
+      {screen === "setup" && (
+        <SetupScreen
+          mode={pending}
+          settings={settings}
+          onChange={updateSettings}
+          onStart={() => (pending ? start(pending, settings) : setScreen("menu"))}
+          onBack={() => setScreen("menu")}
+        />
+      )}
       {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (
-        <ResultsScreen
-          result={result.r}
-          previous={result.prev}
-          onRetry={() => start("exam")}
-          onMenu={toMenu}
-        />
+        <ResultsScreen result={result.r} previous={result.prev} onRetry={() => start("exam", settings)} onMenu={toMenu} />
       )}
     </div>
   );
