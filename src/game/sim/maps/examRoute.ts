@@ -143,13 +143,36 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     if (!ok) continue;
     // drive every street segment only once, and never straight back the way we came
     if (new Set(edges).size !== edges.length) continue;
+    if (revisits(routePoints(net, edges))) continue;
     const f = countFeatures(net, edges);
     if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) continue;
     if (f.roundabouts < 1 || f.turns < 5) continue;
-    const score = f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 12) * 0.3 - Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
+    const score =
+      f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 10) * 0.3 - Math.max(0, f.turns - 12) * 0.5 -
+      Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
     if (!best || score > best.score) best = { edges, features: f, score };
   }
   return best && { edges: best.edges, features: best.features };
+}
+
+/** True when the route comes back within a few metres of a point it passed much earlier (driving round a block). */
+export function revisits(pts: Vec2[]): boolean {
+  const samples: { p: Vec2; s: number }[] = [];
+  let acc = 0;
+  let lastS = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    if (i) acc += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+    if (acc - lastS >= 5) {
+      samples.push({ p: pts[i]!, s: acc });
+      lastS = acc;
+    }
+  }
+  for (let i = 0; i < samples.length; i++)
+    for (let j = 0; j < i; j++) {
+      if (samples[i]!.s - samples[j]!.s < 150) break; // later samples are even closer along the route
+      if (Math.hypot(samples[i]!.p.x - samples[j]!.p.x, samples[i]!.p.z - samples[j]!.p.z) < 14) return true;
+    }
+  return false;
 }
 
 interface Maneuver {
@@ -233,10 +256,24 @@ export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
     i++;
   }
 
+  // two manoeuvres a few metres apart (dual carriageways, staggered junctions) become one instruction
+  const merged: Maneuver[] = [];
+  for (const m of maneuvers) {
+    const prev = merged[merged.length - 1];
+    if (prev && cum[m.at]! - cum[prev.at]! < 40) {
+      const tail = m.text.replace(/^.*?(gire|tome)/, "$1");
+      prev.text = `${prev.text.replace(/\.$/, "")} y, a continuación, ${tail}`;
+      prev.done = m.done;
+      prev.at = m.at;
+      continue;
+    }
+    merged.push({ ...m });
+  }
+
   const legs: Leg[] = [];
   let from = 0;
   const startName = streetName(net.edges[edges[0]!]!);
-  maneuvers.forEach((m, n) => {
+  merged.forEach((m, n) => {
     const target = pts[m.done]!;
     const text = n === 0 ? `Buenos días. Comenzamos el examen en Sant Cugat. Inicie la marcha cuando sea seguro por ${startName}. ${m.text}` : m.text;
     legs.push({ text, target, radius: 9, path: pts.slice(Math.max(0, from - 2), m.done + 1) });
