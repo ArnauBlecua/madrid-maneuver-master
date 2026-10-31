@@ -129,6 +129,7 @@ describe("Sant Cugat exam route", () => {
     g.start("exam");
     expect(g.map.id).toBe("santcugat");
     expect(g.currentLeg?.text).toContain("Sant Cugat");
+    expect(g.examLimit).toBe(1500); // 25 min on real streets (circuit keeps 10 min)
   });
 
   it("a careful driver completes the route, pulls over at the kerb and gets APTO with no false faults", () => {
