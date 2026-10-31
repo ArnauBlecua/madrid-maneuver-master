@@ -8,3 +8,13 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The game lives in `src/game/`: `sim/` is pure TypeScript (world layout, car physics, traffic, rules, exam route, evaluation) with no React/three imports; `scene/` only draws sim state; `ui/` holds DOM menus and HUD. Why: rules stay unit-testable and visuals can change without breaking logic.
+- One `Game` instance (`sim/game.ts`) owns all per-frame state; a single `useFrame` stepper (priority -1) advances it and the HUD polls it on a timer instead of React state. Why: avoids 60 Hz re-renders.
+- World conventions: X east, Z south, yaw 0 faces +Z, positive steer turns left, right-hand traffic, roundabouts counter-clockwise on the map. Why: every rule check and AI path depends on these signs.
+- Fault catalogue and pass/fail thresholds live only in `sim/rules-config.ts` and are labelled provisional (not official DGT). Why: the user asked for configurable, clearly non-official criteria.
+- `sim/route.test.ts` drives the full exam route with a rule-abiding robot and expects zero faults; keep it passing after changing roads, route legs or rule checks. Why: catches false-positive faults.
+- Dev-only debug hook: `window.__game` (the live Game, with `sim(seconds)` for fixed-step advancing). Why: lets browser checks deep-link into states despite slow sandbox rendering.
+- The game route is client-only (`ssr: false` on `/`). Why: three.js canvas and browser APIs.
