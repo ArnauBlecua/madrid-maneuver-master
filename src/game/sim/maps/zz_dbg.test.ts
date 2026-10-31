@@ -1,18 +1,10 @@
 import { it } from "vitest";
-import { santCugatMap, santCugatNetwork } from "./index";
-import { routePoints, santCugatExam } from "./examRoute";
+import { santCugatNetwork, santCugatMap } from "./index";
+import { santCugatExam } from "./examRoute";
 it("dbg", () => {
-  const net = santCugatNetwork(); const map = santCugatMap(); const plan = santCugatExam(net)!;
-  const pts = routePoints(net, plan.edges);
-  const out: string[] = [];
-  for (let i = 1; i < pts.length; i++) {
-    const p = pts[i]!, q = pts[i-1]!; const l = Math.hypot(p.x-q.x,p.z-q.z)||1; const r = {x: -(p.z-q.z)/l, z: (p.x-q.x)/l};
-    for (let f = 0; f < 1; f += 1/Math.ceil(l)) {
-      const x = q.x + (p.x-q.x)*f, z = q.z + (p.z-q.z)*f;
-      const offL = map.surfaceAt(x - r.x*0.9, z - r.z*0.9) !== "road", offR = map.surfaceAt(x + r.x*0.9, z + r.z*0.9) !== "road";
-      if (offL || offR) out.push(`${x.toFixed(0)},${z.toFixed(0)}${offL?"L":""}${offR?"R":""}`);
-    }
-  }
-  console.log("OFF", out.length, out.slice(0, 80).join(" "));
-  console.log("legs", plan.legs.map(l => l.text.slice(0, 60)).join(" | "));
+  const net = santCugatNetwork(); const plan = santCugatExam(net)!; const map = santCugatMap();
+  const L = plan.legs[plan.legs.length - 1]!; const e = net.edges[plan.edges[plan.edges.length - 1]!]!;
+  console.log("DBG target", L.target, "edge", e.road.name, e.len, "pathlen", L.path.length, "first", L.path[0], "last", L.path[L.path.length-1]);
+  console.log("DBG prevleg target", plan.legs[plan.legs.length-2]!.target, plan.legs[plan.legs.length-2]!.text);
+  console.log("DBG gap at target", map.kerbGap!(L.target.x, L.target.z, Math.atan2(L.path[L.path.length-1]!.x-L.path[0]!.x, L.path[L.path.length-1]!.z-L.path[0]!.z)));
 });
