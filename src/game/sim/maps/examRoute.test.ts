@@ -82,7 +82,11 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
         }
       } else if (along > 10) stopDone.delete(li);
     });
-    if (lastLeg && dEnd < 45) target = dEnd < 2 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
+    if (lastLeg && dEnd < 45) {
+      const gapNow = map.kerbGap!(c.x, c.z, c.yaw) ?? 9;
+      // stop near the target only once close enough to the kerb; otherwise creep on (the target radius is 14 m)
+      target = dEnd < 3 && gapNow <= 1.5 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
+    }
     // analog steering (as with a controller) for a smooth line through tight old-town corners
     g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
     g.keys.up = c.speed < target - 0.2;
@@ -144,7 +148,6 @@ describe("Sant Cugat exam route", () => {
     autopilot(g, ln, 1200);
     const faults = g.violations.map((v) => `${v.type}: ${v.detail} @ ${v.location} (${Math.round(v.x)},${Math.round(v.z)}) t=${Math.round(v.time)}`);
     expect(faults).toEqual([]);
-    if (!g.finished) console.log("DBG not finished", g.legIndex, plan.legs.length, g.car.x.toFixed(1), g.car.z.toFixed(1), g.car.speed.toFixed(2), g.examTime.toFixed(0), JSON.stringify(plan.legs[g.legIndex]?.target), map.kerbGap!(g.car.x, g.car.z, g.car.yaw), g.notice?.text);
     expect(g.finished).toBe(true);
     expect(g.result?.apto).toBe(true);
     const gap = map.kerbGap!(g.car.x, g.car.z, g.car.yaw)!;
