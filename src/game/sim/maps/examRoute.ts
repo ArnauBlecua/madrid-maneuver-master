@@ -78,13 +78,6 @@ export function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
   });
   return smoothOpen(pts, 6);
 }
-function unusedOld(net: RoadNetwork, edges: number[], pts: Vec2[]) {
-  for (const id of edges.slice(1)) for (const p of net.edges[id]!.pts) {
-    const last = pts[pts.length - 1]!;
-    if (Math.hypot(p.x - last.x, p.z - last.z) > 0.5) pts.push(p);
-  }
-  return smoothOpen(pts, 6);
-}
 
 /** Rounds the corners of an open polyline (quadratic fillets up to `rad` metres), keeping both ends. */
 export function smoothOpen(pts: Vec2[], rad: number): Vec2[] {
