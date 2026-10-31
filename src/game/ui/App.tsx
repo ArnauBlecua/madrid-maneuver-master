@@ -3,12 +3,13 @@ import { Game, type ExamResult } from "../sim/game";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
+import { CoachScreen } from "./CoachScreen";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
 import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
-type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic";
+type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach";
 type PlayMode = "exam" | "practice";
 
 const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "clutch"> = {
@@ -247,6 +248,7 @@ export function App() {
             setHistory(loadHistory());
             setScreen("history");
           }}
+          onCoach={openCoach}
         />
       )}
       {screen === "setup" && (
@@ -268,9 +270,10 @@ export function App() {
       {screen === "hardware" && <HardwareScreen onBack={() => setScreen("menu")} onDiagnostic={() => setScreen("diagnostic")} />}
       {screen === "diagnostic" && <DiagnosticScreen onBack={() => setScreen("menu")} onCalibrate={() => setScreen("hardware")} />}
       {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} />}
+      {screen === "coach" && <CoachScreen history={history} onBack={() => setScreen("menu")} onPractice={() => openSetup("practice")} onExam={() => openSetup("exam")} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (
-        <ResultsScreen result={result.r} previous={result.prev} onRetry={() => start("exam", settings)} onMenu={toMenu} />
+        <ResultsScreen result={result.r} previous={result.prev} onRetry={() => start("exam", settings)} onMenu={toMenu} onCoach={() => { toMenu(); openCoach(); }} />
       )}
     </div>
   );
