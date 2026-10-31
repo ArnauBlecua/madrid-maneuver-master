@@ -8,9 +8,9 @@ export type AutoSelector = "P" | "R" | "N" | "D";
 export const GEARBOX = {
   IDLE_RPM: 850,
   REDLINE_RPM: 6500,
-  STALL_RPM: 420,
+  STALL_RPM: 520,
   REVERSE_LIMIT_RPM: 2000, // keeps reverse near walking pace
-  RATIOS: [3.5, 2.0, 1.35, 1.0, 0.8] as const, // gears 1..5
+  RATIOS: [3.5, 2.0, 1.35, 1.0, 0.8, 0.67] as const, // gears 1..6 (6th only on six-speed boxes)
   REVERSE_RATIO: 3.4,
   FINAL_DRIVE: 3.9,
   WHEEL_RADIUS: 0.31,
@@ -43,6 +43,8 @@ export interface Powertrain {
   selector: AutoSelector;
   /** Clutch pedal travel 0 (released) .. 1 (fully pressed). */
   clutch: number;
+  /** 5 or 6 forward gears (manual). */
+  forwardGears: 5 | 6;
   engineOn: boolean;
   rpm: number;
   shiftTimer: number;
@@ -52,7 +54,9 @@ export interface Powertrain {
 export interface PowertrainInput {
   throttle: number; // W
   brake: number; // S
-  clutch: boolean; // Shift
+  clutch: boolean; // Shift / digital button
+  /** Analog clutch pedal travel 0..1 from real pedals; overrides the digital ramp when present. */
+  clutchPedal?: number | null;
 }
 
 export interface PowertrainOutput {
@@ -64,9 +68,10 @@ export interface PowertrainOutput {
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export function makePowertrain(type: TransmissionType): Powertrain {
+export function makePowertrain(type: TransmissionType, forwardGears: 5 | 6 = 5): Powertrain {
   return {
     type,
+    forwardGears,
     gear: type === "manual" ? 0 : 1,
     selector: "P",
     clutch: 0,
@@ -80,7 +85,7 @@ export function makePowertrain(type: TransmissionType): Powertrain {
 export function gearRatio(gear: number) {
   if (gear < 0) return GEARBOX.REVERSE_RATIO;
   if (gear === 0) return 0;
-  return GEARBOX.RATIOS[Math.min(gear, 5) - 1]!;
+  return GEARBOX.RATIOS[Math.min(gear, GEARBOX.RATIOS.length) - 1]!;
 }
 
 /** Engine rpm the wheels would impose in this gear at this road speed. */
@@ -116,11 +121,12 @@ export function gearLabel(p: Powertrain): string {
   return String(p.gear);
 }
 
-export type ShiftResult = { ok: true } | { ok: false; reason: "sin_embrague" | "en_movimiento" };
+export type ShiftResult = { ok: true } | { ok: false; reason: "sin_embrague" | "en_movimiento" | "no_existe" };
 
 /** Manual gear request. Requires the clutch pressed; reverse only when nearly stopped. */
 export function requestGear(p: Powertrain, gear: number, speed: number): ShiftResult {
   if (p.type !== "manual" || gear === p.gear) return { ok: true };
+  if (gear > p.forwardGears) return { ok: false, reason: "no_existe" };
   if (p.clutch < GEARBOX.SHIFT_CLUTCH_MIN) return { ok: false, reason: "sin_embrague" };
   if ((gear < 0 && speed > 1) || (gear > 0 && speed < -1)) return { ok: false, reason: "en_movimiento" };
   p.gear = gear;
@@ -147,7 +153,12 @@ export function restartEngine(p: Powertrain): boolean {
 
 function stepManual(p: Powertrain, inp: PowertrainInput, speed: number, dt: number): PowertrainOutput {
   const G = GEARBOX;
-  p.clutch = inp.clutch ? Math.min(1, p.clutch + G.CLUTCH_PRESS_RATE * dt) : Math.max(0, p.clutch - G.CLUTCH_RELEASE_RATE * dt);
+  if (inp.clutchPedal != null && !inp.clutch) {
+    // real pedal: follows the foot directly, so dumping it is possible (and stalls)
+    p.clutch = Math.max(0, Math.min(1, inp.clutchPedal));
+  } else {
+    p.clutch = inp.clutch ? Math.min(1, p.clutch + G.CLUTCH_PRESS_RATE * dt) : Math.max(0, p.clutch - G.CLUTCH_RELEASE_RATE * dt);
+  }
   const e = p.gear === 0 ? 0 : clutchEngagement(p.clutch);
   const wEq = p.gear === 0 ? 0 : wheelRpm(speed, p.gear);
   const cap = e * G.CLUTCH_CAPACITY;
@@ -225,7 +236,7 @@ function stepAutomatic(p: Powertrain, inp: PowertrainInput, speed: number, dt: n
   if (gear < 0) accel = -accel;
 
   if (p.selector === "D" && p.shiftTimer > G.AUTO_SHIFT_GAP) {
-    if (p.gear < 5 && wEq > G.AUTO_UP_RPM + G.AUTO_UP_RPM_THROTTLE * pedal) {
+    if (p.gear < p.forwardGears && wEq > G.AUTO_UP_RPM + G.AUTO_UP_RPM_THROTTLE * pedal) {
       p.gear++;
       p.shiftTimer = 0;
     } else if (p.gear > 1 && wEq < G.AUTO_DOWN_RPM) {

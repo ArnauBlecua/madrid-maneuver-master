@@ -83,7 +83,7 @@ function ClutchBar({ pedal }: { pedal: number }) {
   return (
     <div className="flex w-40 flex-col gap-1 px-2 pb-1.5">
       <div className="flex justify-between font-display text-[11px] uppercase tracking-widest text-muted-foreground">
-        <span>Embrague</span>
+        <span>Embrague {Math.round(pedal * 100)}%</span>
         <span>{pedal > 0.95 ? "Pisado" : e >= 1 ? "Suelto" : "Patinando"}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
+import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
 import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
-type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results";
+type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic";
 type PlayMode = "exam" | "practice";
 
 const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "clutch"> = {
@@ -25,8 +26,8 @@ const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "space" | "c
 };
 
 const GEAR_KEYS: Record<string, number> = {
-  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit0: 0,
-  Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad0: 0,
+  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, Digit0: 0,
+  Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad6: 6, Numpad0: 0,
   KeyX: -1,
 };
 
@@ -35,7 +36,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third" });
+  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5 });
   const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
   const [padWarning, setPadWarning] = useState<string | null>(null);
@@ -77,6 +78,7 @@ export function App() {
   const start = useCallback(
     (mode: PlayMode, s: Settings) => {
       game.transmission = s.transmission;
+      game.forwardGears = s.forwardGears;
       game.cameraMode = s.camera;
       game.start(mode);
       setPause(false);
@@ -122,14 +124,14 @@ export function App() {
     playing: () => screenRef.current === "playing",
     onAction: onPadAction,
     onConnect: (p: PadInfo) => {
-      showToast(`Mando conectado · ${p.name}`);
+      showToast(`${p.wheel ? "Volante conectado" : "Mando conectado"} · ${p.name}`);
       setPadWarning(null);
     },
     onDisconnect: (p: PadInfo, wasInUse: boolean) => {
-      showToast(`Mando desconectado · ${p.name}`);
+      showToast(`${p.wheel ? "Volante desconectado" : "Mando desconectado"} · ${p.name}`);
       if (wasInUse && screenRef.current === "playing" && !game.finished) {
         setPause(true);
-        setPadWarning(`Se ha desconectado el mando (${p.name}). Vuelve a conectarlo y pulsa Continuar, o sigue con el teclado.`);
+        setPadWarning(`Se ha desconectado ${p.wheel ? "el volante" : "el mando"} (${p.name}). Vuelve a conectarlo y pulsa Continuar, o sigue con el teclado.`);
       }
     },
   });
@@ -239,6 +241,8 @@ export function App() {
           onPractice={() => openSetup("practice")}
           onCar={() => openSetup(null)}
           onControls={() => setScreen("controls")}
+          onHardware={() => setScreen("hardware")}
+          onDiagnostic={() => setScreen("diagnostic")}
           onHistory={() => {
             setHistory(loadHistory());
             setScreen("history");
@@ -261,6 +265,8 @@ export function App() {
           </div>
         </div>
       )}
+      {screen === "hardware" && <HardwareScreen onBack={() => setScreen("menu")} onDiagnostic={() => setScreen("diagnostic")} />}
+      {screen === "diagnostic" && <DiagnosticScreen onBack={() => setScreen("menu")} onCalibrate={() => setScreen("hardware")} />}
       {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (

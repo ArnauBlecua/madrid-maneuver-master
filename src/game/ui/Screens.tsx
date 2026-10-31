@@ -1,4 +1,4 @@
-import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
 import type { ExamResult } from "../sim/game";
@@ -29,8 +29,14 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
         <div key={p.index} className={`hud-panel flex items-start gap-3 border-l-4 p-3 text-sm ${p.standard ? "border-l-primary" : "border-l-warning"}`}>
           <Gamepad2 className={`h-5 w-5 shrink-0 ${p.standard ? "text-primary" : "text-warning"}`} />
           <div>
-            <div className="font-display text-base font-bold uppercase tracking-wide">Mando conectado · {p.name}</div>
-            {!p.standard && <div className="text-warning">El navegador no reconoce la distribución de este mando: algunos botones o gatillos pueden no funcionar.</div>}
+            <div className="font-display text-base font-bold uppercase tracking-wide">{p.wheel ? "Volante conectado" : "Mando conectado"} · {p.name}</div>
+            {!p.standard && (
+              <div className={p.wheel ? "text-muted-foreground" : "text-warning"}>
+                {p.wheel
+                  ? "Asigna su dirección, pedales y botones en «Volante y pedales»."
+                  : "El navegador no reconoce la distribución de este dispositivo: asígnalo en «Volante y pedales» o algunos controles no funcionarán."}
+              </div>
+            )}
           </div>
         </div>
       ))}
@@ -38,7 +44,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHistory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHistory: () => void }) {
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -69,6 +75,12 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
             <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onHistory}>
               <History className="h-5 w-5" /> Mis resultados
             </button>
+            <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onHardware}>
+              <Disc3 className="h-5 w-5" /> Volante y pedales
+            </button>
+            <button className="btn btn-ghost justify-center px-5 py-3 text-lg" onClick={onDiagnostic}>
+              <Activity className="h-5 w-5" /> Diagnóstico
+            </button>
           </div>
           <PadStatus pads={pads} supported={padSupported} />
         </div>
@@ -81,7 +93,7 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
   );
 }
 
-function Panel({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
+export function Panel({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
   return (
     <div className="menu-backdrop absolute inset-0 overflow-y-auto">
       <div className="mx-auto my-10 max-w-3xl px-6">
@@ -114,7 +126,7 @@ const CONTROLS: [string[], string][] = [
 
 const GEAR_CONTROLS_MANUAL: [string[], string][] = [
   [["Shift"], "Embrague (mantener pisado)"],
-  [["1", "2", "3", "4", "5"], "Primera a quinta"],
+  [["1", "2", "3", "4", "5", "6"], "Primera a sexta (6 solo en caja de 6)"],
   [["0"], "Punto muerto (N)"],
   [["X"], "Marcha atrás (R), con el coche parado"],
   [["K"], "Arrancar el motor si se ha calado"],
@@ -164,6 +176,15 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
         <Choice label="Manual" desc="Embrague (Shift), cinco marchas y marcha atrás. El motor se puede calar." selected={settings.transmission === "manual"} onClick={() => onChange({ ...settings, transmission: "manual" })} />
         <Choice label="Automático" desc="P · R · N · D. Solo acelerar, frenar y girar; las marchas cambian solas." selected={settings.transmission === "automatic"} onClick={() => onChange({ ...settings, transmission: "automatic" })} />
       </div>
+      {settings.transmission === "manual" && (
+        <>
+          <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Caja de cambios</h3>
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
+            <Choice label="5 marchas" desc="La caja habitual en los coches de autoescuela." selected={settings.forwardGears === 5} onClick={() => onChange({ ...settings, forwardGears: 5 })} />
+            <Choice label="6 marchas" desc="Sexta marcha larga para vías rápidas (tecla 6 o posición 6 del cambio en H)." selected={settings.forwardGears === 6} onClick={() => onChange({ ...settings, forwardGears: 6 })} />
+          </div>
+        </>
+      )}
       <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Cámara</h3>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
         <Choice label="Primera persona" desc="Desde el asiento del conductor: volante, cuadro, espejos. Arrastra el ratón para mirar." selected={settings.camera === "first"} onClick={() => onChange({ ...settings, camera: "first" })} />

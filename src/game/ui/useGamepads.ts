@@ -1,7 +1,10 @@
-// Polls the browser Gamepad API once per animation frame and feeds the Game.
+// Polls every hardware provider once per animation frame and feeds the Game through the
+// shared input layer (gamepads, steering wheels, pedals and shifters alike).
 import { useEffect, useRef, useState } from "react";
 import type { Game } from "../sim/game";
-import { isHeld, justPressed, padDisplayName, padFamily, readPad, type PadAction, type PadFamily } from "../input/gamepad";
+import { padFamily, type PadAction, type PadFamily } from "../input/gamepad";
+import { boundDeviceIds, looksLikeWheel, newlyHeld, resolveInput, type RawDevice } from "../input/hardware";
+import { gamepadApiProvider, getHardwareConfig, listDevices } from "./hardwareStore";
 
 export interface PadInfo {
   index: number;
@@ -9,6 +12,7 @@ export interface PadInfo {
   name: string;
   family: PadFamily;
   standard: boolean;
+  wheel: boolean;
 }
 
 interface Options {
@@ -19,11 +23,20 @@ interface Options {
   onDisconnect: (p: PadInfo, wasInUse: boolean) => void;
 }
 
-export const gamepadSupported = () => typeof navigator !== "undefined" && typeof navigator.getGamepads === "function";
+export const gamepadSupported = () => gamepadApiProvider.available();
 
-function info(g: Gamepad): PadInfo {
-  return { index: g.index, id: g.id, name: padDisplayName(g.id), family: padFamily(g.id), standard: g.mapping === "standard" };
+function info(d: RawDevice): PadInfo {
+  return {
+    index: d.index,
+    id: d.id,
+    name: d.name,
+    family: padFamily(d.id),
+    standard: d.mapping === "standard",
+    wheel: looksLikeWheel(d.id) || boundDeviceIds(getHardwareConfig()).has(d.id),
+  };
 }
+
+const keyOf = (d: { id: string; index: number }) => `${d.index}|${d.id}`;
 
 export function useGamepads({ game, playing, onAction, onConnect, onDisconnect }: Options) {
   const [pads, setPads] = useState<PadInfo[]>([]);
@@ -32,79 +45,73 @@ export function useGamepads({ game, playing, onAction, onConnect, onDisconnect }
 
   useEffect(() => {
     if (!gamepadSupported()) return;
-    const known = new Map<number, PadInfo>();
-    let prev: boolean[] = [];
-    let activeIndex: number | null = null;
+    const known = new Map<string, PadInfo>();
+    let prevHeld = new Set<PadAction>();
+    const inUse = new Set<string>();
     let raf = 0;
 
     const clearPad = () => {
       game.pad = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
     };
 
-    const sync = (list: (Gamepad | null)[]) => {
-      const seen = new Set<number>();
+    const sync = (devices: RawDevice[]) => {
+      const seen = new Set<string>();
       let changed = false;
-      for (const g of list) {
-        if (!g || !g.connected) continue;
-        seen.add(g.index);
-        if (!known.has(g.index)) {
-          const p = info(g);
-          known.set(g.index, p);
+      for (const d of devices) {
+        const k = keyOf(d);
+        seen.add(k);
+        if (!known.has(k)) {
+          const p = info(d);
+          known.set(k, p);
           changed = true;
           cb.current.onConnect(p);
         }
       }
-      for (const [idx, p] of [...known]) {
-        if (!seen.has(idx)) {
-          known.delete(idx);
-          changed = true;
-          const wasInUse = idx === activeIndex;
-          if (wasInUse) {
-            activeIndex = null;
-            prev = [];
-            clearPad();
-          }
-          cb.current.onDisconnect(p, wasInUse);
+      for (const [k, p] of [...known]) {
+        if (seen.has(k)) continue;
+        known.delete(k);
+        changed = true;
+        const wasInUse = inUse.delete(k);
+        if (wasInUse) {
+          prevHeld = new Set();
+          clearPad();
         }
+        cb.current.onDisconnect(p, wasInUse);
       }
       if (changed) setPads([...known.values()]);
     };
 
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      const list = navigator.getGamepads();
-      sync(list);
-      // prefer a pad with the standard layout
-      const candidates = list.filter((g): g is Gamepad => !!g && g.connected);
-      const pad = candidates.find((g) => g.mapping === "standard") ?? candidates[0];
-      if (!pad) return;
-      const s = readPad(pad);
-      const live = cb.current.playing();
-      const actions = justPressed(prev, s.pressed);
-      prev = s.pressed;
-      // any real input marks this pad as the one in use
-      if (s.throttle > 0 || s.brake > 0 || s.steer !== 0 || actions.length) activeIndex = pad.index;
-      if (!live) {
-        if (actions.includes("pause")) cb.current.onAction("pause");
+      const devices = listDevices();
+      sync(devices);
+      if (!devices.length) return;
+      const cfg = getHardwareConfig();
+      const r = resolveInput(devices, cfg);
+      const actions = newlyHeld(prevHeld, r.held);
+      prevHeld = r.held;
+
+      // remember which devices are actually driving, so unplugging them pauses safely
+      const i = r.input;
+      if (r.wheelActive) {
+        const ids = boundDeviceIds(cfg);
+        for (const d of devices) if (ids.has(d.id)) inUse.add(keyOf(d));
+      }
+      if (r.padIndex !== null && (i.throttle > 0 || i.brake > 0 || i.steer !== 0 || actions.length)) {
+        const d = devices.find((x) => x.index === r.padIndex);
+        if (d) inUse.add(keyOf(d));
+      }
+
+      if (!cb.current.playing() || game.paused) {
         clearPad();
+        if (actions.includes("pause")) cb.current.onAction("pause");
         return;
       }
-      if (game.paused) {
-        clearPad();
-        if (actions.includes("pause")) cb.current.onAction("pause");
-        return;
-      }
-      game.pad = {
-        steer: s.steer,
-        throttle: s.throttle,
-        brake: s.brake,
-        clutch: isHeld(s.pressed, "clutch"),
-        handbrake: isHeld(s.pressed, "handbrake"),
-      };
+      game.pad = i;
       for (const a of actions) cb.current.onAction(a);
     };
 
-    const onEvt = () => sync(navigator.getGamepads());
+    const onEvt = () => sync(listDevices());
     window.addEventListener("gamepadconnected", onEvt);
     window.addEventListener("gamepaddisconnected", onEvt);
     raf = requestAnimationFrame(loop);

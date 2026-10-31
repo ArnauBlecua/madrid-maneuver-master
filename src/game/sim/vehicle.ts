@@ -14,7 +14,8 @@ export const CAR = {
   MAX_STEER: 0.62, // rad
   STEER_RATE: 2.4, // rad/s while holding a key
   STEER_RETURN: 3.5, // rad/s self-centering
-  STEER_SPEED_REF: 14, // steering lock shrinks with speed
+  STEER_SPEED_REF: 14, // steering lock shrinks with speed (keyboard / pads only)
+  WHEEL_STEER_RATE: 9, // rad/s road-wheel slew when a physical steering wheel drives the car
   REVERSE_DELAY: 0.3, // s of holding brake at a standstill before reverse engages
   HALF_LEN: 2.1,
   HALF_WID: 0.9,
@@ -38,6 +39,8 @@ export interface DriveInput {
   handbrake: boolean;
   /** When set, a powertrain supplies the drive acceleration and `brake` is a pure service brake. */
   engine?: number;
+  /** Steering wheel hardware: steer is an absolute wheel position, no speed-based lock reduction. */
+  steerAbsolute?: boolean;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -47,9 +50,9 @@ export function makeCar(x: number, z: number, yaw: number): CarState {
 }
 
 export function stepCar(c: CarState, inp: DriveInput, dt: number) {
-  const sf = 1 / (1 + Math.abs(c.speed) / CAR.STEER_SPEED_REF);
+  const sf = inp.steerAbsolute ? 1 : 1 / (1 + Math.abs(c.speed) / CAR.STEER_SPEED_REF);
   const target = clamp(inp.steer, -1, 1) * CAR.MAX_STEER * sf;
-  const rate = inp.steer === 0 ? CAR.STEER_RETURN : CAR.STEER_RATE;
+  const rate = inp.steerAbsolute ? CAR.WHEEL_STEER_RATE : inp.steer === 0 ? CAR.STEER_RETURN : CAR.STEER_RATE;
   c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
 
   const powered = inp.engine !== undefined;
