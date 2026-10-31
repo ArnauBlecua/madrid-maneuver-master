@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef } from "react";
-import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound } from "lucide-react";
+import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound, Lightbulb, TriangleAlert } from "lucide-react";
 import { GEARBOX, clutchEngagement } from "../sim/transmission";
 import type { Game } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
@@ -282,9 +282,11 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
         <div className="flex flex-col items-center gap-2">
           <LimitSign limit={game.speedLimit} />
           <div className="hud-panel flex items-center gap-1 px-2 py-1">
-            <ArrowBigLeft className={`h-7 w-7 ${game.indicator === "left" ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
-            <CircleParking className={`h-6 w-6 ${game.keys.space ? "text-destructive" : "text-muted"}`} />
-            <ArrowBigRight className={`h-7 w-7 ${game.indicator === "right" ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
+            <ArrowBigLeft className={`h-7 w-7 ${game.indicator === "left" || game.hazard ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
+            <CircleParking className={`h-6 w-6 ${game.handbrakeOn ? "text-destructive" : "text-muted"}`} />
+            <Lightbulb className={`h-5 w-5 ${game.headlights ? "text-primary" : "text-muted"}`} aria-label="Luces" />
+            <TriangleAlert className={`h-5 w-5 ${game.hazard ? "animate-blink text-destructive" : "text-muted"}`} aria-label="Emergencia" />
+            <ArrowBigRight className={`h-7 w-7 ${game.indicator === "right" || game.hazard ? "animate-blink fill-primary text-primary" : "text-muted"}`} />
           </div>
         </div>
         <div className="hud-panel flex flex-col items-center p-1">

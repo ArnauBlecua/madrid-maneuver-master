@@ -3,6 +3,8 @@ import { Game, type ExamResult } from "../sim/game";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
+import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
+import type { PadAction } from "../input/gamepad";
 import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
 type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results";
@@ -36,6 +38,9 @@ export function App() {
   const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third" });
   const [pending, setPending] = useState<PlayMode | null>(null);
   const [result, setResult] = useState<{ r: ExamResult; prev: HistoryEntry | null } | null>(null);
+  const [padWarning, setPadWarning] = useState<string | null>(null);
+  const [padToast, setPadToast] = useState<string | null>(null);
+  const [padOk, setPadOk] = useState(false);
   const screenRef = useRef(screen);
   screenRef.current = screen;
 
@@ -89,6 +94,48 @@ export function App() {
     });
   }, [game]);
 
+  const onPadAction = useCallback(
+    (a: PadAction) => {
+      if (a === "pause") {
+        setPause(!game.paused);
+        if (game.paused === false) setPadWarning(null);
+        return;
+      }
+      if (a === "shiftUp") game.shiftUp();
+      else if (a === "shiftDown") game.shiftDown();
+      else if (a === "camera") toggleCamera();
+      else if (a === "indicatorLeft") game.toggleIndicator("left");
+      else if (a === "indicatorRight") game.toggleIndicator("right");
+      else if (a === "headlights") game.toggleHeadlights();
+      else if (a === "hazard") game.toggleHazard();
+    },
+    [game, setPause, toggleCamera],
+  );
+
+  const showToast = useCallback((t: string) => {
+    setPadToast(t);
+    window.setTimeout(() => setPadToast((cur) => (cur === t ? null : cur)), 4000);
+  }, []);
+
+  const pads = useGamepads({
+    game,
+    playing: () => screenRef.current === "playing",
+    onAction: onPadAction,
+    onConnect: (p: PadInfo) => {
+      showToast(`Mando conectado · ${p.name}`);
+      setPadWarning(null);
+    },
+    onDisconnect: (p: PadInfo, wasInUse: boolean) => {
+      showToast(`Mando desconectado · ${p.name}`);
+      if (wasInUse && screenRef.current === "playing" && !game.finished) {
+        setPause(true);
+        setPadWarning(`Se ha desconectado el mando (${p.name}). Vuelve a conectarlo y pulsa Continuar, o sigue con el teclado.`);
+      }
+    },
+  });
+
+  useEffect(() => setPadOk(gamepadSupported()), []);
+
   const toMenu = useCallback(() => {
     game.start("menu");
     setPause(false);
@@ -116,6 +163,8 @@ export function App() {
       }
       if (e.code === "KeyP") game.select("P");
       else if (e.code === "KeyK") game.restartEngine();
+      else if (e.code === "KeyL") game.toggleHeadlights();
+      else if (e.code === "KeyH") game.toggleHazard();
       else if (e.code === "KeyQ") game.toggleIndicator("left");
       else if (e.code === "KeyE") game.toggleIndicator("right");
       else if (e.code === "KeyC") toggleCamera();
@@ -145,7 +194,7 @@ export function App() {
   useEffect(() => {
     let last = false;
     const id = window.setInterval(() => {
-      if (game.indicator === "none" || game.paused || screenRef.current !== "playing") return;
+      if ((game.indicator === "none" && !game.hazard) || game.paused || screenRef.current !== "playing") return;
       const on = game.t % 0.75 < 0.375;
       if (on !== last) tick(on);
       last = on;
@@ -165,7 +214,11 @@ export function App() {
       {screen === "playing" && paused && (
         <PauseMenu
           exam={game.mode === "exam"}
-          onResume={() => setPause(false)}
+          warning={padWarning}
+          onResume={() => {
+            setPadWarning(null);
+            setPause(false);
+          }}
           onRestart={() => {
             game.restart();
             setPause(false);
@@ -180,6 +233,8 @@ export function App() {
       {screen === "menu" && (
         <MainMenu
           settings={settings}
+          pads={pads}
+          padSupported={padOk}
           onExam={() => openSetup("exam")}
           onPractice={() => openSetup("practice")}
           onCar={() => openSetup(null)}
@@ -199,7 +254,14 @@ export function App() {
           onBack={() => setScreen("menu")}
         />
       )}
-      {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} />}
+      {padToast && (
+        <div className="pointer-events-none absolute bottom-24 left-1/2 z-50 -translate-x-1/2">
+          <div className="hud-panel animate-slide-in flex items-center gap-2 border-l-4 border-l-primary px-5 py-2.5 font-display text-lg font-bold uppercase tracking-wide">
+            {padToast}
+          </div>
+        </div>
+      )}
+      {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (
         <ResultsScreen result={result.r} previous={result.prev} onRetry={() => start("exam", settings)} onMenu={toMenu} />

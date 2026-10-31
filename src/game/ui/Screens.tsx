@@ -1,4 +1,6 @@
-import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check } from "lucide-react";
+import { ClipboardCheck, Car, Keyboard, History, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert } from "lucide-react";
+import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
+import type { PadInfo } from "./useGamepads";
 import type { ExamResult } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
 import { clearHistory, fmtTime, type HistoryEntry, type Settings } from "./services";
@@ -6,7 +8,37 @@ import { clearHistory, fmtTime, type HistoryEntry, type Settings } from "./servi
 const TRANSMISSION_LABEL = { manual: "Manual", automatic: "Automático" } as const;
 const CAMERA_LABEL = { first: "Primera persona", third: "Tercera persona" } as const;
 
-export function MainMenu({ settings, onExam, onPractice, onCar, onControls, onHistory }: { settings: Settings; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHistory: () => void }) {
+export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boolean }) {
+  if (!supported)
+    return (
+      <div className="hud-panel flex items-start gap-3 border-l-4 border-l-warning p-3 text-sm">
+        <TriangleAlert className="h-5 w-5 shrink-0 text-warning" />
+        <span>Este navegador no permite usar mandos. Prueba con Chrome, Edge o Firefox actualizados.</span>
+      </div>
+    );
+  if (pads.length === 0)
+    return (
+      <div className="hud-panel flex items-center gap-3 p-3 text-sm text-muted-foreground">
+        <Gamepad2 className="h-5 w-5 shrink-0" />
+        <span>Ningún mando detectado. Conecta un mando PlayStation o Xbox y pulsa cualquier botón.</span>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      {pads.map((p) => (
+        <div key={p.index} className={`hud-panel flex items-start gap-3 border-l-4 p-3 text-sm ${p.standard ? "border-l-primary" : "border-l-warning"}`}>
+          <Gamepad2 className={`h-5 w-5 shrink-0 ${p.standard ? "text-primary" : "text-warning"}`} />
+          <div>
+            <div className="font-display text-base font-bold uppercase tracking-wide">Mando conectado · {p.name}</div>
+            {!p.standard && <div className="text-warning">El navegador no reconoce la distribución de este mando: algunos botones o gatillos pueden no funcionar.</div>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHistory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHistory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -38,6 +70,7 @@ export function MainMenu({ settings, onExam, onPractice, onCar, onControls, onHi
               <History className="h-5 w-5" /> Mis resultados
             </button>
           </div>
+          <PadStatus pads={pads} supported={padSupported} />
         </div>
         <p className="mt-8 max-w-md text-sm text-muted-foreground">
           Examen práctico del permiso B: circulación por la derecha, semáforos, STOP, rotondas, pasos de peatones y
@@ -71,6 +104,8 @@ const CONTROLS: [string[], string][] = [
   [["Q"], "Intermitente izquierdo"],
   [["E"], "Intermitente derecho"],
   [["Espacio"], "Freno de mano"],
+  [["L"], "Luces"],
+  [["H"], "Luces de emergencia"],
   [["C"], "Cambiar cámara (primera / tercera persona)"],
   [["Ratón"], "Arrastrar para mirar alrededor (primera persona)"],
   [["R"], "Reiniciar examen"],
@@ -151,9 +186,28 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
 }
 
 
-export function ControlsScreen({ onBack }: { onBack: () => void }) {
+const PAD_ROWS: [string, string][] = [
+  ["Joystick izquierdo", "Dirección (analógica)"],
+  ["R2 / RT", "Acelerar (analógico)"],
+  ["L2 / LT", "Frenar (analógico)"],
+];
+const PAD_ACTION_LABEL: Record<PadAction, string> = {
+  clutch: "Embrague (manual)",
+  shiftUp: "Subir marcha",
+  shiftDown: "Bajar marcha",
+  camera: "Cambiar cámara",
+  handbrake: "Freno de mano",
+  indicatorLeft: "Intermitente izquierdo",
+  indicatorRight: "Intermitente derecho",
+  headlights: "Luces",
+  hazard: "Luces de emergencia",
+  pause: "Pausa",
+};
+
+export function ControlsScreen({ onBack, pads, padSupported }: { onBack: () => void; pads: PadInfo[]; padSupported: boolean }) {
   return (
     <Panel title="Controles" onBack={onBack}>
+      <h3 className="mb-2 font-display text-2xl font-bold uppercase">Teclado</h3>
 
       <div className="hud-panel divide-y divide-border">
         {CONTROLS.map(([keys, label]) => (
@@ -182,6 +236,38 @@ export function ControlsScreen({ onBack }: { onBack: () => void }) {
           <p className="px-5 py-3 text-sm text-muted-foreground">Las marchas suben y bajan solas. Pulsa W para salir de P.</p>
         </div>
       </div>
+      <h3 className="mb-2 mt-10 font-display text-2xl font-bold uppercase">Mando PlayStation / Xbox</h3>
+      <PadStatus pads={pads} supported={padSupported} />
+      <div className="hud-panel mt-3 overflow-hidden">
+        <table className="w-full text-left">
+          <thead className="font-display text-xs uppercase tracking-widest text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className="px-5 py-3">Acción</th>
+              <th className="px-5 py-3">PlayStation</th>
+              <th className="px-5 py-3">Xbox</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PAD_ROWS.map(([ctl, label]) => (
+              <tr key={label} className="border-b border-border/50">
+                <td className="px-5 py-2.5">{label}</td>
+                <td className="px-5 py-2.5" colSpan={2}><span className="kbd">{ctl}</span></td>
+              </tr>
+            ))}
+            {(Object.keys(DEFAULT_BINDINGS) as PadAction[]).map((a) => (
+              <tr key={a} className="border-b border-border/50 last:border-0">
+                <td className="px-5 py-2.5">{PAD_ACTION_LABEL[a]}</td>
+                <td className="px-5 py-2.5"><span className="kbd">{BUTTON_LABELS.playstation[DEFAULT_BINDINGS[a]]}</span></td>
+                <td className="px-5 py-2.5"><span className="kbd">{BUTTON_LABELS.xbox[DEFAULT_BINDINGS[a]]}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Con el mando, las marchas se cambian en secuencia: manual R · N · 1-5 (pisa el embrague con L1 / LB), automático P · R · N · D.
+        La personalización de botones, la calibración y los volantes llegarán en próximas fases.
+      </p>
       <div className="mt-4 hud-panel p-5 text-muted-foreground">
         <span className="font-display font-bold uppercase text-foreground">Cómo salir con el manual: </span>
         pisa el embrague (mantén Shift), mete primera (1), mantén W y suelta Shift. Si sueltas el embrague sin dar gas, el motor
@@ -366,11 +452,17 @@ export function ResultsScreen({ result, previous, onRetry, onMenu }: { result: E
   );
 }
 
-export function PauseMenu({ exam, onResume, onRestart, onFinish, onMenu }: { exam: boolean; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void }) {
+export function PauseMenu({ exam, warning, onResume, onRestart, onFinish, onMenu }: { exam: boolean; warning?: string | null; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-sm">
       <div className="hud-panel flex w-80 flex-col gap-3 p-6">
         <h2 className="mb-2 text-center font-display text-4xl font-extrabold uppercase">Pausa</h2>
+        {warning && (
+          <div className="flex items-start gap-2 rounded-md border border-warning/60 bg-warning/10 p-3 text-sm">
+            <TriangleAlert className="h-5 w-5 shrink-0 text-warning" />
+            <span>{warning}</span>
+          </div>
+        )}
         <button className="btn btn-primary justify-center py-3 text-lg" onClick={onResume}>Continuar</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onRestart}>{exam ? "Reiniciar examen" : "Reiniciar"}</button>
         {exam && <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onFinish}>Terminar examen</button>}
