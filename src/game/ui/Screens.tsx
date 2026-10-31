@@ -196,7 +196,7 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
           <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Zona</h3>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             <Choice label="Sant Cugat · Centro" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Calles reales del centro de Sant Cugat del Vallès: Rambla del Celler, Rius i Taulet, Cerdanyola, Pl. d'Octavià…"} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
-            <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en batería." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
+            <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en línea." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
             <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
             <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
           </div>
@@ -204,7 +204,7 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
             <p className="mt-3 text-sm text-muted-foreground">
               Trazado, sentidos de circulación, semáforos, STOP y pasos de peatones según OpenStreetMap. Las alturas de los edificios, los
               tiempos de semáforo y los límites de velocidad no señalizados en el mapa (30 km/h en calles de un carril por sentido) son
-              simulados. {MAP_ATTRIBUTION}.
+              simulados.{mode === "exam" ? " El recorrido de examen está generado sobre calles reales; no es un recorrido oficial de la DGT." : ""} {MAP_ATTRIBUTION}.
             </p>
           )}
           <div className="mt-8" />
