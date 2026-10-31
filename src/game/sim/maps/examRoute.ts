@@ -108,9 +108,44 @@ function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
   return { length: polyLen(pts), roundabouts, lights, stops, turns };
 }
 
+/** Shortest edge sequence from after `from` into `goal`, without U-turns and never using `banned` edges. */
+export function routeAvoiding(net: RoadNetwork, from: number, goal: number, banned: Set<number>): number[] | null {
+  const dist = new Map<number, number>([[from, 0]]);
+  const prev = new Map<number, number>();
+  const open: [number, number][] = [[0, from]];
+  while (open.length) {
+    let bi = 0;
+    for (let k = 1; k < open.length; k++) if (open[k]![0] < open[bi]![0]) bi = k;
+    const [d, eid] = open[bi]!;
+    open.splice(bi, 1);
+    if (d > (dist.get(eid) ?? Infinity)) continue;
+    const e = net.edges[eid]!;
+    for (const nid of net.outEdges[e.to]!) {
+      if (nid === e.rev) continue;
+      if (nid === goal) {
+        const seq: number[] = [];
+        let cur = eid;
+        while (cur !== from) {
+          seq.push(cur);
+          cur = prev.get(cur)!;
+        }
+        return seq.reverse();
+      }
+      if (banned.has(nid)) continue;
+      const n = net.edges[nid]!;
+      if (!net.scc.has(n.to)) continue;
+      const nd = d + n.len;
+      if (nd < (dist.get(nid) ?? Infinity)) {
+        dist.set(nid, nd);
+        prev.set(nid, eid);
+        open.push([nd, nid]);
+      }
+    }
+  }
+  return null;
+}
+
 /** Builds the deterministic Sant Cugat itinerary: start edge → 3 main streets → a calm street to pull over. */
-export const DIAG: Record<string, number> = {};
-const d = (k: string) => (DIAG[k] = (DIAG[k] ?? 0) + 1);
 export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[]; features: ExamFeatures } | null {
   const rng = mulberry32(seed);
   const usable = (e: Edge) => net.scc.has(e.from) && net.scc.has(e.to) && !e.road.roundabout;
@@ -135,9 +170,18 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     for (const g of goals) {
       const last = edges[edges.length - 1]!;
       if (g === last) continue;
-      const mid = net.routeBack(last, g);
+      const banned = new Set<number>();
+      for (const id of edges) {
+        banned.add(id);
+        const r = net.edges[id]!.rev;
+        if (r >= 0) banned.add(r);
+      }
+      if (banned.has(g)) {
+        ok = false;
+        break;
+      }
+      const mid = routeAvoiding(net, last, g, banned);
       if (!mid) {
-        d("noroute");
         ok = false;
         break;
       }
@@ -145,12 +189,12 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     }
     if (!ok) continue;
     // drive every street segment only once, and never straight back the way we came
-    if (new Set(edges).size !== edges.length) { d('dup'); continue; }
+    if (new Set(edges).size !== edges.length) continue;
     const rp = routePoints(net, edges);
-    if (revisits(rp)) { d('rev'); continue; } if (hasUTurn(net, rp)) { d('u'); continue; }
+    if (revisits(rp) || hasUTurn(net, rp)) continue;
     const f = countFeatures(net, edges);
-    if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) { d('len' + Math.round(f.length/500)); continue; }
-    if (f.roundabouts < 1 || f.turns < 5) { d('feat'); continue; }
+    if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) continue;
+    if (f.roundabouts < 1 || f.turns < 5) continue;
     const score =
       f.roundabouts * 2 + Math.min(f.lights, 3) + Math.min(f.stops, 2) * 2 + Math.min(f.turns, 10) * 0.3 - Math.max(0, f.turns - 12) * 0.5 -
       Math.abs(f.length - EXAM_TARGET.idealLength) / 600;
