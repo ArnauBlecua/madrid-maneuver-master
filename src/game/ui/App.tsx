@@ -5,6 +5,7 @@ import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
 import { CoachScreen } from "./CoachScreen";
+import { TheoryScreen } from "./TheoryScreen";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
@@ -13,7 +14,7 @@ import { getControls, onControls } from "./controlsStore";
 import { ControlSettingsScreen } from "./ControlSettingsScreen";
 import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
-type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach" | "settings";
+type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach" | "settings" | "theory";
 type PlayMode = "exam" | "practice";
 
 const HELD_KEYS: Partial<Record<KeyAction, "up" | "down" | "left" | "right" | "space" | "clutch">> = {
@@ -287,6 +288,7 @@ export function App() {
             setScreen("history");
           }}
           onCoach={openCoach}
+          onTheory={() => setScreen("theory")}
         />
       )}
       {screen === "setup" && (
@@ -309,6 +311,7 @@ export function App() {
       {screen === "diagnostic" && <DiagnosticScreen onBack={() => setScreen("menu")} onCalibrate={() => setScreen("hardware")} />}
       {screen === "controls" && <ControlsScreen onBack={() => setScreen("menu")} pads={pads} padSupported={padOk} onSettings={() => openControlSettings("controls")} />}
       {screen === "settings" && <ControlSettingsScreen pads={pads} padSupported={padOk} onBack={() => setScreen(settingsFrom)} onWheel={() => setScreen("hardware")} />}
+      {screen === "theory" && <TheoryScreen onBack={() => setScreen("menu")} />}
       {screen === "coach" && <CoachScreen history={history} onBack={() => setScreen("menu")} onPractice={() => openSetup("practice")} onExam={() => openSetup("exam")} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (
