@@ -98,7 +98,7 @@ export function buildMarkings(): { rects: PaintRect[]; texts: RoadText[] } {
         rects.push(r.vertical ? { x: r.cx, z: r.cz, w: RW - 0.3, l: 0.45, rot: 0 } : { x: r.cx, z: r.cz, w: 0.45, l: RW - 0.3, rot: 0 });
         if (j.type === "stop") {
           const a = ARM_VEC[arm];
-          texts.push({ text: "STOP", x: r.cx + a.x * 3.5, z: r.cz + a.z * 3.5, rot: Math.atan2(-r.t.x, -r.t.z) + Math.PI });
+          texts.push({ text: "STOP", x: r.cx + a.x * 3.5, z: r.cz + a.z * 3.5, rot: Math.atan2(-r.t.x, -r.t.z) });
         }
       }
     }
