@@ -1,0 +1,23 @@
+# Railways and bus stops for Sant Cugat (Overpass API JSON -> santcugat-extra.json).
+# Inputs: rail.json  = way["railway"~"^(rail|light_rail|subway|narrow_gauge)$"](bbox); out geom tags;
+#         bus.json   = node["highway"="bus_stop"](bbox); out body;
+# bbox = 41.4590,2.0560,41.4912,2.0990 (same as extract_osm.py.txt)
+import json, math
+LAT0,LON0=41.47357,2.08580
+KX=math.cos(math.radians(LAT0))*111320; KZ=110574
+def P(lat,lon): return [round((lon-LON0)*KX,1), round(-(lat-LAT0)*KZ,1)]
+rails=[]
+for e in json.load(open('rail.json'))['elements']:
+    tg=e.get('tags',{})
+    if tg.get('service') in ('siding','spur','yard'): continue
+    pts=[]
+    for g in e.get('geometry',[]): pts+=P(g['lat'],g['lon'])
+    if len(pts)<4: continue
+    t=1 if tg.get('tunnel') in ('yes','building_passage') or tg.get('layer','0').startswith('-') else (2 if tg.get('bridge') else 0)
+    rails.append(dict(p=pts,t=t))
+stops=[]
+for e in json.load(open('bus.json'))['elements']:
+    stops.append(P(e['lat'],e['lon'])+[e.get('tags',{}).get('name','')])
+s=json.dumps(dict(attribution='© OpenStreetMap contributors (ODbL)',rails=rails,busStops=stops),separators=(',',':'),ensure_ascii=False)
+open('santcugat-extra.json','w').write(s)
+print(len(s)//1024,'KB',len(rails),'rails',len(stops),'stops')
