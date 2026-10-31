@@ -106,7 +106,7 @@ export function santCugatMap(): WorldMap {
   const ringAt = (x: number, z: number) => net.onRoundabout(x, z);
   santCugat = {
     id: "santcugat",
-    name: "Sant Cugat del Vallès — Centro",
+    name: "Sant Cugat del Vallès y autopistas",
     start: net.start,
     surfaceAt: (x, z) => net.surfaceAt(x, z),
     expectedDir: (x, z) => net.expectedDir(x, z),
