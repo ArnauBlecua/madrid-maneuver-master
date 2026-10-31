@@ -18,10 +18,11 @@ import {
   type Vec2,
 } from "../world";
 import { buildLoops, circuitAIEnv, type AIEnv, type Path } from "../traffic";
-import { RoadNetwork, type NetJunction, type RawMap, type StopLine } from "./network";
+import { RoadNetwork, type NetJunction, type ParkedCar, type RawExtra, type RawMap, type StopLine } from "./network";
 import { EXAM_ROUTE, type Leg } from "../route";
 import { santCugatExam } from "./examRoute";
 import santCugatRaw from "./santcugat.json";
+import santCugatExtra from "./santcugat-extra.json";
 
 export type MapId = "circuito" | "santcugat";
 
@@ -30,22 +31,30 @@ export interface LightPostDef {
   group: LightGroup;
   x: number;
   z: number;
+  y?: number;
   rotY: number;
 }
 
+// Queries take an optional height `y` (the asker's level). The flat grid circuit ignores it.
 export interface WorldMap {
   id: MapId;
   name: string;
   start: { x: number; z: number; yaw: number };
-  surfaceAt(x: number, z: number): Surface;
-  expectedDir(x: number, z: number): Vec2 | null;
-  speedLimitAt(x: number, z: number): number;
-  locationName(x: number, z: number): string;
+  surfaceAt(x: number, z: number, y?: number): Surface;
+  expectedDir(x: number, z: number, y?: number): Vec2 | null;
+  speedLimitAt(x: number, z: number, y?: number): number;
+  locationName(x: number, z: number, y?: number): string;
   /** True on a roundabout carriageway (yield on entry, indicate on exit, counter-clockwise). */
-  ringAt(x: number, z: number): boolean;
+  ringAt(x: number, z: number, y?: number): boolean;
   obstacles: AABB[];
   /** Extra collision against non-box walls (real building footprints). */
-  pushOut?: (x: number, z: number, R: number) => Vec2 | null;
+  pushOut?: (x: number, z: number, R: number, y?: number) => Vec2 | null;
+  /** Road surface height under a point, keeping the level closest to `hint` (absent = flat map). */
+  heightAt?: (x: number, z: number, hint: number) => number;
+  /** Parapets / tunnel walls off ground level. */
+  levelPush?: (x: number, z: number, R: number, y: number) => Vec2 | null;
+  /** Parked cars along the kerbs (static obstacles). */
+  parked: ParkedCar[];
   /** Zebra crossings that have pedestrians. */
   crossings: Crossing[];
   lightPosts: LightPostDef[];
@@ -55,13 +64,13 @@ export interface WorldMap {
   aiEnv: AIEnv;
   /** Real-network rule data (null on the grid circuit, which uses its own junction boxes). */
   stopLines: StopLine[] | null;
-  junctionAt?: (x: number, z: number) => NetJunction | null;
+  junctionAt?: (x: number, z: number, y?: number) => NetJunction | null;
   /** Real road network (pavement pedestrians walk on it); absent on the grid circuit. */
   network?: RoadNetwork;
   /** Exam itinerary (null when the area has none). */
   examRoute: () => Leg[] | null;
   /** Distance from a point to the right-hand kerb for a car heading `yaw` (real maps; for pulling over). */
-  kerbGap?: (x: number, z: number, yaw: number) => number | null;
+  kerbGap?: (x: number, z: number, yaw: number, y?: number) => number | null;
 }
 
 let circuit: WorldMap | null = null;
@@ -78,6 +87,7 @@ export function circuitMap(): WorldMap {
     locationName,
     ringAt: (x, z) => Math.hypot(x, z) < R_OUT,
     obstacles: getObstacles(),
+    parked: [],
     crossings: CROSSINGS,
     lightPosts: getLightPosts().map((p) => ({ junction: p.junction, group: armGroup(p.junction, p.arm), x: p.x, z: p.z, rotY: p.rotY })),
     loops: () => (loops ??= buildLoops()),
@@ -98,22 +108,25 @@ export function circuitMap(): WorldMap {
 
 let network: RoadNetwork | null = null;
 export function santCugatNetwork(): RoadNetwork {
-  return (network ??= new RoadNetwork(santCugatRaw as unknown as RawMap));
+  return (network ??= new RoadNetwork(santCugatRaw as unknown as RawMap, santCugatExtra as unknown as RawExtra));
 }
 
 let santCugat: WorldMap | null = null;
 export function santCugatMap(): WorldMap {
   if (santCugat) return santCugat;
   const net = santCugatNetwork();
-  const ringAt = (x: number, z: number) => net.onRoundabout(x, z);
+  const ringAt = (x: number, z: number, y?: number) => net.onRoundabout(x, z, y);
+  // keep the exam's pull-over spot free of parked cars
+  const exam = santCugatExam(net);
+  const pull = exam?.legs.find((l) => l.pullOver)?.target;
   santCugat = {
     id: "santcugat",
     name: "Sant Cugat del Vallès y autopistas",
     start: net.start,
-    surfaceAt: (x, z) => net.surfaceAt(x, z),
-    expectedDir: (x, z) => net.expectedDir(x, z),
-    speedLimitAt: (x, z) => net.speedLimitAt(x, z),
-    locationName: (x, z) => net.locationName(x, z),
+    surfaceAt: (x, z, y) => net.surfaceAt(x, z, y),
+    expectedDir: (x, z, y) => net.expectedDir(x, z, y),
+    speedLimitAt: (x, z, y) => net.speedLimitAt(x, z, y),
+    locationName: (x, z, y) => net.locationName(x, z, y),
     ringAt,
     obstacles: [
       ...net.barriers,
@@ -121,9 +134,13 @@ export function santCugatMap(): WorldMap {
       ...net.lightPosts.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
       ...net.lamps.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
       ...net.streetTrees.map((t) => ({ x0: t.x - 0.3, x1: t.x + 0.3, z0: t.z - 0.3, z1: t.z + 0.3 })),
+      ...net.busStops.map((b) => ({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.9, z1: b.z + 0.9 })),
     ],
     network: net,
-    pushOut: (x, z, R) => net.pushOut(x, z, R),
+    pushOut: (x, z, R, y) => net.pushOut(x, z, R, y),
+    heightAt: (x, z, hint) => net.heightAt(x, z, hint),
+    levelPush: (x, z, R, y) => net.levelPush(x, z, R, y),
+    parked: net.parkedCars(pull ? [pull] : []),
     crossings: net.pedCrossings,
     lightPosts: net.lightPosts,
     loops: () => net.buildLoops(),
@@ -137,11 +154,11 @@ export function santCugatMap(): WorldMap {
       });
       return out;
     },
-    aiEnv: { limitAt: (x, z) => net.speedLimitAt(x, z), ringAt },
+    aiEnv: { limitAt: (x, z, y) => net.speedLimitAt(x, z, y), ringAt },
     stopLines: net.stopLines,
-    junctionAt: (x, z) => net.junctionAt(x, z),
-    examRoute: () => santCugatExam(net)?.legs ?? null,
-    kerbGap: (x, z, yaw) => net.kerbGap(x, z, yaw),
+    junctionAt: (x, z, y) => net.junctionAt(x, z, 0, y),
+    examRoute: () => exam?.legs ?? null,
+    kerbGap: (x, z, yaw, y) => net.kerbGap(x, z, yaw, y),
   };
   return santCugat;
 }
