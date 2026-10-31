@@ -710,8 +710,9 @@ export class Game {
     // Hitting pedestrians
     if (rs.pedCd <= 0) {
       const circles = carCircles(c.x, c.z, c.yaw);
-      for (const p of [...this.peds, ...this.walkers] as { x: number; z: number }[]) {
-        if (circles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < CAR.CIRCLE_R + 0.35) && speedAbs > 0.3) {
+      const hit = (q: { x: number; z: number }) => circles.some((k) => Math.hypot(k.x - q.x, k.z - q.z) < CAR.CIRCLE_R + 0.35) && speedAbs > 0.3;
+      for (const p of this.peds) {
+        if (hit(p)) {
           this.addViolation("atropello", "Contacto con un peatón");
           rs.pedCd = 4;
           p.state = "wait";
@@ -720,6 +721,13 @@ export class Game {
           c.speed = 0;
           break;
         }
+      }
+      const w = rs.pedCd <= 0 ? this.walkers.find(hit) : undefined;
+      if (w) {
+        this.addViolation("atropello", "Contacto con un peatón en la acera o al cruzar");
+        rs.pedCd = 4;
+        w.dir = (w.dir === 1 ? -1 : 1) as 1 | -1;
+        c.speed = 0;
       }
     }
   }

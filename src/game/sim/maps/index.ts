@@ -132,7 +132,7 @@ export function santCugatMap(): WorldMap {
       const out: [number, number, number][] = [];
       const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9];
       loops.forEach((l, i) => {
-        const n = l.length > 1400 ? 3 : 2;
+        const n = Math.max(2, Math.min(5, Math.round(l.length / 450)));
         for (let k = 0; k < n; k++) out.push([i, (k + i * 0.13) / n, prefs[(i + k) % prefs.length]!]);
       });
       return out;
