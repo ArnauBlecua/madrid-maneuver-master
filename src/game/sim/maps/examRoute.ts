@@ -69,7 +69,16 @@ export function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
   const first = net.edges[edges[0]!]!;
   // skip first-edge points behind the start
   const fwd = { x: Math.sin(net.start.yaw), z: Math.cos(net.start.yaw) };
-  for (const p of first.pts) if ((p.x - net.start.x) * fwd.x + (p.z - net.start.z) * fwd.z > 1) pts.push(p);
+  for (const p of net.trimmedPts(first, false, edges.length > 1)) if ((p.x - net.start.x) * fwd.x + (p.z - net.start.z) * fwd.z > 1) pts.push(p);
+  edges.slice(1).forEach((id, k) => {
+    for (const p of net.trimmedPts(net.edges[id]!, true, k < edges.length - 2)) {
+      const last = pts[pts.length - 1]!;
+      if (Math.hypot(p.x - last.x, p.z - last.z) > 0.5) pts.push(p);
+    }
+  });
+  return smoothOpen(pts, 6);
+}
+function unusedOld(net: RoadNetwork, edges: number[], pts: Vec2[]) {
   for (const id of edges.slice(1)) for (const p of net.edges[id]!.pts) {
     const last = pts[pts.length - 1]!;
     if (Math.hypot(p.x - last.x, p.z - last.z) > 0.5) pts.push(p);

@@ -713,6 +713,28 @@ export class RoadNetwork {
     return { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
   }
 
+  /** Lane line of an edge with its ends pulled back from junction nodes, so consecutive edges join without hooks. */
+  trimmedPts(e: Edge, trimStart: boolean, trimEnd: boolean): Vec2[] {
+    const pts = e.pts;
+    const cut = Math.min(4.5, e.len / 3);
+    const cum: number[] = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
+    const total = cum[cum.length - 1]!;
+    const s0 = trimStart && this.degree[e.from]! >= 3 ? cut : 0;
+    const s1 = trimEnd && this.degree[e.to]! >= 3 ? total - cut : total;
+    const at = (s: number): Vec2 => {
+      let i = 1;
+      while (i < pts.length - 1 && cum[i]! < s) i++;
+      const a = pts[i - 1]!, b = pts[i]!;
+      const f = (s - cum[i - 1]!) / (cum[i]! - cum[i - 1]! || 1);
+      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f };
+    };
+    const out: Vec2[] = [at(s0)];
+    for (let i = 1; i < pts.length - 1; i++) if (cum[i]! > s0 && cum[i]! < s1) out.push(pts[i]!);
+    out.push(at(s1));
+    return out;
+  }
+
   // ---------- AI loops ----------
   readonly stopFinder: StopFinder = (pts, step, length) => {
     const N = pts.length;
@@ -819,7 +841,7 @@ export class RoadNetwork {
       if (!back) continue;
       const all = [...seq, ...back];
       const pts: Vec2[] = [];
-      for (const id of all) pts.push(...this.edges[id]!.pts);
+      for (const id of all) pts.push(...this.trimmedPts(this.edges[id]!, true, true));
       const total = all.reduce((a, id) => a + this.edges[id]!.len, 0);
       if (total < 300 || total > 3500) continue;
       loops.push(buildPath(pts, 5, this.stopFinder));
