@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Maximize2, Minus, Plus, X } from "lucide-react";
 import type { Game } from "../sim/game";
 import { EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
-import { RoadNetwork } from "../sim/maps/network";
+import type { RoadNetwork } from "../sim/maps/network";
 
 interface View {
   cx: number;
@@ -372,14 +372,14 @@ function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: Tok, v: V
   const tunnels = segs.filter((sg) => sg.road.tunnel);
   const ground = segs.filter((sg) => !sg.road.tunnel && !sg.road.bridge);
   const bridges = segs.filter((sg) => sg.road.bridge);
-  const fill = (sg: (typeof segs)[number]) => [T.motorway, T.major, T.road][roadClass(sg.road.kind)]!;
+  const fills = [T.motorway, T.major, T.road];
   s.globalAlpha = 0.55;
   stroke(tunnels, T.casing, 0, [6, 5]);
   s.globalAlpha = 1;
   stroke(ground, T.casing, 2);
-  for (const cls of [2, 1, 0]) stroke(ground.filter((sg) => roadClass(sg.road.kind) === cls), fill({ road: { kind: ["motorway", "secondary", "residential"][cls]! } } as never), 0);
+  for (const cls of [2, 1, 0]) stroke(ground.filter((sg) => roadClass(sg.road.kind) === cls), fills[cls]!, 0);
   stroke(bridges, T.label, 3.5);
-  for (const cls of [2, 1, 0]) stroke(bridges.filter((sg) => roadClass(sg.road.kind) === cls), fill({ road: { kind: ["motorway", "secondary", "residential"][cls]! } } as never), 0);
+  for (const cls of [2, 1, 0]) stroke(bridges.filter((sg) => roadClass(sg.road.kind) === cls), fills[cls]!, 0);
   // street names along the longest visible piece of each street
   const minLen = 70 / v.s;
   if (v.s < 0.25) return;
