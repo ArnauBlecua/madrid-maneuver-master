@@ -68,6 +68,24 @@ describe("Sant Cugat road network (OpenStreetMap)", () => {
     }
   });
 
+  it("AI loops follow the legal direction of every street (no wrong-way false positives)", () => {
+    for (const l of net.buildLoops()) {
+      let bad = 0;
+      let checked = 0;
+      for (let i = 0; i < l.pts.length; i += 3) {
+        const p = l.pts[i]!;
+        const q = l.pts[(i + 2) % l.pts.length]!;
+        const exp = map.expectedDir(p.x, p.z);
+        if (!exp) continue;
+        checked++;
+        const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        if (((q.x - p.x) * exp.x + (q.z - p.z) * exp.z) / len < -0.5) bad++;
+      }
+      expect(checked).toBeGreaterThan(50);
+      expect(bad / checked).toBeLessThan(0.02);
+    }
+  });
+
   it("collides with real building walls", () => {
     const b = net.raw.buildings.find((x) => x.p.length >= 8)!;
     // a point exactly on the first wall must be pushed away
