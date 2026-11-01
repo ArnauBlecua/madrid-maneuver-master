@@ -95,6 +95,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
     g.keys.up = c.speed < target - 0.2;
     g.keys.down = c.speed > target + 0.5;
     g.keys.space = target === 0 && Math.abs(c.speed) < 0.5;
+    if (process.env.DBG && Math.hypot(c.x - 54, c.z - 62) < 6) console.log('DBG', c.x.toFixed(2), c.z.toFixed(2), c.yaw.toFixed(3), (map.kerbGap!(c.x, c.z, c.yaw) ?? -1).toFixed(2), easing, dEnd.toFixed(1), map.surfaceAt(c.x, c.z));
     g.step(dt);
   }
 }
