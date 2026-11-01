@@ -168,7 +168,7 @@ export function evaluateParking(spot: ParkingSpot, pose: ParkingPose, stats: Par
       mistakes.push({ title: "Lejos del bordillo", text: `Quedan ${pose.kerbGap.toFixed(2).replace(".", ",")} m hasta el bordillo (máximo ${String(cfg.lineMaxKerbGap).replace(".", ",")} m).` });
       tips.add("Usa el retrovisor derecho bajado hacia la rueda para ver el bordillo mientras retrocedes.");
     }
-    if (spot.kind === "bateria" && !pose.noseIn === false && cfg.bayReverseRequired) {
+    if (spot.kind === "bateria" && pose.noseIn && cfg.bayReverseRequired) {
       mistakes.push({ title: "Entrada de frente", text: "En este ejercicio la plaza en batería se ocupa marcha atrás, para poder salir luego de frente." });
       tips.add("Pasa la plaza unos dos metros y entra marcha atrás con todo el volante girado.");
     }
@@ -279,7 +279,7 @@ export function parkingSpots(net: RoadNetwork, parked: ParkedCar[]): Record<Park
       x: c.p.x,
       z: c.p.z,
       yaw: c.p.yaw,
-      halfLen: NET.PARK_PITCH - CAR.HALF_LEN, // gap between the two neighbours' bumpers / 2 + margin
+      halfLen: NET.PARK_PITCH - CAR.HALF_LEN, // half the gap between the neighbours' bumpers
       halfWid: NET.PARK_W / 2,
       removed: [c.p],
     };

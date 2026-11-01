@@ -1,7 +1,9 @@
 import { it } from "vitest";
 import { santCugatNetwork, santCugatMap } from "./index";
+import { parkingSpots } from "../parking";
 it("dbg", () => {
-  const net = santCugatNetwork();
-  for (const l of net.carParks) if (l.bays.length) console.log(l.id, l.name, l.bays.length, Math.round(l.x0), Math.round(l.z0));
-  console.log("lots", net.carParks.length, "bays", net.carParks.reduce((a,l)=>a+l.bays.length,0), "parked", santCugatMap().parked.length);
+  const t0=performance.now();
+  const sp = parkingSpots(santCugatNetwork(), santCugatMap().parked);
+  console.log("ms", Math.round(performance.now()-t0));
+  for (const k of ["linea","bateria","salida"] as const) for (const s of sp[k]) console.log(k, s.place, Math.round(s.x), Math.round(s.z), s.removed.length, JSON.stringify(s.start));
 });
