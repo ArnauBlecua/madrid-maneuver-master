@@ -39,7 +39,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
     const lastLeg = g.legIndex === pl.legs.length - 1;
     const tgt = pl.legs[pl.legs.length - 1]!.target;
     const dEnd = Math.hypot(c.x - tgt.x, c.z - tgt.z);
-    const easing = lastLeg && dEnd < 70;
+    const easing = lastLeg && dEnd < 45;
     // a longer look-ahead while easing over to the kerb (wide parking strips) avoids overshooting it
     let look = line[Math.min(line.length - 1, idx + (easing ? 9 : Math.abs(c.speed) < 4 ? 3 : 5))]!;
     if (easing) {
@@ -69,7 +69,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
     if (idx < slowUntil) sharp = Math.max(sharp, 1.01);
     let target = Math.min(sharp > 1.0 ? 2.6 : sharp > 0.5 || inRing ? 3.6 : Math.abs(turn) > 0.35 ? 5 : 9.5, (map.speedLimitAt(c.x, c.z) - 3) / 3.6);
     if (Math.abs(turn) > 0.5 && !inRing) g.indicator = turn > 0 ? "left" : "right";
-    if (inRing && !map.ringAt(far.x, far.z) && Math.abs(turn) > 0.2) g.indicator = "right";
+    if (inRing && !map.ringAt(mid.x, mid.z)) g.indicator = "right";
     const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
     lines.forEach((L, li) => {
       const along = (c.x - L.x) * L.tx + (c.z - L.z) * L.tz;
@@ -85,7 +85,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
         }
       } else if (along > 10) stopDone.delete(li);
     });
-    if (lastLeg && dEnd < 70) {
+    if (lastLeg && dEnd < 45) {
       const gapNow = map.kerbGap!(c.x, c.z, c.yaw) ?? 9;
       // stop near the target only once close enough to the kerb; otherwise creep on (the target radius is 14 m)
       target = dEnd < 8 && gapNow <= 1.5 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));

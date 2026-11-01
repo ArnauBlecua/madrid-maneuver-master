@@ -299,7 +299,7 @@ export class Game {
       // keep the final stop clear of parked cars (each itinerary ends on a different street)
       const pull = examInfo.legs.find((l) => l.pullOver)?.target;
       this.parked = map.parked.filter(
-        (p) => (!pull || Math.hypot(p.x - pull.x, p.z - pull.z) > 26) && Math.hypot(p.x - start.x, p.z - start.z) > 7,
+        (p) => (!pull || Math.hypot(p.x - pull.x, p.z - pull.z) > 50) && Math.hypot(p.x - start.x, p.z - start.z) > 7,
       );
     }
     this.reroutes = 0;
