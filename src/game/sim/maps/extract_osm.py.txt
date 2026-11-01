@@ -3,7 +3,7 @@ import sys
 t=ET.parse(sys.argv[1] if len(sys.argv)>1 else 'map.osm').getroot()
 LAT0,LON0=41.47357,2.08580  # Plaça d'Octavià (monastery)
 KX=math.cos(math.radians(LAT0))*111320; KZ=110574
-B=dict(lat0=41.4590,lat1=41.4912,lon0=2.0560,lon1=2.0990)
+B=dict(lat0=41.4590,lat1=41.4912,lon0=2.0350,lon1=2.0990)
 def P(lat,lon): return ((lon-LON0)*KX, -(lat-LAT0)*KZ)
 X0,Z1=P(B['lat0'],B['lon0']); X1,Z0=P(B['lat1'],B['lon1'])
 nodes={};ntags={}

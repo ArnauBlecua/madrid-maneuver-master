@@ -1,7 +1,7 @@
 # Railways and bus stops for Sant Cugat (Overpass API JSON -> santcugat-extra.json).
 # Inputs: rail.json  = way["railway"~"^(rail|light_rail|subway|narrow_gauge)$"](bbox); out geom tags;
 #         bus.json   = node["highway"="bus_stop"](bbox); out body;
-# bbox = 41.4590,2.0560,41.4912,2.0990 (same as extract_osm.py.txt)
+# bbox = 41.4590,2.0350,41.4912,2.0990 (same as extract_osm.py.txt)
 import json, math
 LAT0,LON0=41.47357,2.08580
 KX=math.cos(math.radians(LAT0))*111320; KZ=110574
