@@ -425,6 +425,32 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
 const m2 = (v: number) => `${v.toFixed(2).replace(".", ",")} m`;
 
 /** Parking exercise: timer, movements, touches and (with guides) live distances. Polled by the HUD ticker. */
+/** Parking sensors: four segments per bumper, more and redder as the gap closes. */
+function SensorBars({ front, rear, reverse }: { front: number | null; rear: number | null; reverse: boolean }) {
+  const row = (label: string, d: number | null, active: boolean) => {
+    const lit = d === null ? 0 : d < 0.3 ? 4 : d < 0.8 ? 3 : d < 1.5 ? 2 : 1;
+    const tone = lit >= 4 ? "bg-destructive" : lit === 3 ? "bg-warning" : "bg-success";
+    return (
+      <div className={`flex items-center gap-2 ${active ? "" : "opacity-60"}`}>
+        <span className="w-14 font-display text-[11px] uppercase tracking-widest text-muted-foreground">{label}</span>
+        <span className="flex flex-1 gap-1">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={`h-2.5 flex-1 rounded-sm ${i < lit ? tone : "bg-muted"}`} />
+          ))}
+        </span>
+        <span className="w-12 text-right font-display text-sm font-bold tabular-nums">{d === null ? "—" : d < 0.3 ? "STOP" : `${d.toFixed(1).replace(".", ",")} m`}</span>
+      </div>
+    );
+  };
+  return (
+    <div className="mb-3 space-y-1.5 border-b border-border pb-3">
+      <div className="font-display text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Sensores de aparcamiento</div>
+      {row("Delante", front, !reverse)}
+      {row("Detrás", rear, reverse)}
+    </div>
+  );
+}
+
 function ParkingPanel({ game }: { game: Game }) {
   const pk = game.parking!;
   const pose = game.parkingPose!;
@@ -433,8 +459,24 @@ function ParkingPanel({ game }: { game: Game }) {
   const line = pk.spot.kind === "linea";
   const leave = pk.spot.kind === "salida";
   const tone = (ok: boolean) => (ok ? "text-success" : "text-warning");
+  const coach = game.coach;
+  const sensors = game.sensors;
   return (
-    <div className="pointer-events-auto hud-panel w-72 p-4">
+    <div className="pointer-events-auto hud-panel w-80 p-4">
+      {coach && (
+        <div className={`mb-3 rounded-md border-l-4 p-3 ${coach.done ? "border-l-success bg-success/10" : "border-l-primary bg-secondary/60"}`}>
+          <div className="flex items-center justify-between font-display text-[11px] font-semibold uppercase tracking-widest text-primary">
+            <span>Paso {coach.n} de {coach.total}</span>
+            <span className="flex gap-1">
+              {Array.from({ length: coach.total }, (_, i) => (
+                <span key={i} className={`h-1.5 w-4 rounded-full ${i < coach.n ? "bg-primary" : "bg-muted"}`} />
+              ))}
+            </span>
+          </div>
+          <p className="mt-1 text-base leading-snug">{coach.text}</p>
+        </div>
+      )}
+      {sensors && <SensorBars front={sensors.front} rear={sensors.rear} reverse={game.inReverse} />}
       <div className="grid grid-cols-3 gap-2 text-center">
         <div>
           <div className="font-display text-[11px] uppercase tracking-widest text-muted-foreground">Tiempo</div>

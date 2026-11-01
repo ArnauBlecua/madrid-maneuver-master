@@ -178,6 +178,40 @@ export class CarAudio {
     if (s.impact > 2.5) this.thump(Math.min(1, s.impact / 10));
   }
 
+  private nextBeep = 0;
+  private tone: OscillatorNode | null = null;
+  /** Parking-sensor beeps: faster as `dist` (m) shrinks, continuous under 0.3 m; null = silent. */
+  sensor(dist: number | null) {
+    const t = this.ctx.currentTime;
+    if (dist !== null && dist < 0.3) {
+      if (!this.tone) {
+        const o = this.ctx.createOscillator();
+        o.frequency.value = 2100;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.07;
+        o.connect(g).connect(this.master);
+        o.start();
+        this.tone = o;
+      }
+      return;
+    }
+    if (this.tone) {
+      this.tone.stop();
+      this.tone = null;
+    }
+    if (dist === null || t < this.nextBeep) return;
+    const o = this.ctx.createOscillator();
+    o.frequency.value = 2100;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.08, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.08);
+    this.nextBeep = t + 0.12 + Math.min(1, dist / 2.5) * 0.6;
+  }
+
   /** Short low thud for collisions. */
   thump(strength: number) {
     const src = this.ctx.createBufferSource();

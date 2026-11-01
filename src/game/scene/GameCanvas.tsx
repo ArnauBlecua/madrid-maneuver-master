@@ -82,6 +82,9 @@ function AudioRig({ game }: { game: Game }) {
       },
       isMuted(),
     );
+    // parking sensors beep for the bumper the car is moving towards
+    const sn = !game.paused && !isMuted() ? game.sensors : null;
+    a.sensor(sn ? (game.inReverse ? sn.rear : sn.front) : null);
   });
   return null;
 }
