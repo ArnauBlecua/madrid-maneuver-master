@@ -25,4 +25,5 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] Sensación: balanceo y cabeceo de la carrocería, vibración de cámara
 - [x] Tráfico: más coches, furgonetas; peatones por las aceras
 - [x] Ciudad: bordillos, farolas, árboles en avenidas, plantas bajas, cielo degradado
-- [ ] Puentes y túneles con altura real; motos y autobuses; coches aparcados
+- [x] Puentes y túneles con altura (capas OSM), rampas con pendiente, vías del tren; motos, autobuses con paradas; coches aparcados
+- [x] Mapa grande al pulsar el minimapa (todo Sant Cugat, posición, ruta del examen)

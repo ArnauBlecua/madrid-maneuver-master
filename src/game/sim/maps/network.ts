@@ -542,6 +542,12 @@ export class RoadNetwork {
           if (near(this.lightPosts, x, z, 3) || near(this.signs, x, z, 3) || near(exclude, x, z, 45)) continue;
           if (Math.hypot(x - this.start.x, z - this.start.z) < 25) continue;
           if (this.pushOut(x, z, 1.1)) continue;
+          // the whole car (nose, middle, tail) must sit in this street's parking strip, not on another carriageway
+          const inStrip = [-2, 0, 2].every((k) => {
+            const n = this.nearest(x + s.tx * k, z + s.tz * k, 0);
+            return !!n && n.seg.road === r && n.d >= r.hw - r.park - 0.1 && n.d <= r.hw + 0.1;
+          });
+          if (!inStrip || this.junctionAt(x, z, 8)) continue;
           out.push({ x, z, yaw, color: PARKED_COLORS[Math.floor(rng() * PARKED_COLORS.length)]!, van: rng() < 0.12 });
         }
       }
@@ -672,6 +678,13 @@ export class RoadNetwork {
       }
     }
     return best;
+  }
+
+  /** Height of the tunnel ceiling above (x, z) at level `y`, or null when not inside a tunnel. */
+  ceilingAt(x: number, z: number, y: number): number | null {
+    const n = this.nearest(x, z, y);
+    if (!n || !n.seg.road.tunnel || n.d > n.seg.road.hw + 0.5) return null;
+    return RoadNetwork.segH(n.seg, n.u) + ELEV.TUNNEL_CLEAR;
   }
 
   /** Is (x, z) on a carriageway at level `y` (other than `except`)? */
@@ -1339,7 +1352,7 @@ export class RoadNetwork {
       for (let i = 0; i < N; i++) {
         const p = path.pts[i]!;
         if (Math.abs(p.x - b.roadX) > 4 || Math.abs(p.z - b.roadZ) > 4) continue;
-        if (Math.hypot(p.x - b.roadX, p.z - b.roadZ) > 2.6) continue;
+        if (Math.hypot(p.x - b.roadX, p.z - b.roadZ) > 3.5) continue;
         if (Math.abs(path.ys?.[i] ?? 0) > 0.5) continue;
         const q = path.pts[(i + 2) % N]!;
         const rx = -(q.z - p.z);

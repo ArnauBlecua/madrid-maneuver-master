@@ -186,12 +186,20 @@ function CameraRig({ game }: { game: Game }) {
     // the chase camera stays above the road height behind the car (bridges, tunnels)
     const behindY = game.carY - Math.sin(Math.atan(game.carGrade)) * dist;
     tmp.set(c.x - Math.sin(oy) * dist, behindY + 3.4 + 7.5 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
-    // never higher than a tunnel ceiling allows
-    if (game.carY < -2) tmp.y = Math.min(tmp.y, game.carY + 4.6);
-    camera.position.lerp(tmp, snap || orbiting ? 1 : 1 - Math.exp(-5 * dt));
+    // inside a tunnel (the car's or the camera's spot) the camera stays under the ceiling
+    const ceil = game.map.ceilingAt;
+    if (ceil) {
+      const cCar = ceil(c.x, c.z, game.carY);
+      const cCam = ceil(tmp.x, tmp.z, game.carY);
+      const lim = Math.min(cCar ?? Infinity, cCam ?? Infinity);
+      if (lim < Infinity) tmp.y = Math.min(tmp.y, lim - 0.6);
+    }
+    // a jump (restart, new map, teleport) snaps the camera instead of flying across the city
+    const jump = camera.position.distanceTo(tmp) > 60;
+    camera.position.lerp(tmp, snap || orbiting || jump ? 1 : 1 - Math.exp(-5 * dt));
     if (orbiting) look3.set(c.x, 1.1 + game.carY, c.z);
     else look3.set(c.x + sy * 4, 1.1 + game.carY + game.carGrade * 4, c.z + cy * 4);
-    lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-8 * dt));
+    lookAt.current.lerp(look3, snap || jump ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
     if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
   });
