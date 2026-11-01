@@ -1274,7 +1274,7 @@ export class RoadNetwork {
   }
 
   /** Closed driving loops through the real network for AI traffic (deterministic). */
-  buildLoops(count = 12): Path[] {
+  buildLoops(count = 18): Path[] {
     if (this.loopCache) return this.loopCache;
     const rng = mulberry32(4207);
     const ok = this.edges.filter((e) => this.scc.has(e.from) && this.scc.has(e.to) && e.len > 15 && !e.road.roundabout);
