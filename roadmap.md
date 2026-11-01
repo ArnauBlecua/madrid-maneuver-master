@@ -32,8 +32,8 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] Mapa grande al pulsar el minimapa (todo Sant Cugat, posición, ruta del examen)
 
 ## Ronda: examen variado y realismo (nov 2026)
-- [ ] Examen: arreglar que el examinador se quede atascado en un punto
-- [ ] Examen: punto de salida y ruta cambian cada vez
-- [ ] Examen: indicaciones más claras (flecha/distancia, ruta en minimapa)
-- [ ] Aparcamiento: práctica mejorada
-- [ ] Puentes y túneles más parecidos a los reales
+- [x] Examen: arreglar que el examinador se quede atascado en un punto
+- [x] Examen: punto de salida y ruta cambian cada vez
+- [x] Examen: indicaciones más claras (flecha/distancia, ruta en minimapa)
+- [x] Aparcamiento: profesor paso a paso con referencias, sensores con pitido, salida sin chocar
+- [x] Puentes y túneles más parecidos a los reales
