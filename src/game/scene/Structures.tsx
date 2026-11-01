@@ -315,14 +315,14 @@ function build(net: RoadNetwork) {
           // side panels beside the opening
           concrete.quad(P(-E, h - 0.5, out), P(-o, h - 0.5, out), P(-o, top, out), P(-E, top, out));
           concrete.quad(P(o, h - 0.5, out), P(E, h - 0.5, out), P(E, top, out), P(o, top, out));
-          // wall from the arch up to the top
-          concrete.quad(P(o, h + SPRING, out), P(o, top, out), P(-o, top, out), P(-o, h + SPRING, out));
+          // wall from the crown of the arch up to the top
+          concrete.quad(P(o, h + ELEV.TUNNEL_CLEAR, out), P(o, top, out), P(-o, top, out), P(-o, h + ELEV.TUNNEL_CLEAR, out));
         }
         // fill between the arch and the rectangle above it (both faces) and the arch soffit through the wall
         for (let v = 0; v < VAULT_SEGS; v++) {
           const [xa, ya] = archAt(o, v / VAULT_SEGS);
           const [xb, yb] = archAt(o, (v + 1) / VAULT_SEGS);
-          for (const out of [0.41, -0.61]) concrete.quad(P(xa, h + ya, out), P(xb, h + yb, out), P(xb, h + SPRING, out), P(xa, h + SPRING, out));
+          for (const out of [0.41, -0.61]) concrete.quad(P(xa, h + ya, out), P(xb, h + yb, out), P(xb, h + ELEV.TUNNEL_CLEAR, out), P(xa, h + ELEV.TUNNEL_CLEAR, out));
           concrete.quad(P(xa, h + ya, 0.4), P(xb, h + yb, 0.4), P(xb, h + yb, -0.6), P(xa, h + ya, -0.6));
         }
         concrete.quad(P(-E, top, 0.4), P(E, top, 0.4), P(E, top, -0.6), P(-E, top, -0.6));
