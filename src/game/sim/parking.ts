@@ -336,3 +336,124 @@ export function parkingSpots(net: RoadNetwork, parked: ParkedCar[]): Record<Park
   cache.set(net, out);
   return out;
 }
+
+// ---------- instructor coaching (reference points) and parking sensors ----------
+
+export interface CoachStep {
+  /** Step of the manoeuvre (1-based) and how many there are. */
+  n: number;
+  total: number;
+  text: string;
+  /** The car is where it should be for this exercise. */
+  done?: boolean;
+}
+
+/** Car corner in slot coordinates (along / across the slot axis). */
+function cornerInSlot(spot: ParkingSpot, x: number, z: number, yaw: number, lon: 1 | -1, lat: 1 | -1) {
+  const cf = fwdOf(yaw);
+  const cr = rightOf(yaw);
+  const px = x + cf.x * CAR.HALF_LEN * lon + cr.x * CAR.HALF_WID * lat - spot.x;
+  const pz = z + cf.z * CAR.HALF_LEN * lon + cr.z * CAR.HALF_WID * lat - spot.z;
+  const f = fwdOf(spot.yaw);
+  const r = rightOf(spot.yaw);
+  return { along: px * f.x + pz * f.z, across: px * r.x + pz * r.z };
+}
+
+/**
+ * What a driving instructor would say next, from where the car is (no hidden state, so it always matches
+ * what the player sees). Uses the usual Spanish driving-school reference points.
+ */
+export function parkingCoach(
+  spot: ParkingSpot,
+  car: { x: number; z: number; yaw: number },
+  indicator: "none" | "left" | "right",
+  stats: ParkingStats,
+): CoachStep {
+  const pose = parkingPose(spot, car.x, car.z, car.yaw);
+  const cfg = PARKING_CONFIG;
+  const deg = (wrapAngle(car.yaw - spot.yaw) * 180) / Math.PI; // + nose turned left of the slot axis
+  if (spot.kind === "linea") {
+    const total = 5;
+    if (pose.inside && pose.angleDeg <= cfg.lineMaxAngleDeg)
+      return { n: 5, total, done: true, text: "¡Bien aparcado! Endereza las ruedas y pon el freno de mano para terminar." };
+    if (pose.across > -(CAR.HALF_WID + 0.2)) {
+      if (deg > cfg.lineMaxAngleDeg) return { n: 4, total, text: "Gira todo el volante a la izquierda y sigue atrás despacio hasta quedar paralelo al bordillo." };
+      if (deg < -cfg.lineMaxAngleDeg) return { n: 5, total, text: "Estás torcido hacia el bordillo: avanza un poco girando a la derecha y vuelve a enderezar." };
+      return { n: 5, total, text: pose.frontGap < pose.rearGap - 1 ? "Retrocede un poco para centrar el coche en el hueco." : "Avanza un poco para centrar el coche en el hueco." };
+    }
+    if (deg > 12) {
+      const fr = cornerInSlot(spot, car.x, car.z, car.yaw, 1, 1);
+      if (fr.along < spot.halfLen + 0.2 && deg >= 25) return { n: 4, total, text: "Tu esquina delantera ya ha pasado el coche de delante: gira todo el volante a la izquierda." };
+      if (deg < 40) return { n: 3, total, text: "Mantén todo el volante a la derecha y retrocede muy despacio, mirando el retrovisor derecho." };
+      return { n: 3, total, text: "Ya tienes unos 45°: endereza las ruedas y retrocede recto hasta que tu esquina delantera derecha pase el coche de delante." };
+    }
+    // parallel to the row, still in the lane
+    const alongT = spot.halfLen + CAR.HALF_LEN; // rear bumpers level
+    const acrossT = -(CAR.HALF_WID * 2 + 0.6); // half a metre beside the car in front
+    if (indicator !== "right" && stats.moves === 0) return { n: 1, total, text: "Pon el intermitente derecho y mira el retrovisor: vas a aparcar a la derecha." };
+    if (pose.along < alongT - 1) return { n: 1, total, text: "Avanza despacio y ponte paralelo al coche de delante del hueco, a medio metro, hasta que vuestros parachoques traseros queden a la misma altura." };
+    if (pose.across < acrossT - 1) return { n: 1, total, text: "Estás demasiado lejos de los coches aparcados: acércate hasta dejar unos 50 cm." };
+    if (pose.across > acrossT + 0.45) return { n: 1, total, text: "Estás muy pegado al coche de delante: sepárate un poco, a unos 50 cm." };
+    if (pose.along > alongT + 1.4) return { n: 1, total, text: "Te has pasado: retrocede recto hasta que tu parachoques trasero quede a la altura del suyo." };
+    return { n: 2, total, text: "¡Ahí! Para, mete la marcha atrás y, retrocediendo muy despacio, gira todo el volante a la derecha." };
+  }
+  if (spot.kind === "bateria") {
+    const total = 4;
+    const rev = Math.abs(wrapAngle(car.yaw - spot.yaw - Math.PI)) * (180 / Math.PI); // error for a reversed-in car
+    if (pose.inside && pose.angleDeg <= cfg.bayMaxAngleDeg && (!pose.noseIn || !cfg.bayReverseRequired))
+      return { n: 4, total, done: true, text: "¡Bien aparcado! Pon el freno de mano para terminar." };
+    if (pose.along > -spot.halfLen - 1) {
+      if (pose.noseIn && cfg.bayReverseRequired) return { n: 1, total, text: "Has entrado de frente: sal de la plaza y vuelve a entrar marcha atrás." };
+      if (rev > cfg.bayMaxAngleDeg) return { n: 3, total, text: "Corrige dentro de la plaza: endereza girando el volante hacia el lado contrario." };
+      return { n: 4, total, text: "Ruedas rectas: retrocede hasta que el morro quede dentro de las líneas y pon el freno de mano." };
+    }
+    if (rev < 70) return { n: 3, total, text: "Sigue marcha atrás con todo el volante girado; cuando el coche esté recto con las líneas, endereza." };
+    // in the aisle: drive past the bay
+    const dir = Math.sign(fwdOf(car.yaw).x * rightOf(spot.yaw).x + fwdOf(car.yaw).z * rightOf(spot.yaw).z) || 1;
+    const past = pose.across * dir; // how far the car centre is past the bay centre
+    const passT = spot.halfWid * 2 + 1.2;
+    const sideT = -(spot.halfLen + 1 + CAR.HALF_WID); // a metre from the bay entrance line
+    if (past < passT - 1.2) return { n: 1, total, text: "Pasa la plaza despacio a un metro de los coches aparcados, hasta que tu asiento quede a la altura de la plaza siguiente." };
+    if (past > passT + 1.6) return { n: 1, total, text: "Te has pasado: retrocede recto un poco." };
+    if (pose.along < sideT - 2) return { n: 1, total, text: "Arrímate más a las plazas: a un metro de los coches aparcados." };
+    return { n: 2, total, text: `¡Ahí! Para, mete la marcha atrás y gira todo el volante a la ${dir > 0 ? "derecha" : "izquierda"} retrocediendo muy despacio.` };
+  }
+  // salida
+  const total = 4;
+  if (stats.leftSpace) return { n: 4, total, done: true, text: "¡Bien! Ya estás en el carril." };
+  if (!stats.signalled && indicator !== "left") return { n: 1, total, text: "Pon el intermitente izquierdo y comprueba el retrovisor y el ángulo muerto." };
+  if (Math.abs(deg) < 8 && pose.across > -spot.halfWid - 0.3) {
+    if (pose.rearGap > 0.7 && stats.moves === 0) return { n: 2, total, text: "Retrocede despacio hasta dejar unos 40 cm con el coche de detrás para tener más espacio." };
+    return { n: 3, total, text: "Gira todo el volante a la izquierda y avanza muy despacio." };
+  }
+  return { n: 4, total, text: "Cuando el morro libre el coche de delante, endereza y sigue por el carril." };
+}
+
+/** Parking sensors: free distance (m) ahead of the front bumper and behind the rear bumper to parked cars. */
+export function parkingSensors(car: { x: number; z: number; yaw: number }, parked: ParkedCar[], range = 2.5): { front: number | null; rear: number | null } {
+  const f = fwdOf(car.yaw);
+  const r = rightOf(car.yaw);
+  let front = Infinity;
+  let rear = Infinity;
+  for (const p of parked) {
+    const dx = p.x - car.x;
+    const dz = p.z - car.z;
+    if (dx * dx + dz * dz > 100) continue;
+    const pf = fwdOf(p.yaw);
+    const pr = rightOf(p.yaw);
+    const hl = p.van ? 2.5 : CAR.HALF_LEN;
+    const hw = p.van ? 1.0 : CAR.HALF_WID;
+    // outline points of the parked car (corners, mid-sides)
+    for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, -1], [-0.5, -1]] as const) {
+      const qx = dx + pf.x * hl * l + pr.x * hw * w;
+      const qz = dz + pf.z * hl * l + pr.z * hw * w;
+      const along = qx * f.x + qz * f.z;
+      const lat = qx * r.x + qz * r.z;
+      if (Math.abs(lat) > CAR.HALF_WID + 0.25) continue;
+      if (along > 0) front = Math.min(front, along - CAR.HALF_LEN);
+      else rear = Math.min(rear, -along - CAR.HALF_LEN);
+    }
+  }
+  const clip = (v: number) => (v <= range ? Math.max(0, v) : null);
+  return { front: clip(front), rear: clip(rear) };
+}
