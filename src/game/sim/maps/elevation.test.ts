@@ -134,7 +134,7 @@ describe("Sant Cugat street life", () => {
   });
 
   it("keeps the exam's pull-over spot free of parked cars", () => {
-    const pull = map.examRoute()!.find((l) => l.pullOver)!.target;
+    const pull = map.examRoute()!.legs.find((l) => l.pullOver)!.target;
     expect(map.parked.some((p) => Math.hypot(p.x - pull.x, p.z - pull.z) < 40)).toBe(false);
   });
 });
