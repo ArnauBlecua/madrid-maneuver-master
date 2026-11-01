@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { ArrowBigLeft, ArrowBigRight, Camera, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound, Lightbulb, TriangleAlert } from "lucide-react";
+import { ArrowBigLeft, ArrowBigRight, Camera, Compass, Flag, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound, Lightbulb, TriangleAlert } from "lucide-react";
 import { GEARBOX, clutchEngagement } from "../sim/transmission";
 import type { Game } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
@@ -7,6 +7,8 @@ import { BAYS, EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
 import { santCugatNetwork } from "../sim/maps";
 import { fmtTime, isMuted, setMuted } from "./services";
 import { BigMap } from "./BigMap";
+import { PARKING_LABEL } from "../sim/parking";
+import { PARKING_CONFIG } from "../sim/rules-config";
 
 function useTicker(ms: number) {
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -170,6 +172,13 @@ function Minimap({ game }: { game: Game }) {
           g.fillRect(x - 1.5, y - 1.5, 3, 3);
         }
         g.globalAlpha = 1;
+        const pk = game.parking;
+        if (pk && !game.finished) {
+          const [x, y] = toMap(pk.spot.x, pk.spot.z);
+          g.strokeStyle = primary;
+          g.lineWidth = 2;
+          g.strokeRect(x - 4, y - 4, 8, 8);
+        }
         const leg = game.currentLeg;
         if (leg && !game.finished) {
           const [x, y] = toMap(leg.target.x, leg.target.z);
@@ -215,22 +224,37 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
           ? "Pulsa W para salir (cambia a D)"
           : null;
   const exam = game.mode === "exam";
+  const free = game.mode === "free";
+  const parking = game.mode === "parking" ? game.parking : null;
   const kmh = game.speedKmh;
   const muted = isMuted();
   return (
     <div className="pointer-events-none absolute inset-0 select-none font-sans">
-      {/* Examiner */}
-      <div className="absolute left-4 top-4 flex max-w-xl items-start gap-3 hud-panel p-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent">
-          <UserRound className="h-6 w-6 text-accent-foreground" />
-        </div>
-        <div>
-          <div className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-            {exam ? "Examinador · DGT" : "Profesor · Modo práctica"}
+      {/* Examiner / instructor (free driving: just where you are) */}
+      {free ? (
+        <div className="absolute left-4 top-4 hud-panel flex items-center gap-3 px-4 py-2.5">
+          <Compass className="h-6 w-6 text-primary" />
+          <div>
+            <div className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">Conducción libre · sin examinador</div>
+            <div className="font-display text-xl font-bold">{game.map.locationName(game.car.x, game.car.z, game.carY)}</div>
           </div>
-          <p className="mt-1 text-lg leading-snug">{game.instruction}</p>
         </div>
-      </div>
+      ) : (
+        <div className="absolute left-4 top-4 flex max-w-xl flex-col items-start gap-2">
+        <div className="flex items-start gap-3 hud-panel p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent">
+            <UserRound className="h-6 w-6 text-accent-foreground" />
+          </div>
+          <div>
+            <div className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+              {exam ? "Examinador · examen simulado" : parking ? `Profesor · ${PARKING_LABEL[parking.spot.kind]}` : "Profesor · Modo práctica"}
+            </div>
+            <p className="mt-1 text-lg leading-snug">{game.instruction}</p>
+          </div>
+        </div>
+        {parking && <ParkingPanel game={game} />}
+        </div>
+      )}
 
       {/* Timer + controls */}
       <div className="absolute right-4 top-4 flex items-start gap-2">
@@ -241,7 +265,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
             <div className="text-xs text-muted-foreground">Duración prevista {fmtTime(game.examTarget)}</div>
           </div>
         )}
-        {!exam && (
+        {game.mode === "practice" && (
           <div className="hud-panel px-4 py-2 text-right">
             <div className="font-display text-xs uppercase tracking-[0.2em] text-muted-foreground">Errores</div>
             <div className="font-display text-3xl font-bold tabular-nums">{game.violations.length}</div>
@@ -261,7 +285,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       </div>
 
       {/* Practice warnings */}
-      {!exam && (
+      {(game.mode === "practice" || parking) && (
         <div className="absolute left-1/2 top-28 flex w-[min(560px,90vw)] -translate-x-1/2 flex-col gap-2">
           {game.warnings.slice(-3).map((w) => (
             <div key={w.id} className="hud-panel animate-slide-in border-l-4 border-l-warning p-3">
@@ -334,6 +358,66 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center font-display text-xs uppercase tracking-widest text-foreground/70">
         {manual ? "Manual" : "Automático"} · Cámara: {game.cameraMode === "first" ? "primera persona (arrastra para mirar)" : "tercera persona (arrastra para girar)"} · C cambia · Esc pausa
       </div>
+    </div>
+  );
+}
+
+const m2 = (v: number) => `${v.toFixed(2).replace(".", ",")} m`;
+
+/** Parking exercise: timer, movements, touches and (with guides) live distances. Polled by the HUD ticker. */
+function ParkingPanel({ game }: { game: Game }) {
+  const pk = game.parking!;
+  const pose = game.parkingPose!;
+  const lim = PARKING_CONFIG.limits[pk.spot.kind];
+  const st = pk.stats;
+  const line = pk.spot.kind === "linea";
+  const leave = pk.spot.kind === "salida";
+  const tone = (ok: boolean) => (ok ? "text-success" : "text-warning");
+  return (
+    <div className="pointer-events-auto hud-panel w-72 p-4">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div>
+          <div className="font-display text-[11px] uppercase tracking-widest text-muted-foreground">Tiempo</div>
+          <div className={`font-display text-2xl font-bold tabular-nums ${st.seconds > lim.seconds ? "text-destructive" : ""}`}>{Math.round(st.seconds)}s</div>
+        </div>
+        <div>
+          <div className="font-display text-[11px] uppercase tracking-widest text-muted-foreground">Movim.</div>
+          <div className={`font-display text-2xl font-bold tabular-nums ${st.moves > lim.moves ? "text-destructive" : ""}`}>{st.moves}/{lim.moves}</div>
+        </div>
+        <div>
+          <div className="font-display text-[11px] uppercase tracking-widest text-muted-foreground">Toques</div>
+          <div className={`font-display text-2xl font-bold tabular-nums ${st.touches + st.kerbs ? "text-destructive" : ""}`}>{st.touches + st.kerbs}</div>
+        </div>
+      </div>
+      {pk.guides && !leave && (
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-3 text-sm">
+          <span className="text-muted-foreground">Dentro de la plaza</span>
+          <span className={`text-right font-bold ${tone(pose.inside)}`}>{pose.inside ? "Sí" : "No"}</span>
+          <span className="text-muted-foreground">Ángulo</span>
+          <span className={`text-right font-bold tabular-nums ${tone(pose.angleDeg <= (line ? PARKING_CONFIG.lineMaxAngleDeg : PARKING_CONFIG.bayMaxAngleDeg))}`}>{Math.round(pose.angleDeg)}°</span>
+          {line && pose.kerbGap !== null && (
+            <>
+              <span className="text-muted-foreground">Al bordillo</span>
+              <span className={`text-right font-bold tabular-nums ${tone(pose.kerbGap <= PARKING_CONFIG.lineMaxKerbGap)}`}>{pose.dist < 12 ? m2(pose.kerbGap) : "—"}</span>
+            </>
+          )}
+          <span className="text-muted-foreground">Delante / detrás</span>
+          <span className="text-right font-bold tabular-nums">{pose.dist < 12 ? `${m2(Math.max(0, pose.frontGap))} / ${m2(Math.max(0, pose.rearGap))}` : "—"}</span>
+        </div>
+      )}
+      {leave && (
+        <div className="mt-3 border-t border-border pt-3 text-sm">
+          Intermitente izquierdo: <span className={`font-bold ${tone(st.signalled || game.indicator === "left")}`}>{st.signalled || game.indicator === "left" ? "puesto" : "sin poner"}</span>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        {leave ? "Termina sola al llegar al carril." : "Para dentro de la plaza y pon el freno de mano para terminar."}
+      </p>
+      {!leave && (
+        <button className="btn btn-ghost mt-2 w-full justify-center py-2 text-base" onClick={() => game.finishParking()}>
+          <Flag className="h-4 w-4" /> Evaluar ahora
+        </button>
+      )}
     </div>
   );
 }

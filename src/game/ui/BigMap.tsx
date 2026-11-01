@@ -15,7 +15,7 @@ interface View {
 const MIN_S = 0.08;
 const MAX_S = 6;
 
-function tokens(el: HTMLElement) {
+export function tokens(el: HTMLElement) {
   const css = getComputedStyle(el);
   const v = (n: string, f: string) => css.getPropertyValue(n).trim() || f;
   return {
@@ -32,6 +32,8 @@ function tokens(el: HTMLElement) {
     fg: v("--foreground", "#fff"),
     bg: v("--background", "#123"),
     destructive: v("--destructive", "#e33"),
+    warning: v("--warning", "#eb3"),
+    lot: v("--map-lot", "#d6d6d6"),
   };
 }
 
@@ -294,10 +296,11 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
   );
 }
 
-type Tok = ReturnType<typeof tokens>;
-type ToS = (x: number, z: number) => readonly [number, number];
+export type Tok = ReturnType<typeof tokens>;
+export type ToS = (x: number, z: number) => readonly [number, number];
+export type MapView = View;
 
-function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: Tok, v: View, toS: ToS, visible: (ax: number, az: number, bx: number, bz: number) => boolean) {
+export function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: Tok, v: View, toS: ToS, visible: (ax: number, az: number, bx: number, bz: number) => boolean) {
   // parks
   s.fillStyle = T.park;
   s.beginPath();
@@ -307,6 +310,19 @@ function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: Tok, v: V
       if (i === 0) s.moveTo(x, y);
       else s.lineTo(x, y);
     }
+    s.closePath();
+  }
+  s.fill();
+  // open-air car parks
+  s.fillStyle = T.lot;
+  s.beginPath();
+  for (const lot of net.carParks) {
+    if (!visible(lot.x0, lot.z0, lot.x1, lot.z1)) continue;
+    lot.pts.forEach((p, i) => {
+      const [x, y] = toS(p.x, p.z);
+      if (i === 0) s.moveTo(x, y);
+      else s.lineTo(x, y);
+    });
     s.closePath();
   }
   s.fill();
@@ -380,6 +396,24 @@ function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: Tok, v: V
   for (const cls of [2, 1, 0]) stroke(ground.filter((sg) => roadClass(sg.road.kind) === cls), fills[cls]!, 0);
   stroke(bridges, T.label, 3.5);
   for (const cls of [2, 1, 0]) stroke(bridges.filter((sg) => roadClass(sg.road.kind) === cls), fills[cls]!, 0);
+  // landmarks: named large buildings (e.g. Hospital General de Catalunya)
+  if (v.s > 0.18) {
+    s.font = "700 12px Barlow, sans-serif";
+    s.textAlign = "center";
+    s.textBaseline = "middle";
+    for (const lm of landmarks(net)) {
+      if (!visible(lm.x, lm.z, lm.x, lm.z)) continue;
+      // zoomed out: only the big landmarks (hospital, large centres); zoomed in: every named building
+      if (v.s < 0.6 && lm.area < 9000 && !/hospital/i.test(lm.name)) continue;
+      if (v.s < 1.2 && lm.area < 2500) continue;
+      const [x, y] = toS(lm.x, lm.z);
+      s.lineWidth = 3.5;
+      s.strokeStyle = T.road;
+      s.strokeText(lm.name, x, y);
+      s.fillStyle = T.label;
+      s.fillText(lm.name, x, y);
+    }
+  }
   // street names along the longest visible piece of each street
   const minLen = 70 / v.s;
   if (v.s < 0.25) return;
@@ -419,7 +453,33 @@ function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: Tok, v: V
   }
 }
 
-function drawCircuit(s: CanvasRenderingContext2D, T: Tok, v: View, toS: ToS) {
+const landmarkCache = new WeakMap<RoadNetwork, { name: string; x: number; z: number; area: number }[]>();
+/** Named buildings big enough to label on the map (one label per name). */
+function landmarks(net: RoadNetwork) {
+  let list = landmarkCache.get(net);
+  if (list) return list;
+  const best = new Map<string, { name: string; x: number; z: number; area: number }>();
+  for (const b of net.raw.buildings) {
+    if (!b.n) continue;
+    const p = b.p;
+    let a = 0, cx = 0, cz = 0;
+    for (let i = 0; i < p.length; i += 2) {
+      const j = (i + 2) % p.length;
+      a += p[i]! * p[j + 1]! - p[j]! * p[i + 1]!;
+      cx += p[i]!;
+      cz += p[i + 1]!;
+    }
+    const area = Math.abs(a) / 2;
+    if (area < 900) continue;
+    const prev = best.get(b.n);
+    if (!prev || area > prev.area) best.set(b.n, { name: b.n, x: cx / (p.length / 2), z: cz / (p.length / 2), area });
+  }
+  list = [...best.values()];
+  landmarkCache.set(net, list);
+  return list;
+}
+
+export function drawCircuit(s: CanvasRenderingContext2D, T: Tok, v: View, toS: ToS) {
   s.strokeStyle = T.road;
   s.lineCap = "square";
   s.lineWidth = RW * 2 * v.s;

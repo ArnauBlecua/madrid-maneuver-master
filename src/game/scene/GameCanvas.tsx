@@ -8,6 +8,7 @@ import { SantCugatCity } from "./SantCugatCity";
 import type { MapId } from "../sim/maps";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
 import { ParkedCars } from "./StreetLife";
+import { ParkingGuide } from "./ParkingGuide";
 import { LOOK, look } from "./look";
 import { FEEL, feel } from "./feel";
 import { carAudio, ensureCarAudio } from "../audio/carAudio";
@@ -298,7 +299,8 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         </Environment>
         <group key={mapId}>
           {mapId === "santcugat" ? <SantCugatCity /> : <City />}
-          {mapId === "santcugat" && <ParkedCars game={game} list={game.map.parked} />}
+          {mapId === "santcugat" && <ParkedCars game={game} />}
+          {mapId === "santcugat" && <ParkingGuide game={game} />}
           <TrafficLights game={game} />
           <AICars game={game} />
           <Pedestrians game={game} />

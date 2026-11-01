@@ -3,12 +3,15 @@
 User brief: extend (never rebuild) the game in phases; finish one phase, report, wait for go-ahead.
 
 - [x] Phase 1 — Manual / automatic transmission (clutch, gears N/1-5/R, RPM, stalling, restart), camera selection before start, remembered camera, C toggle, cockpit with gauges, mouse look and mirrors
-- [ ] Phase 2 — PRACTICAR APARCAMIENTO (parallel, perpendicular fwd/rev, leaving a space), parking evaluation, guides in practice only (waits on user go-ahead)
+- [x] Phase 2 — PRACTICAR APARCAMIENTO on real Sant Cugat streets / car parks: en línea, en batería (Hospital General), salir del aparcamiento; APARCAMIENTO CORRECTO/INCORRECTO with movements, time, touches, kerb gap, angle; optional guides
 - [x] Phase 3 — Sant Cugat del Vallès real road network from OpenStreetMap (centre), zone choice in practice setup (Residencial / Rotondas shown as unavailable)
 - [x] Fix: AI cars freezing face to face / at junctions
 - [x] Phase 4a — Sant Cugat exam route on real streets (generated instructions, pull-over at the kerb, 25 min limit)
-- [ ] Phase 4b — Results with transmission/camera and clickable fault locations on a map (waits on user go-ahead)
-- [ ] Later — full main menu rework (EXAMEN PRÁCTICO, CONDUCCIÓN LIBRE, …), extra faults (inappropriate gear, unsafe reversing, lane position)
+- [x] Phase 4b — Results screen with the path driven and every fault numbered on the map (exam, practice, free driving, parking)
+- [x] Conducción libre (sin examinador; errores solo en el resumen final)
+- [x] Mapa ampliado: todo Mira-sol y el Hospital General de Catalunya; aparcamientos al aire libre de OSM
+- [x] Más tráfico, sobre todo en autopista (≈4× coches)
+- [ ] Later — extra faults (inappropriate gear, unsafe reversing, lane position)
 
 ## Controllers brief (separate track)
 - [x] C1 — Gamepad API, PlayStation/Xbox detection ("Mando conectado"), analog stick/triggers, default bindings, pause on disconnect, headlights + hazard lights

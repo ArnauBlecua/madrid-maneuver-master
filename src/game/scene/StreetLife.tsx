@@ -10,7 +10,7 @@ const MAX_PARKED = 700;
 const PARKED_RADIUS = 230;
 
 /** Only the parked cars around the player are drawn; the set is refreshed every half second. */
-export function ParkedCars({ game, list }: { game: Game; list: ParkedCar[] }) {
+export function ParkedCars({ game }: { game: Game }) {
   const body = useRef<THREE.InstancedMesh>(null);
   const roof = useRef<THREE.InstancedMesh>(null);
   const glass = useRef<THREE.InstancedMesh>(null);
@@ -42,6 +42,7 @@ export function ParkedCars({ game, list }: { game: Game; list: ParkedCar[] }) {
     [],
   );
   const timer = useRef(99);
+  const shown = useRef<ParkedCar[] | null>(null);
   const color = useMemo(() => new THREE.Color(), []);
   useLayoutEffect(() => {
     timer.current = 99;
@@ -52,9 +53,13 @@ export function ParkedCars({ game, list }: { game: Game; list: ParkedCar[] }) {
       m.count = 0;
     }
     for (const m of [glass.current, wheels.current, lights.current]) if (m) m.count = 0;
-  }, [list, color]);
+  }, [color]);
   useFrame((_, dt) => {
+    // the session's list (a parking exercise takes one car out): refresh at once when it changes
+    const list = game.parked;
     timer.current += dt;
+    if (list !== shown.current) timer.current = 99;
+    shown.current = list;
     if (timer.current < 0.5) return;
     timer.current = 0;
     const meshes = [body.current, roof.current, glass.current, wheels.current, lights.current];

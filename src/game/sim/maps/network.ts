@@ -42,6 +42,8 @@ export interface RawMap {
 export interface RawExtra {
   rails: { p: number[]; t: number }[]; // flat x,z,...; t: 0 ground, 1 tunnel, 2 bridge
   busStops: [number, number, string][];
+  /** Public open-air car parks: flat x,z outline and name. */
+  carParks?: { p: number[]; n: string }[];
 }
 
 export interface NetRoad {
@@ -146,6 +148,39 @@ export interface ParkedCar {
   yaw: number;
   color: string;
   van: boolean;
+  /** Set for cars in a car-park bay (absent: kerbside parking strip). */
+  bay?: Bay;
+}
+/** Perpendicular parking bay in a car park; `yaw` points from the aisle into the bay. */
+export interface Bay {
+  x: number;
+  z: number;
+  yaw: number;
+  lot: number;
+  row: number;
+  /** Position along the row (neighbouring bays differ by 1). */
+  k: number;
+}
+export interface CarPark {
+  id: number;
+  name: string;
+  pts: Vec2[];
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  bays: Bay[];
+}
+/** Bay size (m): half width across, half depth. */
+export const BAY = { HW: 1.25, HL: 2.5, AISLE: 6.5 };
+
+export function pointInPolygon(pts: Vec2[], x: number, z: number): boolean {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i]!, b = pts[j]!;
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) c = !c;
+  }
+  return c;
 }
 
 export const NET = {
@@ -287,12 +322,15 @@ export class RoadNetwork {
   readonly streetTrees: Vec2[] = [];
   readonly rails: RailLine[] = [];
   readonly busStops: BusStop[] = [];
+  /** Public open-air car parks (drivable surface) with their perpendicular bays. */
+  readonly carParks: CarPark[] = [];
   readonly edges: Edge[] = [];
   outEdges: number[][] = [];
   readonly buildingEdges = new SpatialHash<{ ax: number; az: number; tx: number; tz: number; len: number; nx: number; nz: number }>(NET.CELL);
   readonly start: { x: number; z: number; yaw: number };
   private segHash = new SpatialHash<Seg>(NET.CELL);
   private junctionHash = new SpatialHash<NetJunction>(NET.CELL);
+  private lotHash = new SpatialHash<CarPark>(NET.CELL);
   /** Nodes of the largest strongly connected part of the network (every node reachable from every other). */
   scc = new Set<number>();
   /** Edge the player starts on (exam routes begin here). */
@@ -316,7 +354,8 @@ export class RoadNetwork {
       const generic = fast ? 120 : link ? 80 : r.h === "living_street" ? 20 : perDir >= 2 ? 50 : 30;
       return {
         id, name: r.n, kind: r.h, oneway, lanes, hw,
-        limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
+        // implausible tags (e.g. maxspeed=2) are ignored
+        limit: r.s != null && r.s >= 10 ? r.s : generic, limitTagged: r.s != null && r.s >= 10, roundabout: !!r.r, nodes: r.p,
         layer: r.y ?? 0, bridge: false, flatBridge: false, tunnel: false, park: 0,
       };
     });
@@ -353,6 +392,7 @@ export class RoadNetwork {
     this.start = this.pickStart();
     this.buildBusStops(extra);
     this.buildStreetFurniture();
+    this.buildCarParks(extra);
   }
 
   /** Height of a segment's road surface `u` metres from its start. */
@@ -552,6 +592,14 @@ export class RoadNetwork {
         }
       }
     }
+    // car parks: about two bays in three taken, some cars reversed in (nose to the aisle)
+    for (const lot of this.carParks) {
+      for (const b of lot.bays) {
+        if (rng() < 0.32 || near(exclude, b.x, b.z, 45)) continue;
+        const yaw = rng() < 0.4 ? b.yaw + Math.PI : b.yaw;
+        out.push({ x: b.x, z: b.z, yaw, color: PARKED_COLORS[Math.floor(rng() * PARKED_COLORS.length)]!, van: rng() < 0.08, bay: b });
+      }
+    }
     this.parkedCache = out;
     return out;
   }
@@ -582,11 +630,104 @@ export class RoadNetwork {
     const j = this.junctionAt(x, z, -NET.CORNER_INSET, y);
     if (j && !j.roundabout) return "road";
     const n = this.nearest(x, z, y);
-    if (!n) return "block";
-    const e = n.d - n.seg.road.hw;
+    const e = n ? n.d - n.seg.road.hw : Infinity;
     if (e <= 0) return "road";
+    // open-air car parks are drivable surface (ground level only)
+    if ((y === undefined || Math.abs(y) < ELEV.LEVEL_TOL) && this.carParkAt(x, z)) return "road";
     if (e <= NET.SIDEWALK) return "sidewalk";
     return "block";
+  }
+
+  /** Open-air car park containing (x, z), if any. */
+  carParkAt(x: number, z: number): CarPark | null {
+    for (const lot of this.lotHash.at(x, z)) {
+      if (x < lot.x0 || x > lot.x1 || z < lot.z0 || z > lot.z1) continue;
+      if (pointInPolygon(lot.pts, x, z)) return lot;
+    }
+    return null;
+  }
+
+  /**
+   * Car parks from OSM outlines. Bays (simulated layout: OSM rarely maps them) are laid in double rows
+   * with a 6.5 m aisle, parallel to the longest side, wherever the whole bay and its aisle fit inside the
+   * outline, away from streets, pavements and buildings.
+   */
+  private buildCarParks(extra?: RawExtra) {
+    (extra?.carParks ?? []).forEach((raw, id) => {
+      const pts: Vec2[] = [];
+      for (let i = 0; i < raw.p.length; i += 2) pts.push({ x: raw.p[i]!, z: raw.p[i + 1]! });
+      if (pts.length < 3) return;
+      const xs = pts.map((p) => p.x);
+      const zs = pts.map((p) => p.z);
+      const lot: CarPark = { id, name: raw.n, pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), bays: [] };
+      let best = 0;
+      let ai = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+        const l = Math.hypot(b.x - a.x, b.z - a.z);
+        if (l > best) {
+          best = l;
+          ai = i;
+        }
+      }
+      const a = pts[ai]!, b = pts[(ai + 1) % pts.length]!;
+      const ux = (b.x - a.x) / best, uz = (b.z - a.z) / best;
+      let vx = -uz, vz = ux;
+      const cx = xs.reduce((p, q) => p + q, 0) / pts.length, cz = zs.reduce((p, q) => p + q, 0) / pts.length;
+      if ((cx - a.x) * vx + (cz - a.z) * vz < 0) {
+        vx = -vx;
+        vz = -vz;
+      }
+      let smin = Infinity, smax = -Infinity, tmax = 0;
+      for (const p of pts) {
+        const s = (p.x - a.x) * ux + (p.z - a.z) * uz;
+        const t = (p.x - a.x) * vx + (p.z - a.z) * vz;
+        smin = Math.min(smin, s);
+        smax = Math.max(smax, s);
+        tmax = Math.max(tmax, t);
+      }
+      const free = (x: number, z: number) => pointInPolygon(pts, x, z) && this.surfaceAt(x, z, 0) === "block" && !this.pushOut(x, z, 0.4);
+      const P = (s: number, t: number) => ({ x: a.x + ux * s + vx * t, z: a.z + uz * s + vz * t });
+      const depth = BAY.HL * 2;
+      let row = 0;
+      for (let t0 = 0.8; t0 + depth * 2 + BAY.AISLE <= tmax; t0 += depth * 2 + BAY.AISLE + 0.4) {
+        const aisleT = t0 + depth + BAY.AISLE / 2;
+        for (const [tc, dir] of [[t0 + BAY.HL, -1], [t0 + depth + BAY.AISLE + BAY.HL, 1]] as const) {
+          let run: Bay[] = [];
+          const flush = () => {
+            if (run.length >= 3) lot.bays.push(...run);
+            run = [];
+          };
+          for (let s = smin + 1.5; s <= smax - 1.5; s += BAY.HW * 2) {
+            const c = P(s, tc);
+            const ok =
+              free(c.x, c.z) &&
+              [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([du, dv]) => {
+                const q = P(s + du! * (BAY.HW - 0.05), tc + dv! * (BAY.HL - 0.05));
+                return free(q.x, q.z);
+              }) &&
+              [-1.2, 0, 1.2].every((du) => {
+                const q = P(s + du, aisleT);
+                return free(q.x, q.z);
+              });
+            if (ok) run.push({ x: c.x, z: c.z, yaw: Math.atan2(vx * dir, vz * dir), lot: id, row, k: Math.round((s - smin) / (BAY.HW * 2)) });
+            else flush();
+          }
+          flush();
+          row++;
+        }
+      }
+      this.carParks.push(lot);
+    });
+    for (const lot of this.carParks) this.lotHash.insert(lot, lot.x0, lot.z0, lot.x1, lot.z1);
+    // car parks are carriageway now: no lamp posts or trees standing in them
+    const keep = <T extends Vec2>(list: T[]) => {
+      const kept = list.filter((p) => !this.carParkAt(p.x, p.z));
+      list.length = 0;
+      list.push(...kept);
+    };
+    keep(this.lamps);
+    keep(this.streetTrees);
   }
 
   junctionAt(x: number, z: number, pad = 0, y?: number): NetJunction | null {
@@ -643,6 +784,12 @@ export class RoadNetwork {
     const j = this.junctionAt(x, z, 4, y);
     if (j) return j.name;
     const r = this.roadAt(x, z, y);
+    // off the carriageway but inside an open-air car park: name the car park
+    const n = this.nearest(x, z, y);
+    if ((!n || n.d > n.seg.road.hw) && (y === undefined || Math.abs(y) < ELEV.LEVEL_TOL)) {
+      const lot = this.carParkAt(x, z);
+      if (lot) return lot.name || "Aparcamiento";
+    }
     if (!r) return "Fuera de la vía";
     if (r.roundabout) return r.name ? `Rotonda (${r.name})` : "Rotonda";
     const name = r.name || "Calle sin nombre";
@@ -1274,7 +1421,7 @@ export class RoadNetwork {
   }
 
   /** Closed driving loops through the real network for AI traffic (deterministic). */
-  buildLoops(count = 12): Path[] {
+  buildLoops(count = 18): Path[] {
     if (this.loopCache) return this.loopCache;
     const rng = mulberry32(4207);
     const ok = this.edges.filter((e) => this.scc.has(e.from) && this.scc.has(e.to) && e.len > 15 && !e.road.roundabout);
@@ -1282,8 +1429,8 @@ export class RoadNetwork {
     const loops: Path[] = [];
     let tries = 0;
     while (loops.length < count && tries++ < 200) {
-      // a third of the loops start on the motorway so there is traffic there too
-      const pool = fast.length && loops.length % 3 === 0 ? fast : ok;
+      // half of the loops start on the motorway so there is plenty of traffic there
+      const pool = fast.length && loops.length % 2 === 0 ? fast : ok;
       const e0 = pool[Math.floor(rng() * pool.length)]!;
       const seq = [e0.id];
       let cur = e0;

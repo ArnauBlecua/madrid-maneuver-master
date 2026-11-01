@@ -72,6 +72,8 @@
   --map-motorway: oklch(0.8 0.14 55);
   --map-rail: oklch(0.42 0.01 250);
   --map-label: oklch(0.28 0.03 255);
+  --map-lot: oklch(0.85 0.006 250);
+  --sev-deficiente: oklch(0.75 0.17 50);
   --background: oklch(0.19 0.05 258);
   --foreground: oklch(0.98 0.005 250);
   --card: oklch(0.24 0.055 258);
@@ -190,7 +192,7 @@
     color: var(--warning);
   }
   .sev-deficiente {
-    color: oklch(0.75 0.17 50);
+    color: var(--sev-deficiente);
   }
   .sev-eliminatoria {
     color: var(--destructive);

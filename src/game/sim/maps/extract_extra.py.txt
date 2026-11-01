@@ -1,7 +1,8 @@
 # Railways and bus stops for Sant Cugat (Overpass API JSON -> santcugat-extra.json).
 # Inputs: rail.json  = way["railway"~"^(rail|light_rail|subway|narrow_gauge)$"](bbox); out geom tags;
 #         bus.json   = node["highway"="bus_stop"](bbox); out body;
-# bbox = 41.4590,2.0560,41.4912,2.0990 (same as extract_osm.py.txt)
+#         parking.json = way["amenity"="parking"](bbox); out geom tags;  (public open-air car parks only)
+# bbox = 41.4590,2.0350,41.4912,2.0990 (same as extract_osm.py.txt)
 import json, math
 LAT0,LON0=41.47357,2.08580
 KX=math.cos(math.radians(LAT0))*111320; KZ=110574
@@ -18,6 +19,19 @@ for e in json.load(open('rail.json'))['elements']:
 stops=[]
 for e in json.load(open('bus.json'))['elements']:
     stops.append(P(e['lat'],e['lon'])+[e.get('tags',{}).get('name','')])
-s=json.dumps(dict(attribution='© OpenStreetMap contributors (ODbL)',rails=rails,busStops=stops),separators=(',',':'),ensure_ascii=False)
+lots=[]
+for e in json.load(open('parking.json'))['elements']:
+    tg=e.get('tags',{})
+    if tg.get('parking') not in (None,'surface') or tg.get('access') in ('private','customers','no','permissive') or 'rivat' in tg.get('name',''): continue
+    g=e.get('geometry',[])
+    if len(g)<4 or g[0]!=g[-1]: continue
+    pts=[]
+    for q in g[:-1]: pts+=P(q['lat'],q['lon'])
+    a=0
+    for i in range(0,len(pts),2):
+        j=(i+2)%len(pts); a+=pts[i]*pts[j+1]-pts[j]*pts[i+1]
+    if abs(a)/2<600: continue
+    lots.append(dict(p=pts,n=tg.get('name','')))
+s=json.dumps(dict(attribution='© OpenStreetMap contributors (ODbL)',rails=rails,busStops=stops,carParks=lots),separators=(',',':'),ensure_ascii=False)
 open('santcugat-extra.json','w').write(s)
-print(len(s)//1024,'KB',len(rails),'rails',len(stops),'stops')
+print(len(s)//1024,'KB',len(rails),'rails',len(stops),'stops',len(lots),'car parks')

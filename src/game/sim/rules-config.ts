@@ -162,3 +162,31 @@ export function evaluate(c: FaultCounts, cfg: EvaluationConfig = EVALUATION_CONF
   if (c.leve >= cfg.maxLeves) return { apto: false, reason: `Se han acumulado ${c.leve} faltas leves.` };
   return { apto: true, reason: "No se han superado los límites de faltas." };
 }
+
+export type ParkingKind = "linea" | "bateria" | "salida";
+
+/**
+ * Parking practice thresholds (PROVISIONAL, not official DGT): moves = forward/reverse movements allowed,
+ * seconds = time limit counted from the first movement.
+ */
+export const PARKING_CONFIG = {
+  limits: {
+    linea: { moves: 4, seconds: 120 },
+    bateria: { moves: 4, seconds: 120 },
+    salida: { moves: 3, seconds: 60 },
+  } satisfies Record<ParkingKind, { moves: number; seconds: number }>,
+  /** Line: furthest the car's side may stay from the kerb (m) and largest angle to it. */
+  lineMaxKerbGap: 0.5,
+  lineMaxAngleDeg: 8,
+  /** Line: the car may poke this far over the kerb-side / lane-side edge of the strip (m). */
+  lineKerbSideTolerance: 0.15,
+  lineLaneSideTolerance: 0.4,
+  /** Bays: largest angle to the bay lines, and how far past the lines the car may stick out (m). */
+  bayMaxAngleDeg: 7,
+  bayWidthTolerance: 0.1,
+  bayDepthTolerance: 0.6,
+  /** Bays must be taken in reverse (so the car can later leave forwards). */
+  bayReverseRequired: true,
+  /** Spots offered per exercise type. */
+  spotsPerKind: 4,
+};
