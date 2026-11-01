@@ -338,6 +338,9 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     const isPlayer = o.yaw === undefined;
     const hd = isPlayer ? 1 : Math.cos(o.yaw! - car.yaw); // 1 same heading, -1 oncoming
     const extra = me.half + (o.half ?? 2.1) - 4.2;
+    // two AI cars merging onto the same lane can end up nose to tail-overlapping: the lower id drives
+    // on so they separate (otherwise each would wait for the other forever)
+    if (!isPlayer && o.ref && f < 3 && Math.abs(lat) < 2 && hd > 0.5 && car.id < o.ref.id) continue;
     // the car in front in our own lane (or the player anywhere right ahead): keep the gap
     if (Math.abs(lat) < 2 && (isPlayer || hd > 0.5)) {
       target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9));

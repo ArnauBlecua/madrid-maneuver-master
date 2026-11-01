@@ -719,6 +719,14 @@ export class RoadNetwork {
       this.carParks.push(lot);
     });
     for (const lot of this.carParks) this.lotHash.insert(lot, lot.x0, lot.z0, lot.x1, lot.z1);
+    // car parks are carriageway now: no lamp posts or trees standing in them
+    const keep = <T extends Vec2>(list: T[]) => {
+      const kept = list.filter((p) => !this.carParkAt(p.x, p.z));
+      list.length = 0;
+      list.push(...kept);
+    };
+    keep(this.lamps);
+    keep(this.streetTrees);
   }
 
   junctionAt(x: number, z: number, pad = 0, y?: number): NetJunction | null {
