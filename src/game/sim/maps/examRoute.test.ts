@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Game, PULL_OVER } from "../game";
 import { santCugatMap, santCugatNetwork } from "./index";
-import { EXAM_TARGET, routePoints, santCugatExam } from "./examRoute";
+import { EXAM_TARGET, examStarts, examVariantCount, routePoints, santCugatExam, type ExamPlan } from "./examRoute";
 import { lightState, type Vec2 } from "../world";
 import { wrapAngle } from "../vehicle";
 
@@ -9,8 +9,8 @@ const net = santCugatNetwork();
 const map = santCugatMap();
 const plan = santCugatExam(net)!;
 
-function routeLine(): Vec2[] {
-  const pts = routePoints(net, plan.edges);
+function routeLine(pl: ExamPlan = plan): Vec2[] {
+  const pts = routePoints(net, pl.edges, pl.start);
   const out: Vec2[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i]!, b = pts[i + 1]!;
@@ -22,7 +22,7 @@ function routeLine(): Vec2[] {
 }
 
 /** Careful robot driver on a real-street map: lane line, limits, lights, STOP, indicators, pull-over. */
-function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
+function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = plan) {
   let idx = 0;
   let slowUntil = -1;
   const stopDone = new Set<number>();
@@ -36,17 +36,18 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
       if (dNext < dCur + 0.01) idx++;
       else break;
     }
-    const lastLeg = g.legIndex === plan.legs.length - 1;
-    const tgt = plan.legs[plan.legs.length - 1]!.target;
+    const lastLeg = g.legIndex === pl.legs.length - 1;
+    const tgt = pl.legs[pl.legs.length - 1]!.target;
     const dEnd = Math.hypot(c.x - tgt.x, c.z - tgt.z);
-    const easing = lastLeg && dEnd < 70;
+    const easing = lastLeg && dEnd < 45;
     // a longer look-ahead while easing over to the kerb (wide parking strips) avoids overshooting it
     let look = line[Math.min(line.length - 1, idx + (easing ? 9 : Math.abs(c.speed) < 4 ? 3 : 5))]!;
     if (easing) {
       // ease towards the right kerb
       // aim at the point on the line moved right until it is 1.2 m from the kerb
       const gap = map.kerbGap!(look.x, look.z, c.yaw) ?? 1.2;
-      const shift = Math.max(0, gap - 1.2);
+      const here = line[idx]!;
+      const shift = Math.max(0, Math.min(gap, map.kerbGap!(here.x, here.z, c.yaw) ?? gap) - 1.35); // never trust a wider road ahead
       const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
       look = { x: look.x + right.x * shift, z: look.z + right.z * shift };
     }
@@ -69,7 +70,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
     if (idx < slowUntil) sharp = Math.max(sharp, 1.01);
     let target = Math.min(sharp > 1.0 ? 2.6 : sharp > 0.5 || inRing ? 3.6 : Math.abs(turn) > 0.35 ? 5 : 9.5, (map.speedLimitAt(c.x, c.z) - 3) / 3.6);
     if (Math.abs(turn) > 0.5 && !inRing) g.indicator = turn > 0 ? "left" : "right";
-    if (inRing && !map.ringAt(far.x, far.z) && Math.abs(turn) > 0.2) g.indicator = "right";
+    if (inRing && !map.ringAt(mid.x, mid.z)) g.indicator = "right";
     const fwd = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
     lines.forEach((L, li) => {
       const along = (c.x - L.x) * L.tx + (c.z - L.z) * L.tz;
@@ -85,10 +86,10 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number) {
         }
       } else if (along > 10) stopDone.delete(li);
     });
-    if (lastLeg && dEnd < 70) {
+    if (lastLeg && dEnd < 45) {
       const gapNow = map.kerbGap!(c.x, c.z, c.yaw) ?? 9;
       // stop near the target only once close enough to the kerb; otherwise creep on (the target radius is 14 m)
-      target = dEnd < 8 && gapNow <= 1.5 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
+      target = dEnd < 8 && gapNow <= 1.6 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
     }
     // analog steering (as with a controller) for a smooth line through tight old-town corners
     g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
@@ -143,6 +144,7 @@ describe("Sant Cugat exam route", () => {
     const g = new Game();
     g.mapId = "santcugat";
     g.transmission = "automatic";
+    g.examVariant = 0;
     g.start("exam");
     g.select("D");
     g.ai = [];
@@ -162,6 +164,7 @@ describe("Sant Cugat exam route", () => {
   it("stopping in the middle of the lane does not finish the exam", () => {
     const g = new Game();
     g.mapId = "santcugat";
+    g.examVariant = 0;
     g.start("exam");
     const last = plan.legs[plan.legs.length - 1]!;
     g.legIndex = plan.legs.length - 1;
@@ -177,5 +180,100 @@ describe("Sant Cugat exam route", () => {
     expect(gap).toBeGreaterThan(PULL_OVER.MAX_GAP);
     g.sim(4);
     expect(g.finished).toBe(false);
+  });
+
+  it("has several start points, each with its own valid itinerary", () => {
+    const n = examVariantCount(net);
+    expect(n).toBeGreaterThanOrEqual(6);
+    const starts = examStarts(net);
+    const names = new Set<string>();
+    for (let v = 0; v < n; v++) {
+      const pl = santCugatExam(net, v)!;
+      expect(pl, `variant ${v}`).not.toBeNull();
+      expect(pl.start).toEqual(starts[v]);
+      expect(pl.features.length).toBeGreaterThanOrEqual(EXAM_TARGET.minLength);
+      expect(pl.features.roundabouts).toBeGreaterThanOrEqual(1);
+      expect(pl.legs[pl.legs.length - 1]!.pullOver).toBe(true);
+      for (const leg of pl.legs) {
+        expect(leg.text).not.toMatch(/undefined|NaN/);
+        expect(leg.cues?.length, leg.text).toBeGreaterThan(0);
+      }
+      names.add(net.edges[pl.start.edge]!.road.name);
+    }
+    expect(names.size).toBeGreaterThanOrEqual(6);
+  }, 60000);
+
+  it("starts each exam somewhere different from the previous one", () => {
+    const g = new Game();
+    g.mapId = "santcugat";
+    let prev = -1;
+    for (let k = 0; k < 6; k++) {
+      g.start("exam");
+      expect(g.examVariantActive).not.toBe(prev);
+      const s = santCugatExam(net, g.examVariantActive)!.start;
+      expect(Math.hypot(g.car.x - s.x, g.car.z - s.z)).toBeLessThan(0.01);
+      prev = g.examVariantActive;
+    }
+  });
+
+  for (let v = 1; v < examVariantCount(net); v++) {
+    it(`a careful driver completes itinerary ${v} with no false faults`, () => {
+      const pl = santCugatExam(net, v)!;
+      const g = new Game();
+      g.mapId = "santcugat";
+      g.transmission = "automatic";
+      g.examVariant = v;
+      g.start("exam");
+      g.select("D");
+      g.ai = [];
+      g.peds = [];
+      g.walkers = [];
+      autopilot(g, routeLine(pl), 1400, pl);
+      const faults = g.violations.map((x) => `${x.type}: ${x.detail} @ ${x.location} (${Math.round(x.x)},${Math.round(x.z)}) t=${Math.round(x.time)}`);
+      expect(faults).toEqual([]);
+      expect(g.finished).toBe(true);
+      expect(g.result?.apto).toBe(true);
+    }, 60000);
+  }
+
+  it("moves to the next instruction when the car passes the end of a leg in an outer lane", () => {
+    const g = new Game();
+    g.mapId = "santcugat";
+    g.examVariant = 0;
+    g.start("exam");
+    const leg = plan.legs[0]!;
+    const a = leg.path[leg.path.length - 2]!;
+    const b = leg.path[leg.path.length - 1]!;
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    // 10 m to the side of the end point (outside the 9 m target circle), 1 m past it
+    g.car.x = b.x + ((b.z - a.z) / l) * 10 + ((b.x - a.x) / l) * 1;
+    g.car.z = b.z - ((b.x - a.x) / l) * 10 + ((b.z - a.z) / l) * 1;
+    (g as unknown as { updateRoute(dt: number): void }).updateRoute(0.1);
+    expect(g.legIndex).toBe(1);
+  });
+
+  it("after a wrong turn the examiner plans a new way to the same final street", () => {
+    const g = new Game();
+    g.mapId = "santcugat";
+    g.examVariant = 0;
+    g.start("exam");
+    g.ai = [];
+    // put the car on a street of a later leg's area but off the first leg: the middle of leg 3, driving its way
+    const far = plan.legs[3]!.path;
+    const p = far[Math.floor(far.length / 2)]!;
+    const q = far[Math.floor(far.length / 2) + 2]!;
+    g.car.x = p.x;
+    g.car.z = p.z;
+    g.car.yaw = Math.atan2(q.x - p.x, q.z - p.z);
+    g.car.speed = 0;
+    const step = (g as unknown as { updateRoute(dt: number): void }).updateRoute.bind(g);
+    for (let k = 0; k < 30; k++) step(0.1);
+    expect(g.reroutes).toBe(1);
+    expect(g.violations.filter((v) => v.type === "instrucciones")).toHaveLength(1);
+    expect(g.currentLeg?.text).toContain("cambiamos el recorrido");
+    const lastNew = g.route[g.route.length - 1]!;
+    const lastOld = plan.legs[plan.legs.length - 1]!;
+    expect(lastNew.pullOver).toBe(true);
+    expect(Math.hypot(lastNew.target.x - lastOld.target.x, lastNew.target.z - lastOld.target.z)).toBeLessThan(20);
   });
 });

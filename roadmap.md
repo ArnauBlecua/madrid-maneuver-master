@@ -30,3 +30,10 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] Ciudad: bordillos, farolas, árboles en avenidas, plantas bajas, cielo degradado
 - [x] Puentes y túneles con altura (capas OSM), rampas con pendiente, vías del tren; motos, autobuses con paradas; coches aparcados
 - [x] Mapa grande al pulsar el minimapa (todo Sant Cugat, posición, ruta del examen)
+
+## Ronda: examen variado y realismo (nov 2026)
+- [x] Examen: arreglar que el examinador se quede atascado en un punto
+- [x] Examen: punto de salida y ruta cambian cada vez
+- [x] Examen: indicaciones más claras (flecha/distancia, ruta en minimapa)
+- [x] Aparcamiento: profesor paso a paso con referencias, sensores con pitido, salida sin chocar
+- [x] Puentes y túneles más parecidos a los reales

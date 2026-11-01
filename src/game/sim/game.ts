@@ -21,7 +21,7 @@ import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, ParkedCar, StopLine } from "./maps/network";
-import { evaluateParking, leftTheSpace, parkingPose, parkingSpots, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
+import { evaluateParking, leftTheSpace, parkingCoach, parkingPose, parkingSensors, parkingSpots, type CoachStep, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
 import {
   GEARBOX,
   gearLabel,
@@ -34,7 +34,7 @@ import {
   type Powertrain,
   type TransmissionType,
 } from "./transmission";
-import { ROUTE_DEVIATION_M, distToPolyline, type Leg } from "./route";
+import { ROUTE_DEVIATION_M, distToPolyline, progressOn, type Cue, type Leg } from "./route";
 import {
   EVALUATION_CONFIG,
   PARKING_CONFIG,
@@ -189,6 +189,15 @@ export interface ParkingSession {
   touchCd: number;
 }
 
+const ORDINAL_EXIT = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta"];
+/** Short spoken reminder just before a manoeuvre that was announced far away. */
+export function cueReminder(cue: Cue): string {
+  if (cue.kind === "roundabout") return `En esta rotonda, la ${ORDINAL_EXIT[(cue.exit ?? 1) - 1] ?? `${cue.exit}ª`} salida.`;
+  if (cue.kind === "left") return "En este cruce, a la izquierda.";
+  if (cue.kind === "right") return "En este cruce, a la derecha.";
+  return "Detenga el vehículo junto a la acera de la derecha.";
+}
+
 /** Pavement pedestrians kept around the player on real-street maps. */
 export const WALKERS_NEAR = 45;
 
@@ -237,12 +246,29 @@ export class Game {
   /** Parking exercise chosen before a session, and the running one. */
   parkingChoice: { kind: ParkingKind; index: number; guides: boolean } = { kind: "linea", index: 0, guides: true };
   parking: ParkingSession | null = null;
+  /** Instructor's next step for the parking exercise (guides on), refreshed every step. */
+  coach: CoachStep | null = null;
+  private coachSaidN = 0;
+  private coachSaidT = -99;
   private walkerCd = 0;
   violations: Violation[] = [];
   warnings: Warning[] = [];
   legIndex = 0;
-  /** Exam legs of the active map. */
+  /** Exam legs of the active map (replaced by a new itinerary after a wrong turn on real streets). */
   route: Leg[] = [];
+  /** Exam itinerary chosen before a session (null = a different start point and route every time). */
+  examVariant: number | null = null;
+  /** Itinerary of the running exam, and the one before it (never repeated straight away). */
+  examVariantActive = 0;
+  private lastExamVariant = -1;
+  /** Street where the running exam started. */
+  examStartName = "";
+  /** Times the examiner had to plan a new way after a wrong turn. */
+  reroutes = 0;
+  private rerouteCd = 0;
+  private cueIndex = 0;
+  private cueReminded = false;
+  private cueAnnounceDist = 0;
   private pullOverHint = false;
   instruction = "";
   finished = false;
@@ -269,7 +295,21 @@ export class Game {
     this.map = map;
     this.parked = map.parked;
     this.parking = null;
+    this.coach = null;
+    this.coachSaidN = 1; // the intro already explains step 1
+    this.coachSaidT = -99;
     let start = map.start;
+    const examInfo = mode === "exam" ? map.examRoute(this.pickExamVariant(map)) : null;
+    if (examInfo) {
+      start = examInfo.start;
+      this.examStartName = examInfo.startName;
+      // keep the final stop clear of parked cars (each itinerary ends on a different street)
+      const pull = examInfo.legs.find((l) => l.pullOver)?.target;
+      this.parked = map.parked.filter(
+        (p) => (!pull || Math.hypot(p.x - pull.x, p.z - pull.z) > 50) && Math.hypot(p.x - start.x, p.z - start.z) > 7,
+      );
+    }
+    this.reroutes = 0;
     if (mode === "parking" && map.network) {
       const ch = this.parkingChoice;
       const list = parkingSpots(map.network, map.parked)[ch.kind];
@@ -327,9 +367,9 @@ export class Game {
     this.peds = map.crossings.map((c, i) => makePed(c, i, pedColors[i % pedColors.length]!));
     this.walkers = map.network ? makeWalkers(map.network, this.rng, WALKERS_NEAR, this.car, 260) : [];
     this.horn = false;
-    this.route = mode === "exam" ? map.examRoute() ?? [] : [];
+    this.route = examInfo?.legs ?? [];
     this.pullOverHint = false;
-    if (mode === "exam" && this.route[0]) this.say(this.route[0].text);
+    if (mode === "exam" && this.route[0]) this.beginLeg();
     else if (mode === "practice")
       this.say(
         map.id === "santcugat"
@@ -342,6 +382,19 @@ export class Game {
 
   restart() {
     this.start(this.mode);
+  }
+
+  /** Chosen itinerary, or a random one different from the previous exam. */
+  private pickExamVariant(map: WorldMap): number {
+    const n = map.examVariants;
+    let v = this.examVariant ?? -1;
+    if (v < 0 || v >= n) {
+      v = Math.floor(Math.random() * n);
+      if (n > 1 && v === this.lastExamVariant) v = (v + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    }
+    this.examVariantActive = v;
+    this.lastExamVariant = v;
+    return v;
   }
 
   say(text: string) {
@@ -973,15 +1026,70 @@ export class Game {
   }
 
   // ---------- exam route ----------
+  /** Announces the current leg and resets its manoeuvre cues. */
+  private beginLeg() {
+    const leg = this.route[this.legIndex];
+    this.cueIndex = 0;
+    this.cueReminded = false;
+    this.rs.legDeviated = false;
+    if (!leg) return;
+    const cue = leg.cues?.[0];
+    this.cueAnnounceDist = cue ? Math.hypot(cue.x - this.car.x, cue.z - this.car.z) : 0;
+    this.say(leg.text);
+  }
+
+  /** Next manoeuvre of the exam and its straight-line distance (for the on-screen arrow). */
+  get nextCue(): { cue: Cue; dist: number } | null {
+    const leg = this.currentLeg;
+    const cue = leg?.cues?.[Math.min(this.cueIndex, (leg.cues?.length ?? 1) - 1)];
+    if (!cue || this.finished) return null;
+    return { cue, dist: Math.hypot(cue.x - this.car.x, cue.z - this.car.z) };
+  }
+
   private updateRoute(dt: number) {
     const leg = this.route[this.legIndex];
     if (!leg) return;
     const c = this.car;
     const rs = this.rs;
-    if (!rs.legDeviated && distToPolyline(c, leg.path) > ROUTE_DEVIATION_M) {
-      rs.legDeviated = true;
-      this.addViolation("instrucciones", `Desvío durante la indicación: «${leg.text}»`);
-      this.say("Se ha desviado del recorrido. Regrese a la ruta cuando sea posible; el punto verde del mapa le indica el destino.");
+    // manoeuvre cues: move on once passed, and a short spoken reminder when it was announced far away
+    const cues = leg.cues;
+    if (cues) {
+      while (this.cueIndex < cues.length - 1 && Math.hypot(c.x - cues[this.cueIndex]!.x, c.z - cues[this.cueIndex]!.z) < 10) {
+        this.cueIndex++;
+        this.cueReminded = true; // the second half of a merged instruction follows straight away
+      }
+      const cue = cues[this.cueIndex]!;
+      if (!this.cueReminded && cue.kind !== "pullover" && this.cueAnnounceDist > 110 && Math.hypot(c.x - cue.x, c.z - cue.z) < 45) {
+        this.cueReminded = true;
+        this.onSpeak?.(cueReminder(cue));
+      }
+    }
+    if (distToPolyline(c, leg.path) > ROUTE_DEVIATION_M) {
+      if (!rs.legDeviated) {
+        rs.legDeviated = true;
+        this.rerouteCd = 0.8;
+        this.addViolation("instrucciones", `Desvío durante la indicación: «${leg.text}»`);
+        this.say(
+          this.map.rerouteExam
+            ? "Se ha desviado del recorrido. Continúe con normalidad; enseguida le doy otra indicación."
+            : "Se ha desviado del recorrido. Regrese a la ruta cuando sea posible; el punto verde del mapa le indica el destino.",
+        );
+      }
+      // real streets: the examiner plans a new way to the final street from wherever the car is
+      if (this.map.rerouteExam) {
+        this.rerouteCd -= dt;
+        if (this.rerouteCd <= 0) {
+          this.rerouteCd = 1;
+          const legs = this.map.rerouteExam(c.x, c.z, c.yaw, this.carY, this.examVariantActive);
+          if (legs) {
+            this.route = legs;
+            this.legIndex = 0;
+            this.reroutes++;
+            this.beginLeg();
+          }
+        }
+      }
+      return;
     }
     if (leg.pullOver) {
       const near = Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius;
@@ -1013,11 +1121,11 @@ export class Game {
       }
       return;
     }
-    if (Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius) {
+    // leg done near its end point, or once the car has driven past the end of its path (wide avenues, outer lanes)
+    const pr = progressOn(c, leg.path);
+    if (Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius || (pr.total - pr.s < 4 && pr.d < 12)) {
       this.legIndex++;
-      rs.legDeviated = false;
-      const next = this.route[this.legIndex];
-      if (next) this.say(next.text);
+      this.beginLeg();
     }
   }
 
@@ -1088,11 +1196,29 @@ export class Game {
     return this.parking ? parkingPose(this.parking.spot, this.car.x, this.car.z, this.car.yaw) : null;
   }
 
+  /** Parking sensors (front / rear free distance in metres, null = nothing within range). */
+  get sensors(): { front: number | null; rear: number | null } | null {
+    if (this.mode !== "parking" || !this.parking?.guides) return null;
+    return parkingSensors(this.car, this.parked);
+  }
+
+  /** True when the car is in reverse (manual R or automatic R). */
+  get inReverse() {
+    return this.pt.type === "manual" ? this.pt.gear === -1 : this.pt.selector === "R";
+  }
+
   private updateParking(dt: number) {
     const pk = this.parking;
     if (!pk) return;
     const c = this.car;
     const st = pk.stats;
+    // instructor: say each new step of the manoeuvre once (only with guides on)
+    this.coach = pk.guides ? parkingCoach(pk.spot, c, this.indicator, st, this.inReverse) : null;
+    if (this.coach && this.coach.n !== this.coachSaidN && this.t - this.coachSaidT > 2.5) {
+      this.coachSaidN = this.coach.n;
+      this.coachSaidT = this.t;
+      if (pk.t0 !== null || this.coach.n > 1) this.onSpeak?.(this.coach.text);
+    }
     pk.touchCd -= dt;
     const moving = Math.abs(c.speed) > 0.25;
     if (moving) {

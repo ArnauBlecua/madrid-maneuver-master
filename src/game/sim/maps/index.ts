@@ -20,11 +20,18 @@ import {
 import { buildLoops, circuitAIEnv, samplePath, type AIEnv, type Path } from "../traffic";
 import { RoadNetwork, type NetJunction, type ParkedCar, type RawExtra, type RawMap, type StopLine } from "./network";
 import { EXAM_ROUTE, type Leg } from "../route";
-import { santCugatExam } from "./examRoute";
+import { examVariantCount, rerouteExam, santCugatExam } from "./examRoute";
 import santCugatRaw from "./santcugat.json";
 import santCugatExtra from "./santcugat-extra.json";
 
 export type MapId = "circuito" | "santcugat";
+
+export interface ExamRouteInfo {
+  legs: Leg[];
+  start: { x: number; z: number; yaw: number };
+  /** Name of the street where the exam starts (shown on the setup screen). */
+  startName: string;
+}
 
 /** AI traffic density on real maps: metres between spawned vehicles along each loop. */
 export const TRAFFIC = { FAST_SPACING: 180, TOWN_SPACING: 380, LOOPS: 18 };
@@ -72,8 +79,12 @@ export interface WorldMap {
   junctionAt?: (x: number, z: number, y?: number) => NetJunction | null;
   /** Real road network (pavement pedestrians walk on it); absent on the grid circuit. */
   network?: RoadNetwork;
-  /** Exam itinerary (null when the area has none). */
-  examRoute: () => Leg[] | null;
+  /** Exam itinerary `variant` (start point + legs; null when the area has none). */
+  examRoute: (variant?: number) => ExamRouteInfo | null;
+  /** Number of different exam itineraries (1 on the circuit). */
+  examVariants: number;
+  /** New legs from the car's position to the end of exam `variant` after a wrong turn (real maps). */
+  rerouteExam?: (x: number, z: number, yaw: number, y: number, variant: number) => Leg[] | null;
   /** Distance from a point to the right-hand kerb for a car heading `yaw` (real maps; for pulling over). */
   kerbGap?: (x: number, z: number, yaw: number, y?: number) => number | null;
 }
@@ -106,7 +117,8 @@ export function circuitMap(): WorldMap {
     ],
     aiEnv: circuitAIEnv,
     stopLines: null,
-    examRoute: () => EXAM_ROUTE,
+    examRoute: () => ({ legs: EXAM_ROUTE, start: PLAYER_START, startName: "Avenida de Andalucía" }),
+    examVariants: 1,
   };
   return circuit;
 }
@@ -121,7 +133,7 @@ export function santCugatMap(): WorldMap {
   if (santCugat) return santCugat;
   const net = santCugatNetwork();
   const ringAt = (x: number, z: number, y?: number) => net.onRoundabout(x, z, y);
-  // keep the exam's pull-over spot free of parked cars
+  // keep the default exam's pull-over spot free of parked cars (other itineraries clear theirs per session)
   const exam = santCugatExam(net);
   const pull = exam?.legs.find((l) => l.pullOver)?.target;
   santCugat = {
@@ -171,7 +183,18 @@ export function santCugatMap(): WorldMap {
     aiEnv: { limitAt: (x, z, y) => net.speedLimitAt(x, z, y), ringAt },
     stopLines: net.stopLines,
     junctionAt: (x, z, y) => net.junctionAt(x, z, 0, y),
-    examRoute: () => exam?.legs ?? null,
+    examRoute: (variant = 0) => {
+      const plan = santCugatExam(net, variant) ?? exam;
+      if (!plan) return null;
+      return { legs: plan.legs, start: plan.start, startName: net.edges[plan.start.edge]?.road.name || "Sant Cugat" };
+    },
+    get examVariants() {
+      return examVariantCount(net);
+    },
+    rerouteExam: (x, z, yaw, y, variant) => {
+      const plan = santCugatExam(net, variant) ?? exam;
+      return plan ? rerouteExam(net, x, z, yaw, y, plan.edges[plan.edges.length - 1]!) : null;
+    },
     kerbGap: (x, z, yaw, y) => net.kerbGap(x, z, yaw, y),
   };
   return santCugat;

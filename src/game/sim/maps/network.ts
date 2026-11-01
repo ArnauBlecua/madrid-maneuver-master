@@ -102,6 +102,8 @@ export interface NetJunction {
   r: number;
   roundabout: boolean;
   name: string;
+  /** Roundabout entries / exits: radius of the flared mouth around the node that is carriageway (0 elsewhere). */
+  flare: number;
 }
 export interface Edge {
   id: number;
@@ -628,7 +630,7 @@ export class RoadNetwork {
   surfaceAt(x: number, z: number, y?: number): Surface {
     // junction corners are rounded: the area close to a junction node is carriageway
     const j = this.junctionAt(x, z, -NET.CORNER_INSET, y);
-    if (j && !j.roundabout) return "road";
+    if (j && (!j.roundabout || Math.hypot(x - j.x, z - j.z) < j.flare)) return "road";
     const n = this.nearest(x, z, y);
     const e = n ? n.d - n.seg.road.hw : Infinity;
     if (e <= 0) return "road";
@@ -925,7 +927,11 @@ export class RoadNetwork {
           : names.length === 1
             ? `Cruce en ${names[0]}`
             : "Cruce";
-      const j: NetJunction = { node, x: p.x, z: p.z, y: this.nodeH[node]!, r, roundabout, name };
+      // roundabout mouths are flared: the corner between the ring and the street is carriageway
+      const ringHw = Math.max(0, ...rs.filter((x) => x.roundabout).map((x) => x.hw));
+      const armHw = Math.max(0, ...rs.filter((x) => !x.roundabout).map((x) => x.hw - x.park));
+      const flare = roundabout && armHw > 0 ? Math.min(armHw + 2.2, ringHw + 1.2) : 0;
+      const j: NetJunction = { node, x: p.x, z: p.z, y: this.nodeH[node]!, r, roundabout, name, flare };
       this.junctions.push(j);
       this.junctionOf.set(node, j);
       this.junctionHash.insert(j, p.x - r - 6, p.z - r - 6, p.x + r + 6, p.z + r + 6);

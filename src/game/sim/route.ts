@@ -1,5 +1,16 @@
 import { R_LANE, type Vec2 } from "./world";
 
+/** Where a manoeuvre happens, for the on-screen arrow and distance (real-street routes). */
+export interface Cue {
+  x: number;
+  z: number;
+  kind: "left" | "right" | "roundabout" | "pullover";
+  /** Roundabout exit number (1 = first). */
+  exit?: number;
+  /** Street the manoeuvre leads into. */
+  street?: string | undefined;
+}
+
 export interface Leg {
   text: string;
   target: Vec2;
@@ -8,6 +19,30 @@ export interface Leg {
   park?: boolean;
   /** Final leg on real maps: stop at the right-hand kerb near the target. */
   pullOver?: boolean;
+  /** Manoeuvres of this leg in driving order (usually one; two when merged). */
+  cues?: Cue[];
+}
+
+/** Arc length of the nearest point of a polyline to `q`, the distance to it and the polyline length. */
+export function progressOn(q: Vec2, pts: Vec2[]): { s: number; d: number; total: number } {
+  let best = Infinity;
+  let bestS = 0;
+  let acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const l = Math.hypot(abx, abz);
+    const t = l > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * abx + (q.z - a.z) * abz) / (l * l))) : 0;
+    const d = Math.hypot(q.x - (a.x + abx * t), q.z - (a.z + abz * t));
+    if (d < best) {
+      best = d;
+      bestS = acc + l * t;
+    }
+    acc += l;
+  }
+  return { s: bestS, d: best, total: acc };
 }
 
 /** Points on the roundabout driving line, angles in degrees counter-clockwise from east on the map. */

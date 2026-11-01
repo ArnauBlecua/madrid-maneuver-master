@@ -53,7 +53,10 @@ function Surfaces({ net }: { net: RoadNetwork }) {
       }
     }
     // rounded kerbs at junctions (same area the rules treat as carriageway)
-    for (const j of net.junctions) if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20, j.y);
+    for (const j of net.junctions) {
+      if (!j.roundabout) r.disc({ x: j.x, z: j.z }, j.r - NET.CORNER_INSET, 20, j.y);
+      else if (j.flare > 0) r.disc({ x: j.x, z: j.z }, j.flare, 16, j.y); // flared roundabout mouth
+    }
     const p = new Flat();
     for (const w of net.raw.peds) {
       const pts = w.p.map((n) => net.nodes[n]!);
