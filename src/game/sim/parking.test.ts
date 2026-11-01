@@ -161,14 +161,30 @@ describe("parking practice", () => {
           want = gear === "R" ? -0.5 : 0.5;
           steer = c.text.includes("derecha") ? -1 : 0;
         }
-        // change gear only when stopped, like a careful driver
-        const sel = g.pt.selector;
-        if (sel !== gear && Math.abs(v) < 0.05) g.select(gear);
-        const target = g.pt.selector === gear ? want : 0;
+        // automatic gearbox with the keyboard: S at a standstill engages R and drives backwards, W brakes in R
+        const target = want;
         g.pad = { ...g.pad, steer };
-        const fwd = target > 0;
-        g.keys.up = target !== 0 && (fwd ? v < target - 0.15 : v > target + 0.15);
-        g.keys.down = target === 0 || (fwd ? v > target + 0.4 : v < target - 0.4);
+        const inR = g.pt.selector === "R";
+        g.keys.up = false;
+        g.keys.down = false;
+        g.keys.space = false;
+        if (target > 0) {
+          if (inR) g.keys.up = v > -0.2 || v < -0.2; // brake, then switch to D at a standstill
+          else {
+            g.keys.up = v < target - 0.15;
+            g.keys.down = v > target + 0.4;
+          }
+        } else if (target < 0) {
+          if (!inR) g.keys.down = true; // stop, then hold S until R engages
+          else {
+            g.keys.down = v > target + 0.15;
+            g.keys.up = v < target - 0.4;
+          }
+        } else {
+          if (v > 0.03) g.keys.down = true;
+          else if (v < -0.03) g.keys.up = true;
+          else g.keys.space = true;
+        }
         g.step(dt);
       }
       const out = g.result?.parking;
