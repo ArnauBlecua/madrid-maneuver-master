@@ -265,7 +265,12 @@ export function parkingSpots(net: RoadNetwork, parked: ParkedCar[]): Record<Park
       const exp = net.expectedDir(qx, qz, 0);
       if (exp && exp.x * f.x + exp.z * f.z < 0.5) clear = false;
       // no parked car (this row's neighbours, the opposite kerb, a lot) in the way of the approach
-      for (const o of street) if (o !== p && Math.abs(o.x - qx) < 4 && Math.abs(o.z - qz) < 4 && Math.hypot(o.x - qx, o.z - qz) < 2.9) clear = false;
+      for (const o of street) {
+        if (o === p || Math.abs(o.x - qx) > 5 || Math.abs(o.z - qz) > 5) continue;
+        const da = (o.x - qx) * f.x + (o.z - qz) * f.z;
+        const dl = (o.x - qx) * l.x + (o.z - qz) * l.z;
+        if (Math.abs(da) < 4.4 && Math.abs(dl) < 2.15) clear = false;
+      }
     }
     if (!clear) continue;
     cands.push({ p, name: road.name, d: Math.hypot(p.x - net.start.x, p.z - net.start.z), start: { x: sx, z: sz, yaw: p.yaw } });
