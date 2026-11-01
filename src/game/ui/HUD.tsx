@@ -285,6 +285,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
   const exam = game.mode === "exam";
   const free = game.mode === "free";
   const parking = game.mode === "parking" ? game.parking : null;
+  const coach = parking ? game.coach : null;
   const kmh = game.speedKmh;
   const muted = isMuted();
   return (
@@ -299,20 +300,32 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
           </div>
         </div>
       ) : (
-        <div className="absolute left-4 top-4 flex max-w-xl flex-col items-start gap-2">
-        <div className="flex items-start gap-3 hud-panel p-4">
+        <div className={`absolute left-4 top-4 flex flex-col items-start gap-2 ${parking ? "max-w-[min(28rem,calc(100vw-23rem))]" : "max-w-xl"}`}>
+        <div className={`flex items-start gap-3 hud-panel p-4 ${coach?.done ? "border-l-4 border-l-success" : ""}`}>
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent">
             <UserRound className="h-6 w-6 text-accent-foreground" />
           </div>
-          <div>
-            <div className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-              {exam ? "Examinador · examen simulado" : parking ? `Profesor · ${PARKING_LABEL[parking.spot.kind]}` : "Profesor · Modo práctica"}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+              <span>{exam ? "Examinador · examen simulado" : parking ? `Profesor · ${PARKING_LABEL[parking.spot.kind]}` : "Profesor · Modo práctica"}</span>
+              {coach && (
+                <span className="flex items-center gap-1.5 tracking-widest">
+                  Paso {coach.n} de {coach.total}
+                  {Array.from({ length: coach.total }, (_, i) => (
+                    <span key={i} className={`h-1.5 w-3 rounded-full ${i < coach.n ? "bg-primary" : "bg-muted"}`} />
+                  ))}
+                </span>
+              )}
             </div>
-            <p className="mt-1 text-lg leading-snug">{game.instruction}</p>
+            <p className="mt-1 text-lg leading-snug">{coach ? coach.text : game.instruction}</p>
           </div>
         </div>
         {exam && <CueCard game={game} />}
-        {parking && <ParkingPanel game={game} />}
+        </div>
+      )}
+      {parking && (
+        <div className="absolute right-[4.25rem] top-4">
+          <ParkingPanel game={game} />
         </div>
       )}
 
@@ -443,7 +456,7 @@ function SensorBars({ front, rear, reverse }: { front: number | null; rear: numb
     );
   };
   return (
-    <div className="mb-3 space-y-1.5 border-b border-border pb-3">
+    <div className="mb-3 space-y-1 border-b border-border pb-3">
       <div className="font-display text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Sensores de aparcamiento</div>
       {row("Delante", front, !reverse)}
       {row("Detrás", rear, reverse)}
@@ -459,23 +472,9 @@ function ParkingPanel({ game }: { game: Game }) {
   const line = pk.spot.kind === "linea";
   const leave = pk.spot.kind === "salida";
   const tone = (ok: boolean) => (ok ? "text-success" : "text-warning");
-  const coach = game.coach;
   const sensors = game.sensors;
   return (
-    <div className="pointer-events-auto hud-panel w-80 p-4">
-      {coach && (
-        <div className={`mb-3 rounded-md border-l-4 p-3 ${coach.done ? "border-l-success bg-success/10" : "border-l-primary bg-secondary/60"}`}>
-          <div className="flex items-center justify-between font-display text-[11px] font-semibold uppercase tracking-widest text-primary">
-            <span>Paso {coach.n} de {coach.total}</span>
-            <span className="flex gap-1">
-              {Array.from({ length: coach.total }, (_, i) => (
-                <span key={i} className={`h-1.5 w-4 rounded-full ${i < coach.n ? "bg-primary" : "bg-muted"}`} />
-              ))}
-            </span>
-          </div>
-          <p className="mt-1 text-base leading-snug">{coach.text}</p>
-        </div>
-      )}
+    <div className="pointer-events-auto hud-panel w-72 p-3.5">
       {sensors && <SensorBars front={sensors.front} rear={sensors.rear} reverse={game.inReverse} />}
       <div className="grid grid-cols-3 gap-2 text-center">
         <div>
@@ -512,9 +511,11 @@ function ParkingPanel({ game }: { game: Game }) {
           Intermitente izquierdo: <span className={`font-bold ${tone(st.signalled || game.indicator === "left")}`}>{st.signalled || game.indicator === "left" ? "puesto" : "sin poner"}</span>
         </div>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">
-        {leave ? "Termina sola al llegar al carril." : "Para dentro de la plaza y pon el freno de mano para terminar."}
-      </p>
+      {!pk.guides && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          {leave ? "Termina sola al llegar al carril." : "Para dentro de la plaza y pon el freno de mano para terminar."}
+        </p>
+      )}
       {!leave && (
         <button className="btn btn-ghost mt-2 w-full justify-center py-2 text-base" onClick={() => game.finishParking()}>
           <Flag className="h-4 w-4" /> Evaluar ahora
