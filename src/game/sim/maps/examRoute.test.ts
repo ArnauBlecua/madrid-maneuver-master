@@ -46,7 +46,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
       // ease towards the right kerb
       // aim at the point on the line moved right until it is 1.2 m from the kerb
       const gap = map.kerbGap!(look.x, look.z, c.yaw) ?? 1.2;
-      const shift = Math.max(0, gap - 1.35);
+      const shift = Math.max(0, Math.min(gap, map.kerbGap!(c.x, c.z, c.yaw) ?? gap) - 1.35); // never trust a wider road ahead
       const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
       look = { x: look.x + right.x * shift, z: look.z + right.z * shift };
     }
@@ -95,7 +95,6 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
     g.keys.up = c.speed < target - 0.2;
     g.keys.down = c.speed > target + 0.5;
     g.keys.space = target === 0 && Math.abs(c.speed) < 0.5;
-    if (process.env.DBG && Math.hypot(c.x - 54, c.z - 62) < 6) console.log('DBG', c.x.toFixed(2), c.z.toFixed(2), c.yaw.toFixed(3), (map.kerbGap!(c.x, c.z, c.yaw) ?? -1).toFixed(2), easing, dEnd.toFixed(1), map.surfaceAt(c.x, c.z));
     g.step(dt);
   }
 }
