@@ -21,7 +21,7 @@ import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, ParkedCar, StopLine } from "./maps/network";
-import { evaluateParking, leftTheSpace, parkingPose, parkingSpots, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
+import { evaluateParking, leftTheSpace, parkingCoach, parkingPose, parkingSensors, parkingSpots, type CoachStep, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
 import {
   GEARBOX,
   gearLabel,
@@ -246,6 +246,10 @@ export class Game {
   /** Parking exercise chosen before a session, and the running one. */
   parkingChoice: { kind: ParkingKind; index: number; guides: boolean } = { kind: "linea", index: 0, guides: true };
   parking: ParkingSession | null = null;
+  /** Instructor's next step for the parking exercise (guides on), refreshed every step. */
+  coach: CoachStep | null = null;
+  private coachSaidN = 0;
+  private coachSaidT = -99;
   private walkerCd = 0;
   violations: Violation[] = [];
   warnings: Warning[] = [];
@@ -291,6 +295,9 @@ export class Game {
     this.map = map;
     this.parked = map.parked;
     this.parking = null;
+    this.coach = null;
+    this.coachSaidN = 1; // the intro already explains step 1
+    this.coachSaidT = -99;
     let start = map.start;
     const examInfo = mode === "exam" ? map.examRoute(this.pickExamVariant(map)) : null;
     if (examInfo) {
@@ -1189,11 +1196,29 @@ export class Game {
     return this.parking ? parkingPose(this.parking.spot, this.car.x, this.car.z, this.car.yaw) : null;
   }
 
+  /** Parking sensors (front / rear free distance in metres, null = nothing within range). */
+  get sensors(): { front: number | null; rear: number | null } | null {
+    if (this.mode !== "parking" || !this.parking?.guides) return null;
+    return parkingSensors(this.car, this.parked);
+  }
+
+  /** True when the car is in reverse (manual R or automatic R). */
+  get inReverse() {
+    return this.pt.type === "manual" ? this.pt.gear === -1 : this.pt.selector === "R";
+  }
+
   private updateParking(dt: number) {
     const pk = this.parking;
     if (!pk) return;
     const c = this.car;
     const st = pk.stats;
+    // instructor: say each new step of the manoeuvre once (only with guides on)
+    this.coach = pk.guides ? parkingCoach(pk.spot, c, this.indicator, st) : null;
+    if (this.coach && this.coach.n !== this.coachSaidN && this.t - this.coachSaidT > 2.5) {
+      this.coachSaidN = this.coach.n;
+      this.coachSaidT = this.t;
+      if (pk.t0 !== null || this.coach.n > 1) this.onSpeak?.(this.coach.text);
+    }
     pk.touchCd -= dt;
     const moving = Math.abs(c.speed) > 0.25;
     if (moving) {
