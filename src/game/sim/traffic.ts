@@ -351,8 +351,14 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     if (!isPlayer && !meRing && hd > 0.5 && Math.abs(lat) < 3.6 && Math.abs(lat) >= 0.6 && f < 8 && !env.ringAt(o.x, o.z, o.y)) {
       const rel = Math.sin(o.yaw! - car.yaw);
       const converging = (lat > 0 && rel > 0.05) || (lat < 0 && rel < -0.05);
-      if (converging && (f > 1 || (o.ref && car.id > o.ref.id))) {
-        target = Math.min(target, Math.max(0, (f - 3 - extra) * 0.8));
+      // side by side (both see the other about level): the higher id gives way; counts as a right-of-way
+      // conflict, so the deadlock breaker still applies
+      if (converging && car.ignoreConflicts <= 0 && (f > 2.5 || (o.ref && car.id > o.ref.id))) {
+        const v = Math.max(0, (f - 3 - extra) * 0.8);
+        if (v < target) {
+          target = v;
+          conflict = true;
+        }
         continue;
       }
     }
