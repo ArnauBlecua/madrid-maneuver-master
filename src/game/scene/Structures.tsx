@@ -302,12 +302,24 @@ function build(net: RoadNetwork) {
     // tunnel portals where the tunnel opens into a cutting: head wall with an arched opening
     if (w.tunnel) {
       for (const [p, q, h] of [[pts[0]!, pts[1]!, hs[0]!], [pts[pts.length - 1]!, pts[pts.length - 2]!, hs[hs.length - 1]!]] as const) {
-        if ((endCount.get(key(p) + (w.rail ? "r" : "")) ?? 0) > 1) continue; // tunnel continues in the next way
         const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
         const tx = (p.x - q.x) / len; // pointing out of the tunnel
         const tz = (p.z - q.z) / len;
         const nx = -tz, nz = tx;
         const o = hw + 0.4;
+        if ((endCount.get(key(p) + (w.rail ? "r" : "")) ?? 0) > 1) {
+          // tunnel continues in the next way (maybe wider or narrower): a ring closes the seam between the sections
+          const R = (off: number, y: number) => [p.x + nx * off, y, p.z + nz * off];
+          for (let v = 0; v < VAULT_SEGS; v++) {
+            const [xa, ya] = archAt(o, v / VAULT_SEGS);
+            const [xb, yb] = archAt(o, (v + 1) / VAULT_SEGS);
+            const [xc, yc] = archAt(o + 1.5, (v + 1) / VAULT_SEGS);
+            const [xd, yd] = archAt(o + 1.5, v / VAULT_SEGS);
+            vault.quad(R(xa, h + ya), R(xb, h + yb), R(xc, h + yc + 0.6), R(xd, h + yd + 0.6));
+          }
+          for (const sg of [1, -1]) tile.quad(R(o * sg, h), R((o + 1.5) * sg, h), R((o + 1.5) * sg, h + SPRING + 0.6), R(o * sg, h + SPRING));
+          continue;
+        }
         const E = hw + 3;
         const top = Math.max(1.2, h + ELEV.TUNNEL_CLEAR + 0.8);
         const P = (off: number, y: number, out = 0) => [p.x + nx * off + tx * out, y, p.z + nz * off + tz * out];
