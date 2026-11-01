@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { MAP_ATTRIBUTION } from "../sim/maps";
+import { PARKING_LABEL } from "../sim/parking";
+import { ResultsMap } from "./ResultsMap";
 import { BookOpen, ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
@@ -444,60 +447,126 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
+const SESSION_TITLE = { exam: "Resultado del examen", practice: "Resumen de la práctica", free: "Resumen de la conducción libre", parking: "Práctica de aparcamiento" } as const;
+
+const fmtM = (m: number) => `${m.toFixed(2).replace(".", ",")} m`;
+
 export function ResultsScreen({ result, previous, onRetry, onMenu, onCoach }: { result: ExamResult; previous: HistoryEntry | null; onRetry: () => void; onMenu: () => void; onCoach: () => void }) {
   const total = result.violations.length;
+  const [selected, setSelected] = useState<number | null>(null);
+  const pk = result.parking;
+  const exam = result.kind === "exam";
+  const verdict = exam ? (result.apto ? "APTO" : "NO APTO") : pk ? (pk.correct ? "Aparcamiento correcto" : "Aparcamiento incorrecto") : total === 0 ? "Sin errores" : `${total} ${total === 1 ? "error" : "errores"}`;
+  const good = exam || pk ? result.apto : total === 0;
   return (
     <div className="menu-backdrop absolute inset-0 overflow-y-auto">
       <div className="mx-auto my-10 max-w-4xl px-6">
-        <div className="font-display text-sm font-semibold uppercase tracking-[0.3em] text-muted-foreground">Resultado del examen</div>
-        <div className={`mt-2 font-display text-8xl font-extrabold uppercase leading-none ${result.apto ? "text-success" : "text-destructive"}`}>
-          {result.apto ? "APTO" : "NO APTO"}
+        <div className="font-display text-sm font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+          {SESSION_TITLE[result.kind]}
+          {pk ? ` · ${PARKING_LABEL[pk.kind]} · ${pk.place}` : ""}
         </div>
+        <div className={`mt-2 font-display font-extrabold uppercase leading-none ${pk ? "text-6xl md:text-7xl" : "text-8xl"} ${good ? "text-success" : "text-destructive"}`}>{verdict}</div>
         <p className="mt-3 text-lg text-muted-foreground">{result.reason}</p>
-        {previous && (
+        {exam && previous && (
           <p className="mt-1 text-sm text-muted-foreground">
             Intento anterior: {previous.apto ? "APTO" : "NO APTO"} con {previous.total} faltas
             {total < previous.total ? ` · has mejorado en ${previous.total - total}` : total > previous.total ? ` · ${total - previous.total} faltas más que la última vez` : " · mismo número de faltas"}.
           </p>
         )}
 
-        <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Tiempo total" value={fmtTime(result.durationSec)} />
-          <div className="hud-panel p-4">
-            <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">Faltas leves</div>
-            <div className="sev-leve font-display text-4xl font-bold">{result.counts.leve}</div>
+        {pk ? (
+          <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="Movimientos" value={`${pk.stats.moves} / ${pk.maxMoves}`} />
+            <Stat label="Tiempo" value={`${Math.round(pk.stats.seconds)} s / ${pk.maxSeconds} s`} />
+            <Stat label="Toques" value={pk.stats.touches + pk.stats.kerbs} />
+            {pk.kind === "salida" ? (
+              <Stat label="Intermitente" value={pk.stats.signalled ? "Sí" : "No"} />
+            ) : pk.kind === "linea" ? (
+              <Stat label="Al bordillo" value={pk.pose.kerbGap === null ? "—" : fmtM(pk.pose.kerbGap)} />
+            ) : (
+              <Stat label="Entrada" value={pk.pose.noseIn ? "De frente" : "Marcha atrás"} />
+            )}
+            {pk.kind !== "salida" && (
+              <>
+                <Stat label="Ángulo" value={`${Math.round(pk.pose.angleDeg)}°`} />
+                <Stat label="Dentro de la plaza" value={pk.pose.inside ? "Sí" : "No"} />
+                <Stat label="Hueco delante" value={fmtM(Math.max(0, pk.pose.frontGap))} />
+                <Stat label="Hueco detrás" value={fmtM(Math.max(0, pk.pose.rearGap))} />
+              </>
+            )}
           </div>
-          <div className="hud-panel p-4">
-            <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">Deficientes</div>
-            <div className="sev-deficiente font-display text-4xl font-bold">{result.counts.deficiente}</div>
+        ) : (
+          <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label={exam ? "Tiempo total" : "Tiempo conduciendo"} value={fmtTime(result.durationSec)} />
+            <div className="hud-panel p-4">
+              <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">Faltas leves</div>
+              <div className="sev-leve font-display text-4xl font-bold">{result.counts.leve}</div>
+            </div>
+            <div className="hud-panel p-4">
+              <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">Deficientes</div>
+              <div className="sev-deficiente font-display text-4xl font-bold">{result.counts.deficiente}</div>
+            </div>
+            <div className="hud-panel p-4">
+              <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">Eliminatorias</div>
+              <div className="sev-eliminatoria font-display text-4xl font-bold">{result.counts.eliminatoria}</div>
+            </div>
           </div>
-          <div className="hud-panel p-4">
-            <div className="font-display text-xs uppercase tracking-widest text-muted-foreground">Eliminatorias</div>
-            <div className="sev-eliminatoria font-display text-4xl font-bold">{result.counts.eliminatoria}</div>
-          </div>
-        </div>
+        )}
 
-        <h3 className="mt-10 font-display text-3xl font-bold uppercase">Detalle de faltas</h3>
+        {pk && (
+          <>
+            <h3 className="mt-10 font-display text-3xl font-bold uppercase">Fallos de la maniobra</h3>
+            {pk.mistakes.length === 0 ? (
+              <div className="hud-panel mt-3 p-6 text-lg">Ningún fallo en la maniobra. ¡Bien hecho!</div>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                {pk.mistakes.map((m) => (
+                  <div key={m.title} className="hud-panel border-l-4 border-l-destructive p-4">
+                    <div className="font-display text-xl font-bold">{m.title}</div>
+                    <p className="mt-1 text-muted-foreground">{m.text}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        <h3 className="mt-10 font-display text-3xl font-bold uppercase">{pk ? "Dónde ha sido" : "Mapa del recorrido"}</h3>
+        <p className="mb-3 mt-1 text-sm text-muted-foreground">
+          {total ? "Cada número es un fallo: púlsalo en el mapa o en la lista para verlo." : pk ? "La línea verde es tu maniobra; el rectángulo discontinuo, la plaza." : "La línea verde es el recorrido que has hecho."}
+        </p>
+        <ResultsMap result={result} selected={selected} onSelect={setSelected} />
+
+        <h3 className="mt-10 font-display text-3xl font-bold uppercase">{pk ? "Otras faltas durante la maniobra" : "Detalle de faltas"}</h3>
         {total === 0 ? (
-          <div className="hud-panel mt-3 p-6 text-lg">Ninguna falta registrada. ¡Enhorabuena!</div>
+          <div className="hud-panel mt-3 p-6 text-lg">Ninguna falta de circulación registrada.{exam ? " ¡Enhorabuena!" : ""}</div>
         ) : (
           <div className="mt-3 flex flex-col gap-2">
-            {result.violations.map((v) => (
-              <div key={v.id} className="hud-panel p-4">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div className="font-display text-xl font-bold">{v.title}</div>
-                  <div className={`font-display text-sm font-bold uppercase tracking-widest sev-${v.severity}`}>Falta {v.severity}</div>
-                </div>
-                <div className="mt-1 text-sm text-muted-foreground">
-                  {fmtTime(v.time)} · {v.location} · {v.detail}
-                </div>
-                <p className="mt-2">{v.explanation}</p>
-              </div>
+            {result.violations.map((v, i) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setSelected(v.id === selected ? null : v.id)}
+                aria-pressed={v.id === selected}
+                className={`hud-panel flex gap-4 p-4 text-left transition-colors hover:bg-secondary ${v.id === selected ? "ring-2 ring-primary" : ""}`}
+              >
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-current font-display text-lg font-bold sev-${v.severity}`}>{i + 1}</span>
+                <span className="flex-1">
+                  <span className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-display text-xl font-bold">{v.title}</span>
+                    <span className={`font-display text-sm font-bold uppercase tracking-widest sev-${v.severity}`}>Falta {v.severity}</span>
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-foreground">
+                    {fmtTime(v.time)} · {v.location} · {v.detail}
+                  </span>
+                  <span className="mt-2 block">{v.explanation}</span>
+                </span>
+              </button>
             ))}
           </div>
         )}
 
-        <h3 className="mt-10 font-display text-3xl font-bold uppercase">Sugerencias de mejora</h3>
+        <h3 className="mt-10 font-display text-3xl font-bold uppercase">{pk ? "Consejos" : "Sugerencias de mejora"}</h3>
         <ul className="hud-panel mt-3 list-disc space-y-2 p-6 pl-10">
           {result.suggestions.map((s) => (
             <li key={s}>{s}</li>
@@ -505,16 +574,18 @@ export function ResultsScreen({ result, previous, onRetry, onMenu, onCoach }: { 
         </ul>
 
         <p className="mt-6 text-xs text-muted-foreground">
-          Evaluación con criterios provisionales de este simulador. No sustituye a la valoración oficial de la DGT.
+          {pk ? "Criterios de aparcamiento provisionales de este simulador (movimientos, tiempo, distancia al bordillo y ángulo); no son los oficiales de la DGT." : "Evaluación con criterios provisionales de este simulador. No sustituye a la valoración oficial de la DGT."}
         </p>
 
         <div className="mt-8 flex flex-wrap gap-3 pb-10">
           <button className="btn btn-primary px-6 py-3 text-xl" onClick={onRetry}>
-            <RotateCcw className="h-5 w-5" /> Repetir examen
+            <RotateCcw className="h-5 w-5" /> {exam ? "Repetir examen" : pk ? "Repetir maniobra" : "Volver a conducir"}
           </button>
-          <button className="btn btn-ghost px-6 py-3 text-xl" onClick={onCoach}>
-            <Sparkles className="h-5 w-5 text-primary" /> Crear plan de práctica
-          </button>
+          {exam && (
+            <button className="btn btn-ghost px-6 py-3 text-xl" onClick={onCoach}>
+              <Sparkles className="h-5 w-5 text-primary" /> Crear plan de práctica
+            </button>
+          )}
           <button className="btn btn-ghost px-6 py-3 text-xl" onClick={onMenu}>
             <Home className="h-5 w-5" /> Menú principal
           </button>
