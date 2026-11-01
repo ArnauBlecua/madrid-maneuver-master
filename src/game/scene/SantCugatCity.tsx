@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
-import { NET, RoadNetwork } from "../sim/maps/network";
+import { BAY, NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
@@ -40,7 +40,7 @@ function Ground({ net }: { net: RoadNetwork }) {
 }
 
 function Surfaces({ net }: { net: RoadNetwork }) {
-  const { roads, peds, parks } = useMemo(() => {
+  const { roads, peds, parks, lots } = useMemo(() => {
     const r = new Flat();
     for (const road of net.roads) {
       const pts = road.nodes.map((n) => net.nodes[n]!);
@@ -61,15 +61,19 @@ function Surfaces({ net }: { net: RoadNetwork }) {
     }
     const g = new Flat();
     for (const poly of net.raw.parks) g.polygon(poly);
-    return { roads: r.geometry(0.03), peds: p.geometry(0.018), parks: g.geometry(0.012) };
+    const lots = new Flat();
+    for (const lot of net.carParks) lots.polygon(lot.pts.flatMap((q) => [q.x, q.z]));
+    return { roads: r.geometry(0.03), peds: p.geometry(0.018), parks: g.geometry(0.012), lots: lots.geometry(0.022) };
   }, [net]);
   const asphalt = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), roughness: 0.92 }), []);
   const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85, ...GROUND_STENCIL }), []);
   const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1, ...GROUND_STENCIL }), []);
+  const lotMat = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), color: "#c9c6c0", roughness: 0.95, ...GROUND_STENCIL }), []);
   return (
     <>
       <mesh geometry={parks} material={grass} receiveShadow />
       <mesh geometry={peds} material={stone} receiveShadow />
+      <mesh geometry={lots} material={lotMat} receiveShadow />
       <mesh geometry={roads} material={asphalt} receiveShadow />
     </>
   );
@@ -122,6 +126,13 @@ function buildNetMarkings(net: RoadNetwork): { rects: NetRect[]; texts: (RoadTex
           rects.push({ x: cx, z: cz, y: 0, pitch: 0, w: r.park - 0.3, l: 0.12, rot });
         }
       }
+    }
+  }
+  // car-park bays: the two side lines of each bay
+  for (const lot of net.carParks) {
+    for (const b of lot.bays) {
+      const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+      for (const side of [1, -1]) rects.push({ x: b.x + rx * BAY.HW * side, z: b.z + rz * BAY.HW * side, y: -0.005, pitch: 0, w: 0.1, l: BAY.HL * 2, rot: b.yaw });
     }
   }
   for (const c of net.zebras) {
