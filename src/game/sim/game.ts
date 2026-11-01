@@ -1213,7 +1213,7 @@ export class Game {
     const c = this.car;
     const st = pk.stats;
     // instructor: say each new step of the manoeuvre once (only with guides on)
-    this.coach = pk.guides ? parkingCoach(pk.spot, c, this.indicator, st) : null;
+    this.coach = pk.guides ? parkingCoach(pk.spot, c, this.indicator, st, this.inReverse) : null;
     if (this.coach && this.coach.n !== this.coachSaidN && this.t - this.coachSaidT > 2.5) {
       this.coachSaidN = this.coach.n;
       this.coachSaidT = this.t;

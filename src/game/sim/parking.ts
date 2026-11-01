@@ -375,6 +375,8 @@ export function parkingCoach(
   car: { x: number; z: number; yaw: number },
   indicator: "none" | "left" | "right",
   stats: ParkingStats,
+  /** Reverse gear engaged. */
+  reverse = false,
 ): CoachStep {
   const pose = parkingPose(spot, car.x, car.z, car.yaw);
   const cfg = PARKING_CONFIG;
@@ -398,7 +400,10 @@ export function parkingCoach(
     const alongT = spot.halfLen + CAR.HALF_LEN; // rear bumpers level
     const acrossT = -(CAR.HALF_WID * 2 + 0.6); // half a metre beside the car in front
     if (indicator !== "right" && stats.moves === 0) return { n: 1, total, text: "Pon el intermitente derecho y mira el retrovisor: vas a aparcar a la derecha." };
-    if (pose.along < alongT - 1) return { n: 1, total, text: "Avanza despacio y ponte paralelo al coche de delante del hueco, a medio metro, hasta que vuestros parachoques traseros queden a la misma altura." };
+    // already reversing from about the right place: keep going (the turn has started)
+    if (reverse && pose.along > alongT - 3 && pose.along < alongT + 1.4 && pose.across > acrossT - 1 && pose.across < acrossT + 0.45)
+      return { n: 2, total, text: "Retrocede muy despacio con todo el volante girado a la derecha." };
+    if (pose.along < alongT - 1.6) return { n: 1, total, text: "Avanza despacio y ponte paralelo al coche de delante del hueco, a medio metro, hasta que vuestros parachoques traseros queden a la misma altura." };
     if (pose.across < acrossT - 1) return { n: 1, total, text: "Estás demasiado lejos de los coches aparcados: acércate hasta dejar unos 50 cm." };
     if (pose.across > acrossT + 0.45) return { n: 1, total, text: "Estás muy pegado al coche de delante: sepárate un poco, a unos 50 cm." };
     if (pose.along > alongT + 1.4) return { n: 1, total, text: "Te has pasado: retrocede recto hasta que tu parachoques trasero quede a la altura del suyo." };
