@@ -259,11 +259,12 @@ export class Game {
     const loops = map.loops();
     this.ai = [];
     const real = !!map.network;
-    for (const [li, frac, pref] of map.aiSpawns()) {
+    for (const [li, frac, pref, fast] of map.aiSpawns()) {
       const loop = loops[li];
       if (!loop) continue;
       const i = this.ai.length;
-      const kind = kindForSpawn(i, real);
+      const k0 = kindForSpawn(i, real);
+      const kind = fast && k0 === "bus" ? "car" : k0; // no city buses on the motorway
       const color = kind === "bus" ? BUS_COLOR : kind === "moto" ? MOTO_COLORS[i % MOTO_COLORS.length]! : AI_COLORS[i % AI_COLORS.length]!;
       const a = makeAI(i + 1, loop, loop.length * frac, color, kind === "bus" ? Math.min(pref, 0.8) : kind === "moto" ? Math.min(1, pref + 0.06) : pref, kind);
       // never spawn on top of another vehicle or the player
@@ -484,11 +485,10 @@ export class Game {
     this.updateLevel();
 
     const player: RoadUser = { x: this.car.x, z: this.car.z, y: this.carY, half: 2.1 };
-    for (const a of this.ai) {
-      const others: RoadUser[] = [player];
-      for (const b of this.ai) if (b !== a) others.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: VEHICLE[b.kind].half });
-      stepAI(a, others, this.peds, this.t, dt, this.map.aiEnv);
-    }
+    // one snapshot of every road user per step (each AI skips its own entry)
+    const users: RoadUser[] = [player];
+    for (const b of this.ai) users.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: VEHICLE[b.kind].half, ref: b });
+    for (const a of this.ai) stepAI(a, users, this.peds, this.t, dt, this.map.aiEnv);
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
     const net = this.map.network;
     if (net && this.walkers.length) {

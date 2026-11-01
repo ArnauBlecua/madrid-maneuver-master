@@ -1282,8 +1282,8 @@ export class RoadNetwork {
     const loops: Path[] = [];
     let tries = 0;
     while (loops.length < count && tries++ < 200) {
-      // a third of the loops start on the motorway so there is traffic there too
-      const pool = fast.length && loops.length % 3 === 0 ? fast : ok;
+      // half of the loops start on the motorway so there is plenty of traffic there
+      const pool = fast.length && loops.length % 2 === 0 ? fast : ok;
       const e0 = pool[Math.floor(rng() * pool.length)]!;
       const seq = [e0.id];
       let cur = e0;

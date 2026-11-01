@@ -17,7 +17,7 @@ import {
   type Surface,
   type Vec2,
 } from "../world";
-import { buildLoops, circuitAIEnv, type AIEnv, type Path } from "../traffic";
+import { buildLoops, circuitAIEnv, samplePath, type AIEnv, type Path } from "../traffic";
 import { RoadNetwork, type NetJunction, type ParkedCar, type RawExtra, type RawMap, type StopLine } from "./network";
 import { EXAM_ROUTE, type Leg } from "../route";
 import { santCugatExam } from "./examRoute";
@@ -25,6 +25,9 @@ import santCugatRaw from "./santcugat.json";
 import santCugatExtra from "./santcugat-extra.json";
 
 export type MapId = "circuito" | "santcugat";
+
+/** AI traffic density on real maps: metres between spawned vehicles along each loop. */
+export const TRAFFIC = { FAST_SPACING: 95, TOWN_SPACING: 280, LOOPS: 18 };
 
 export interface LightPostDef {
   junction: Junction;
@@ -61,8 +64,8 @@ export interface WorldMap {
   crossings: Crossing[];
   lightPosts: LightPostDef[];
   loops(): Path[];
-  /** [loop index, fraction along the loop, preferred share of the speed limit] */
-  aiSpawns(): [number, number, number][];
+  /** [loop index, fraction along the loop, preferred share of the speed limit, on a fast road] */
+  aiSpawns(): [number, number, number, boolean?][];
   aiEnv: AIEnv;
   /** Real-network rule data (null on the grid circuit, which uses its own junction boxes). */
   stopLines: StopLine[] | null;
@@ -146,14 +149,22 @@ export function santCugatMap(): WorldMap {
     parked: net.parkedCars(pull ? [pull] : []),
     crossings: net.pedCrossings,
     lightPosts: net.lightPosts,
-    loops: () => net.buildLoops(),
+    loops: () => net.buildLoops(TRAFFIC.LOOPS),
     aiSpawns: () => {
-      const loops = net.buildLoops();
-      const out: [number, number, number][] = [];
-      const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9];
+      // denser traffic on motorways / slip roads than in town (spacing along each loop)
+      const loops = net.buildLoops(TRAFFIC.LOOPS);
+      const out: [number, number, number, boolean][] = [];
+      const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9, 0.97, 0.82];
       loops.forEach((l, i) => {
-        const n = Math.max(2, Math.min(5, Math.round(l.length / 450)));
-        for (let k = 0; k < n; k++) out.push([i, (k + i * 0.13) / n, prefs[(i + k) % prefs.length]!]);
+        let next = (i * 37) % 90;
+        let k = 0;
+        for (let s = 0; s < l.length - 20; s += 8) {
+          if (s < next) continue;
+          const p = samplePath(l, s);
+          const fast = net.speedLimitAt(p.x, p.z, p.y) >= 80;
+          out.push([i, s / l.length, prefs[(i + k++) % prefs.length]!, fast]);
+          next = s + (fast ? TRAFFIC.FAST_SPACING : TRAFFIC.TOWN_SPACING);
+        }
       });
       return out;
     },

@@ -218,6 +218,8 @@ export interface RoadUser {
   y?: number;
   /** Half length (default: a car). */
   half?: number;
+  /** The AI car this entry stands for (skipped when that car looks at the list). */
+  ref?: AICar;
 }
 
 /** Map queries the AI needs (speed limit, whether a point is on a roundabout). */
@@ -326,6 +328,7 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
   // long vehicles look further and keep a gap measured bumper to bumper
   const look = AI.LOOK + me.half - 2.1 + 4;
   for (const o of others) {
+    if (o.ref === car || Math.abs(o.x - car.x) > 30 || Math.abs(o.z - car.z) > 30) continue;
     if (Math.abs((o.y ?? 0) - car.y) > AI.LEVEL) continue; // on a bridge above / in a tunnel below
     const dx = o.x - car.x;
     const dz = o.z - car.z;
