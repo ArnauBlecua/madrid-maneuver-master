@@ -784,6 +784,8 @@ export class RoadNetwork {
     const j = this.junctionAt(x, z, 4, y);
     if (j) return j.name;
     const r = this.roadAt(x, z, y);
+    const lot = (y === undefined || Math.abs(y) < ELEV.LEVEL_TOL) && (!r || this.surfaceAt(x, z, y) !== "road" || !this.nearest(x, z, y) || this.nearest(x, z, y)!.d > this.nearest(x, z, y)!.seg.road.hw) ? this.carParkAt(x, z) : null;
+    if (lot) return lot.name || "Aparcamiento";
     if (!r) return "Fuera de la vía";
     if (r.roundabout) return r.name ? `Rotonda (${r.name})` : "Rotonda";
     const name = r.name || "Calle sin nombre";

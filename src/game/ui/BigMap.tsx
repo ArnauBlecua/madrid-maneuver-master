@@ -402,7 +402,10 @@ export function drawNetwork(s: CanvasRenderingContext2D, net: RoadNetwork, T: To
     s.textAlign = "center";
     s.textBaseline = "middle";
     for (const lm of landmarks(net)) {
-      if (!visible(lm.x, lm.z, lm.x, lm.z) || (lm.area < 2500 && v.s < 0.6)) continue;
+      if (!visible(lm.x, lm.z, lm.x, lm.z)) continue;
+      // zoomed out: only the big landmarks (hospital, large centres); zoomed in: every named building
+      if (v.s < 0.6 && lm.area < 9000 && !/hospital/i.test(lm.name)) continue;
+      if (v.s < 1.2 && lm.area < 2500) continue;
       const [x, y] = toS(lm.x, lm.z);
       s.lineWidth = 3.5;
       s.strokeStyle = T.road;
