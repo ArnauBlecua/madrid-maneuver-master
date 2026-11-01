@@ -64,12 +64,12 @@ function streetName(e: Edge) {
 }
 
 /** Points of the route from the start position (part of the first edge is skipped). */
-export function routePoints(net: RoadNetwork, edges: number[]): Vec2[] {
-  const pts: Vec2[] = [{ x: net.start.x, z: net.start.z }];
+export function routePoints(net: RoadNetwork, edges: number[], start: { x: number; z: number; yaw: number } = net.start): Vec2[] {
+  const pts: Vec2[] = [{ x: start.x, z: start.z }];
   const first = net.edges[edges[0]!]!;
   // skip first-edge points behind the start
-  const fwd = { x: Math.sin(net.start.yaw), z: Math.cos(net.start.yaw) };
-  for (const p of net.trimmedPts(first, false, edges.length > 1)) if ((p.x - net.start.x) * fwd.x + (p.z - net.start.z) * fwd.z > 1) pts.push(p);
+  const fwd = { x: Math.sin(start.yaw), z: Math.cos(start.yaw) };
+  for (const p of net.trimmedPts(first, false, edges.length > 1)) if ((p.x - start.x) * fwd.x + (p.z - start.z) * fwd.z > 1) pts.push(p);
   edges.slice(1).forEach((id, k) => {
     for (const p of net.trimmedPts(net.edges[id]!, true, k < edges.length - 2)) {
       const last = pts[pts.length - 1]!;
