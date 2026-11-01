@@ -347,7 +347,8 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
       continue;
     }
     // merging: another car just ahead, alongside, heading into our lane goes first (they would overlap)
-    if (!isPlayer && hd > 0.5 && Math.abs(lat) < 3.6 && f < 8) {
+    // (not around roundabouts: there, traffic on the ring has priority)
+    if (!isPlayer && !meRing && hd > 0.5 && Math.abs(lat) < 3.6 && Math.abs(lat) >= 0.6 && f < 8 && !env.ringAt(o.x, o.z, o.y)) {
       const rel = Math.sin(o.yaw! - car.yaw);
       const converging = (lat > 0 && rel > 0.05) || (lat < 0 && rel < -0.05);
       if (converging && (f > 1 || (o.ref && car.id > o.ref.id))) {
