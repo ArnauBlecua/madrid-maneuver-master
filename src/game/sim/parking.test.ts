@@ -131,6 +131,7 @@ describe("parking practice", () => {
         g.step(0); // refresh the coach for the current pose
         const c = g.coach!;
         seen.add(c.n);
+        if (process.env.DBG && (Math.round(t * 30) % 30 === 0)) { const p = g.parkingPose!; console.log('DBG', t.toFixed(0), c.n, c.text.slice(0, 40), 'al', p.along.toFixed(2), 'ac', p.across.toFixed(2), 'deg', (wrapAngle(g.car.yaw - spot.yaw) * 57.3).toFixed(1), 'v', g.car.speed.toFixed(2), g.pt.selector, 'touch', g.parking!.stats.touches, g.parking!.stats.kerbs); }
         const v = g.car.speed;
         let want = 0;
         let steer = 0;
@@ -192,7 +193,7 @@ describe("parking practice", () => {
     const sn = parkingSensors({ x: s.x, z: s.z, yaw: s.yaw }, map.parked.filter((p) => p !== s.removed[0]));
     expect(sn.front).not.toBeNull();
     expect(sn.rear).not.toBeNull();
-    expect(sn.front!).toBeCloseTo(s.halfLen - 2.1 + (5.4 - 2 * 2.1) / 2 - (5.4 - 2 * 2.1) / 2, 0);
+    expect(sn.front!).toBeCloseTo(5.4 - 2 * 2.1, 0); // one parking pitch minus a car length
     expect(Math.abs(sn.front! - sn.rear!)).toBeLessThan(0.3);
   });
 });
