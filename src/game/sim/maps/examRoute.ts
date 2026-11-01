@@ -18,6 +18,7 @@ export interface ExamPlan {
   edges: number[];
   legs: Leg[];
   features: ExamFeatures;
+  start: ExamStart;
 }
 
 /** Streets the itinerary is built around (main roads of the centre). */
