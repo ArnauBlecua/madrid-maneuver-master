@@ -3,17 +3,22 @@ import { tallyFaults, type FaultTally, type PracticePlan } from "../coach/plan";
 import type { CameraMode, ExamResult } from "../sim/game";
 import type { TransmissionType } from "../sim/transmission";
 import type { MapId } from "../sim/maps";
+import type { ParkingKind } from "../sim/rules-config";
 
 export interface Settings {
   transmission: TransmissionType;
   camera: CameraMode;
   forwardGears: 5 | 6;
-  /** Driving area for practice (the exam uses the circuit until Sant Cugat routes exist). */
+  /** Driving area for practice and exams. */
   map: MapId;
+  /** Parking practice: exercise, spot index and whether the visual guides are shown. */
+  parkingKind: ParkingKind;
+  parkingSpot: number;
+  parkingGuides: boolean;
 }
 
 const SETTINGS_KEY = "autoescuela3d.settings.v1";
-const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat" };
+export const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat", parkingKind: "linea", parkingSpot: 0, parkingGuides: true };
 
 export function loadSettings(): Settings {
   try {
@@ -24,6 +29,9 @@ export function loadSettings(): Settings {
       camera: s.camera === "first" ? "first" : s.camera === "third" ? "third" : DEFAULT_SETTINGS.camera,
       forwardGears: s.forwardGears === 6 ? 6 : 5,
       map: s.map === "circuito" ? "circuito" : "santcugat",
+      parkingKind: s.parkingKind === "bateria" || s.parkingKind === "salida" ? s.parkingKind : "linea",
+      parkingSpot: Number.isInteger(s.parkingSpot) && s.parkingSpot! >= 0 && s.parkingSpot! < 10 ? s.parkingSpot! : 0,
+      parkingGuides: s.parkingGuides !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;
