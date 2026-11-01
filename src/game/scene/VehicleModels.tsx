@@ -63,6 +63,9 @@ export function BusModel({ color, parts }: { color: string; parts?: RefObject<Ca
       <mesh material={m.glass} position={[0, 1.95, 5.96]}>
         <boxGeometry args={[2.3, 1.75, 0.04]} />
       </mesh>
+      <mesh material={m.glass} position={[0, 2.2, -5.96]}>
+        <boxGeometry args={[2.2, 1.1, 0.04]} />
+      </mesh>
       <mesh material={display} position={[0, 3.0, 5.97]}>
         <boxGeometry args={[2.0, 0.3, 0.03]} />
       </mesh>
