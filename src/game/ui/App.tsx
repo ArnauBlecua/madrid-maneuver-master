@@ -12,10 +12,10 @@ import type { PadAction } from "../input/gamepad";
 import { buildKeyMap, type ControlsConfig, type KeyAction } from "../input/controls";
 import { getControls, onControls } from "./controlsStore";
 import { ControlSettingsScreen } from "./ControlSettingsScreen";
-import { loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
+import { DEFAULT_SETTINGS, loadHistory, loadSettings, saveResult, saveSettings, speak, tick, type HistoryEntry, type Settings } from "./services";
 
 type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach" | "settings" | "theory";
-type PlayMode = "exam" | "practice";
+type PlayMode = "exam" | "practice" | "free" | "parking";
 
 const HELD_KEYS: Partial<Record<KeyAction, "up" | "down" | "left" | "right" | "space" | "clutch">> = {
   throttle: "up",
@@ -33,7 +33,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [paused, setPaused] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [settings, setSettings] = useState<Settings>({ transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat" });
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [mapId, setMapId] = useState<MapId>(game.map.id);
   const [settingsFrom, setSettingsFrom] = useState<Screen>("menu");
   const [pending, setPending] = useState<PlayMode | null>(null);
@@ -55,10 +55,11 @@ export function App() {
     }
     game.onSpeak = (t) => speak(t);
     game.onFinish = (r) => {
-      const prev = loadHistory()[0] ?? null;
-      setHistory(saveResult(r));
+      // only exams go to the history (practice, free driving and parking just show their summary)
+      const prev = r.kind === "exam" ? (loadHistory()[0] ?? null) : null;
+      if (r.kind === "exam") setHistory(saveResult(r));
       setResult({ r, prev });
-      window.setTimeout(() => setScreen("results"), 1200);
+      window.setTimeout(() => setScreen("results"), r.kind === "exam" || r.kind === "parking" ? 1200 : 0);
     };
     if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
     return () => {
@@ -95,6 +96,7 @@ export function App() {
       game.forwardGears = s.forwardGears;
       game.cameraMode = s.camera;
       game.mapId = s.map;
+      game.parkingChoice = { kind: s.parkingKind, index: s.parkingSpot, guides: s.parkingGuides };
       game.start(mode);
       setMapId(game.map.id);
       setPause(false);
@@ -259,7 +261,7 @@ export function App() {
       {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
         <PauseMenu
-          exam={game.mode === "exam"}
+          mode={game.mode}
           warning={padWarning}
           onResume={() => {
             setPadWarning(null);
@@ -271,7 +273,9 @@ export function App() {
           }}
           onFinish={() => {
             setPause(false);
-            game.finish(false);
+            if (game.mode === "exam") game.finish(false);
+            else if (game.mode === "parking") game.finishParking();
+            else game.endSession();
           }}
           onMenu={toMenu}
           onSettings={() => openControlSettings("playing")}
@@ -284,6 +288,8 @@ export function App() {
           padSupported={padOk}
           onExam={() => openSetup("exam")}
           onPractice={() => openSetup("practice")}
+          onFree={() => openSetup("free")}
+          onParking={() => openSetup("parking")}
           onCar={() => openSetup(null)}
           onControls={() => setScreen("controls")}
           onSettings={() => openControlSettings("menu")}
@@ -321,7 +327,7 @@ export function App() {
       {screen === "coach" && <CoachScreen history={history} onBack={() => setScreen("menu")} onPractice={() => openSetup("practice")} onExam={() => openSetup("exam")} />}
       {screen === "history" && <HistoryScreen history={history} onBack={() => setScreen("menu")} onCleared={() => setHistory([])} />}
       {screen === "results" && result && (
-        <ResultsScreen result={result.r} previous={result.prev} onRetry={() => start("exam", settings)} onMenu={toMenu} onCoach={() => { toMenu(); openCoach(); }} />
+        <ResultsScreen result={result.r} previous={result.prev} onRetry={() => start(result.r.kind, settings)} onMenu={toMenu} onCoach={() => { toMenu(); openCoach(); }} />
       )}
     </div>
   );
