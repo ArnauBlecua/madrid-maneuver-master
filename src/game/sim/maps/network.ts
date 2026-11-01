@@ -542,6 +542,12 @@ export class RoadNetwork {
           if (near(this.lightPosts, x, z, 3) || near(this.signs, x, z, 3) || near(exclude, x, z, 45)) continue;
           if (Math.hypot(x - this.start.x, z - this.start.z) < 25) continue;
           if (this.pushOut(x, z, 1.1)) continue;
+          // the whole car (nose, middle, tail) must sit in this street's parking strip, not on another carriageway
+          const inStrip = [-2, 0, 2].every((k) => {
+            const n = this.nearest(x + s.tx * k, z + s.tz * k, 0);
+            return !!n && n.seg.road === r && n.d >= r.hw - r.park - 0.1 && n.d <= r.hw + 0.1;
+          });
+          if (!inStrip || this.junctionAt(x, z, 8)) continue;
           out.push({ x, z, yaw, color: PARKED_COLORS[Math.floor(rng() * PARKED_COLORS.length)]!, van: rng() < 0.12 });
         }
       }
