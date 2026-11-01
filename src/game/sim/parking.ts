@@ -355,6 +355,9 @@ export interface CoachStep {
   done?: boolean;
 }
 
+/** Radius (m) of the car centre's path at full lock, used for the counter-steer reference. */
+const COACH_TURN_R = 4;
+
 /** Car corner in slot coordinates (along / across the slot axis). */
 function cornerInSlot(spot: ParkingSpot, x: number, z: number, yaw: number, lon: 1 | -1, lat: 1 | -1) {
   const cf = fwdOf(yaw);
@@ -388,11 +391,18 @@ export function parkingCoach(
     if (pose.across > -(CAR.HALF_WID + 0.2)) {
       if (deg > cfg.lineMaxAngleDeg) return { n: 4, total, text: "Gira todo el volante a la izquierda y sigue atrás despacio hasta quedar paralelo al bordillo." };
       if (deg < -cfg.lineMaxAngleDeg) return { n: 5, total, text: "Estás torcido hacia el bordillo: avanza un poco girando a la derecha y vuelve a enderezar." };
-      return { n: 5, total, text: pose.frontGap < pose.rearGap - 1 ? "Retrocede un poco para centrar el coche en el hueco." : "Avanza un poco para centrar el coche en el hueco." };
+      if (pose.frontGap < 0.25 || pose.frontGap < pose.rearGap - 1.2) return { n: 5, total, text: "Retrocede un poco para centrar el coche en el hueco." };
+      if (pose.rearGap < 0.25 || pose.rearGap < pose.frontGap - 1.2) return { n: 5, total, text: "Avanza un poco para centrar el coche en el hueco." };
+      if (pose.kerbGap !== null && pose.kerbGap > cfg.lineMaxKerbGap)
+        return { n: 5, total, text: "Has quedado lejos del bordillo: avanza girando a la izquierda, vuelve a retroceder girando a la derecha y endereza más pegado." };
+      return { n: 5, total, text: "Endereza las ruedas y pon el freno de mano para terminar." };
     }
     if (deg > 12) {
-      const fr = cornerInSlot(spot, car.x, car.z, car.yaw, 1, 1);
-      if (fr.along < spot.halfLen + 0.2 && deg >= 25) return { n: 4, total, text: "Tu esquina delantera ya ha pasado el coche de delante: gira todo el volante a la izquierda." };
+      // counter-steer when full left lock will bring the car parallel just beside the kerb:
+      // the centre still moves R·(1 − cos θ) towards the kerb while it straightens
+      const targetAcross = spot.halfWid - CAR.HALF_WID - 0.25;
+      const swing = COACH_TURN_R * (1 - Math.cos((deg * Math.PI) / 180));
+      if (pose.across >= targetAcross - swing - 0.1) return { n: 4, total, text: "Tu rueda trasera ya está cerca del bordillo: gira todo el volante a la izquierda." };
       if (deg < 40) return { n: 3, total, text: "Mantén todo el volante a la derecha y retrocede muy despacio, mirando el retrovisor derecho." };
       return { n: 3, total, text: "Ya tienes unos 45°: endereza las ruedas y retrocede recto hasta que tu esquina delantera derecha pase el coche de delante." };
     }
