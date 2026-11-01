@@ -240,7 +240,8 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
           </div>
         </div>
       ) : (
-        <div className="absolute left-4 top-4 flex max-w-xl items-start gap-3 hud-panel p-4">
+        <div className="absolute left-4 top-4 flex max-w-xl flex-col items-start gap-2">
+        <div className="flex items-start gap-3 hud-panel p-4">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent">
             <UserRound className="h-6 w-6 text-accent-foreground" />
           </div>
@@ -251,8 +252,9 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
             <p className="mt-1 text-lg leading-snug">{game.instruction}</p>
           </div>
         </div>
+        {parking && <ParkingPanel game={game} />}
+        </div>
       )}
-      {parking && <ParkingPanel game={game} />}
 
       {/* Timer + controls */}
       <div className="absolute right-4 top-4 flex items-start gap-2">
@@ -372,7 +374,7 @@ function ParkingPanel({ game }: { game: Game }) {
   const leave = pk.spot.kind === "salida";
   const tone = (ok: boolean) => (ok ? "text-success" : "text-warning");
   return (
-    <div className="pointer-events-auto absolute left-4 top-36 hud-panel w-72 p-4">
+    <div className="pointer-events-auto hud-panel w-72 p-4">
       <div className="grid grid-cols-3 gap-2 text-center">
         <div>
           <div className="font-display text-[11px] uppercase tracking-widest text-muted-foreground">Tiempo</div>
