@@ -20,7 +20,8 @@ import { AI, VEHICLE, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, veh
 import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
-import type { NetJunction, StopLine } from "./maps/network";
+import type { NetJunction, ParkedCar, StopLine } from "./maps/network";
+import { evaluateParking, leftTheSpace, parkingPose, parkingSpots, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
 import {
   GEARBOX,
   gearLabel,
@@ -36,6 +37,7 @@ import {
 import { ROUTE_DEVIATION_M, distToPolyline, type Leg } from "./route";
 import {
   EVALUATION_CONFIG,
+  PARKING_CONFIG,
   VIOLATIONS,
   evaluate,
   speedSeverity,
@@ -44,7 +46,9 @@ import {
   type ViolationType,
 } from "./rules-config";
 
-export type Mode = "menu" | "exam" | "practice";
+/** exam: examiner and route · practice: instructor warns about every fault · free: nobody talks, faults are
+ *  only listed at the end · parking: one parking manoeuvre on real streets / car parks. */
+export type Mode = "menu" | "exam" | "practice" | "free" | "parking";
 export type CameraMode = "third" | "first";
 export type Indicator = "none" | "left" | "right";
 
@@ -71,6 +75,12 @@ export interface Warning {
 }
 
 export interface ExamResult {
+  /** Which kind of session produced it (only exams are saved to the history). */
+  kind: "exam" | "practice" | "free" | "parking";
+  mapId: MapId;
+  /** Where the car went (sampled), for the results map. */
+  trail: Vec2[];
+  parking?: ParkingOutcome;
   apto: boolean;
   reason: string;
   durationSec: number;
@@ -165,6 +175,20 @@ export interface HardwareInput {
 /** Final pull-over: distance from the car's centre to the right kerb (car half width ≈ 0.9 m). */
 export const PULL_OVER = { MIN_GAP: 0.85, MAX_GAP: 1.7 };
 
+/** Live state of a parking exercise. */
+export interface ParkingSession {
+  spot: ParkingSpot;
+  stats: ParkingStats;
+  /** Visual guides (slot outline, distances) shown. */
+  guides: boolean;
+  /** Sim time of the first movement (null until the car moves). */
+  t0: number | null;
+  dir: 0 | 1 | -1;
+  /** Seconds stopped with the handbrake / P inside the slot (finishes the exercise). */
+  hold: number;
+  touchCd: number;
+}
+
 /** Pavement pedestrians kept around the player on real-street maps. */
 export const WALKERS_NEAR = 45;
 
@@ -205,6 +229,14 @@ export class Game {
   walkers: Walker[] = [];
   /** Horn held down (sound only). */
   horn = false;
+  /** Parked cars of this session (the map's, minus any taken out for a parking exercise). */
+  parked: ParkedCar[] = [];
+  /** Sampled path of the car (results map). */
+  trail: Vec2[] = [];
+  private trailCd = 0;
+  /** Parking exercise chosen before a session, and the running one. */
+  parkingChoice: { kind: ParkingKind; index: number; guides: boolean } = { kind: "linea", index: 0, guides: true };
+  parking: ParkingSession | null = null;
   private walkerCd = 0;
   violations: Violation[] = [];
   warnings: Warning[] = [];
@@ -232,10 +264,29 @@ export class Game {
     this.mode = mode;
     this.paused = false;
     this.examTime = 0;
-    let map = getMap(this.mapId);
+    let map = getMap(mode === "parking" ? "santcugat" : this.mapId);
     if (mode === "exam" && !map.examRoute()) map = getMap("circuito");
     this.map = map;
-    this.car = makeCar(map.start.x, map.start.z, map.start.yaw);
+    this.parked = map.parked;
+    this.parking = null;
+    let start = map.start;
+    if (mode === "parking" && map.network) {
+      const ch = this.parkingChoice;
+      const list = parkingSpots(map.network, map.parked)[ch.kind];
+      const spot = list[Math.min(ch.index, list.length - 1)];
+      if (spot) {
+        const gone = new Set(spot.removed);
+        this.parked = map.parked.filter((p) => !gone.has(p));
+        start = spot.start;
+        this.parking = {
+          spot, guides: ch.guides, t0: null, dir: 0, hold: 0, touchCd: 0,
+          stats: { moves: 0, seconds: 0, touches: 0, kerbs: 0, signalled: false, leftSpace: false },
+        };
+      }
+    }
+    this.car = makeCar(start.x, start.z, start.yaw);
+    this.trail = [{ x: start.x, z: start.z }];
+    this.trailCd = 0;
     this.carY = 0;
     this.carGrade = 0;
     this.updateLevel();
@@ -269,7 +320,7 @@ export class Game {
       const a = makeAI(i + 1, loop, loop.length * frac, color, kind === "bus" ? Math.min(pref, 0.8) : kind === "moto" ? Math.min(1, pref + 0.06) : pref, kind);
       // never spawn on top of another vehicle or the player
       const gap = kind === "bus" ? 22 : 14;
-      if (this.ai.some((b) => Math.hypot(b.x - a.x, b.z - a.z) < gap && Math.abs(b.y - a.y) < 3) || Math.hypot(a.x - this.car.x, a.z - this.car.z) < 25) continue;
+      if (this.ai.some((b) => Math.hypot(b.x - a.x, b.z - a.z) < gap && Math.abs(b.y - a.y) < 3) || Math.hypot(a.x - this.car.x, a.z - this.car.z) < (mode === "parking" ? 60 : 25)) continue;
       this.ai.push(a);
     }
     const pedColors = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085"];
@@ -285,6 +336,7 @@ export class Game {
           ? "Modo práctica en Sant Cugat del Vallès. Conduce libremente por el centro: te avisaré cada vez que cometas un error."
           : "Modo práctica. Conduce libremente por la ciudad: te avisaré cada vez que cometas un error.",
       );
+    else if (mode === "parking" && this.parking) this.say(parkingIntro(this.parking.spot));
     else this.instruction = "";
   }
 
@@ -517,6 +569,13 @@ export class Game {
         this.updateRoute(dt);
         if (this.examTime >= this.examLimit) this.finish(false);
       }
+      if (this.mode === "parking") this.updateParking(dt);
+      this.trailCd -= dt;
+      const last = this.trail[this.trail.length - 1];
+      if (this.trailCd <= 0 && (!last || Math.hypot(last.x - this.car.x, last.z - this.car.z) > (this.mode === "parking" ? 0.8 : 4))) {
+        this.trailCd = this.mode === "parking" ? 0.25 : 1;
+        this.trail.push({ x: this.car.x, z: this.car.z });
+      }
     }
     this.speedLimit = this.map.speedLimitAt(this.car.x, this.car.z, this.carY);
     this.rs.prevX = this.car.x;
@@ -581,8 +640,8 @@ export class Game {
       }
     }
     // parked cars (two circles each)
-    if (ground && this.map.parked.length) {
-      for (const pc of this.map.parked) {
+    if (ground && this.parked.length) {
+      for (const pc of this.parked) {
         if (Math.abs(pc.x - c.x) > 6 || Math.abs(pc.z - c.z) > 6) continue;
         for (const o of vehicleCircles("car", pc.x, pc.z, pc.yaw)) {
           for (const sgn of [1, -1]) {
@@ -600,6 +659,7 @@ export class Game {
         }
       }
     }
+    if (hit && this.parking && this.active) this.parkingTouch();
     if (hit) {
       c.speed *= -0.2;
       if (this.active && impact > 1.5 && rs.obstacleCd <= 0) {
@@ -639,6 +699,7 @@ export class Game {
             c.x += (dx / d) * push;
             c.z += (dz / d) * push;
             const rel = Math.abs(c.speed) + a.speed;
+            if (this.parking && this.active) this.parkingTouch();
             c.speed *= -0.3;
             a.speed = 0;
             if (this.active && rs.vehicleCd <= 0 && rel > 0.8) {
@@ -771,7 +832,7 @@ export class Game {
         rs.overX = c.x;
         rs.overZ = c.z;
         rs.overT = this.mode === "exam" ? this.examTime : this.t;
-        if (this.mode === "practice")
+        if (this.mode === "practice" || this.mode === "parking")
           this.warn("Exceso de velocidad", `Circulas a ${Math.round(kmh)} km/h en una vía limitada a ${limit} km/h. Reduce la velocidad.`, "leve");
       }
     } else rs.overTimer = 0;
@@ -972,6 +1033,9 @@ export class Game {
       ? tips
       : ["¡Excelente conducción! Mantén la misma atención a las señales, la velocidad y los intermitentes el día del examen."];
     this.result = {
+      kind: "exam",
+      mapId: this.map.id,
+      trail: [...this.trail, { x: this.car.x, z: this.car.z }],
       apto: ev.apto,
       reason: ev.reason,
       durationSec: this.examTime,
@@ -983,6 +1047,109 @@ export class Game {
       camera: this.cameraMode,
     };
     this.finished = true;
+    this.onFinish?.(this.result);
+  }
+
+  /** Practice / free driving: stop and list every fault on the results map (no verdict). */
+  endSession() {
+    if (this.finished || (this.mode !== "practice" && this.mode !== "free")) return;
+    this.closeSpeedEpisode();
+    const counts: FaultCounts = { leve: 0, deficiente: 0, eliminatoria: 0 };
+    for (const v of this.violations) counts[v.severity]++;
+    const tips = [...new Set(this.violations.map((v) => v.tip))];
+    this.result = {
+      kind: this.mode,
+      mapId: this.map.id,
+      trail: [...this.trail, { x: this.car.x, z: this.car.z }],
+      apto: counts.eliminatoria === 0,
+      reason: this.violations.length ? `${this.violations.length} ${this.violations.length === 1 ? "error detectado" : "errores detectados"} durante el recorrido.` : "No se ha detectado ningún error.",
+      durationSec: this.t,
+      completed: true,
+      counts,
+      violations: [...this.violations],
+      suggestions: tips.length ? tips : ["¡Buen recorrido! Prueba ahora un examen completo."],
+      transmission: this.pt.type,
+      camera: this.cameraMode,
+    };
+    this.finished = true;
+    this.onFinish?.(this.result);
+  }
+
+  private parkingTouch() {
+    const pk = this.parking!;
+    if (pk.touchCd > 0) return;
+    pk.touchCd = 1.2;
+    pk.stats.touches++;
+    this.notify("¡Toque! Has rozado otro coche u obstáculo.");
+  }
+
+  /** Live slot-relative position for the guides (null outside parking exercises). */
+  get parkingPose() {
+    return this.parking ? parkingPose(this.parking.spot, this.car.x, this.car.z, this.car.yaw) : null;
+  }
+
+  private updateParking(dt: number) {
+    const pk = this.parking;
+    if (!pk) return;
+    const c = this.car;
+    const st = pk.stats;
+    pk.touchCd -= dt;
+    const moving = Math.abs(c.speed) > 0.25;
+    if (moving) {
+      const dir = c.speed > 0 ? 1 : -1;
+      if (pk.t0 === null) {
+        pk.t0 = this.t;
+        st.signalled = this.indicator === "left" && !this.hazard;
+      }
+      if (dir !== pk.dir) {
+        st.moves++;
+        pk.dir = dir;
+      }
+    }
+    if (pk.t0 !== null) st.seconds = this.t - pk.t0;
+    const lim = PARKING_CONFIG.limits[pk.spot.kind];
+    if (pk.spot.kind === "salida") {
+      // signalling a bit late (before leaving the space) still counts
+      if (!st.signalled && this.indicator === "left" && parkingPose(pk.spot, c.x, c.z, c.yaw).across > -pk.spot.halfWid - 0.3) st.signalled = true;
+      if (leftTheSpace(pk.spot, c.x, c.z, c.yaw)) {
+        st.leftSpace = true;
+        this.finishParking();
+      } else if (st.seconds > lim.seconds * 2) this.finishParking();
+      return;
+    }
+    const pose = parkingPose(pk.spot, c.x, c.z, c.yaw);
+    const parkedNow = Math.abs(c.speed) < 0.05 && (this.handbrakeOn || (this.pt.type === "automatic" && this.pt.selector === "P") || !this.pt.engineOn);
+    if (pose.dist < 9 && parkedNow && st.moves > 0) pk.hold += dt;
+    else pk.hold = 0;
+    if (pk.hold > 1) this.finishParking();
+    else if (pk.t0 !== null && (pose.dist > 90 || st.seconds > lim.seconds * 2)) this.finishParking();
+  }
+
+  /** Evaluate the parking exercise where the car is now. */
+  finishParking() {
+    const pk = this.parking;
+    if (!pk || this.finished || this.mode !== "parking") return;
+    const pose = parkingPose(pk.spot, this.car.x, this.car.z, this.car.yaw);
+    const out = evaluateParking(pk.spot, pose, { ...pk.stats });
+    const counts: FaultCounts = { leve: 0, deficiente: 0, eliminatoria: 0 };
+    for (const v of this.violations) counts[v.severity]++;
+    this.result = {
+      kind: "parking",
+      mapId: this.map.id,
+      trail: [...this.trail, { x: this.car.x, z: this.car.z }],
+      parking: out,
+      apto: out.correct,
+      reason: out.summary,
+      durationSec: pk.stats.seconds,
+      completed: true,
+      counts,
+      violations: [...this.violations],
+      suggestions: out.tips,
+      transmission: this.pt.type,
+      camera: this.cameraMode,
+    };
+    this.finished = true;
+    this.say(out.correct ? "Aparcamiento correcto." : "Aparcamiento incorrecto. Revisa los fallos.");
     this.onFinish?.(this.result);
   }
 
@@ -1012,7 +1179,8 @@ export class Game {
       z,
     };
     this.violations.push(v);
-    if (this.mode === "practice" && !opts.silent) this.warn(def.title, `${def.explanation} ${detail}.`, v.severity);
+    if (this.parking && type === "acera") this.parking.stats.kerbs++;
+    if ((this.mode === "practice" || this.mode === "parking") && !opts.silent) this.warn(def.title, `${def.explanation} ${detail}.`, v.severity);
     this.onViolation?.(v);
   }
 
@@ -1021,4 +1189,12 @@ export class Game {
     const n = Math.round(seconds / dt);
     for (let i = 0; i < n; i++) this.step(dt);
   }
+}
+
+function parkingIntro(spot: ParkingSpot): string {
+  if (spot.kind === "linea")
+    return `Aparcamiento en línea en ${spot.place}. Avanza hasta ponerte a la altura del coche de delante del hueco marcado, mete la marcha atrás y aparca junto al bordillo. Al terminar, pon el freno de mano.`;
+  if (spot.kind === "bateria")
+    return `Aparcamiento en batería en ${spot.place}. Pasa la plaza marcada y entra marcha atrás, recto entre las líneas. Al terminar, pon el freno de mano.`;
+  return `Salida del aparcamiento en ${spot.place}. Señaliza con el intermitente izquierdo, comprueba que no viene nadie y sal del hueco hasta el carril.`;
 }
