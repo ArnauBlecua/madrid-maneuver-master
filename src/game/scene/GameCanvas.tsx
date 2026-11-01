@@ -188,10 +188,12 @@ function CameraRig({ game }: { game: Game }) {
     tmp.set(c.x - Math.sin(oy) * dist, behindY + 3.4 + 7.5 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
     // never higher than a tunnel ceiling allows
     if (game.carY < -2) tmp.y = Math.min(tmp.y, game.carY + 4.6);
-    camera.position.lerp(tmp, snap || orbiting ? 1 : 1 - Math.exp(-5 * dt));
+    // a jump (restart, new map, teleport) snaps the camera instead of flying across the city
+    const jump = camera.position.distanceTo(tmp) > 60;
+    camera.position.lerp(tmp, snap || orbiting || jump ? 1 : 1 - Math.exp(-5 * dt));
     if (orbiting) look3.set(c.x, 1.1 + game.carY, c.z);
     else look3.set(c.x + sy * 4, 1.1 + game.carY + game.carGrade * 4, c.z + cy * 4);
-    lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-8 * dt));
+    lookAt.current.lerp(look3, snap || jump ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
     if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
   });

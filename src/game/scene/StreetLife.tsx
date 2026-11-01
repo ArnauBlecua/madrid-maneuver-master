@@ -35,7 +35,7 @@ export function ParkedCars({ game, list }: { game: Game; list: ParkedCar[] }) {
   const mats = useMemo(
     () => ({
       paint: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.35 }),
-      glass: new THREE.MeshStandardMaterial({ color: "#3d4b5a", roughness: 0.08, metalness: 0.6 }),
+      glass: new THREE.MeshStandardMaterial({ color: "#6d8091", roughness: 0.12, metalness: 0.35 }),
       tyre: new THREE.MeshStandardMaterial({ color: "#161616", roughness: 0.9 }),
       lights: new THREE.MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.3 }),
     }),
