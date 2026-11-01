@@ -1352,7 +1352,7 @@ export class RoadNetwork {
       for (let i = 0; i < N; i++) {
         const p = path.pts[i]!;
         if (Math.abs(p.x - b.roadX) > 4 || Math.abs(p.z - b.roadZ) > 4) continue;
-        if (Math.hypot(p.x - b.roadX, p.z - b.roadZ) > 2.6) continue;
+        if (Math.hypot(p.x - b.roadX, p.z - b.roadZ) > 3.5) continue;
         if (Math.abs(path.ys?.[i] ?? 0) > 0.5) continue;
         const q = path.pts[(i + 2) % N]!;
         const rx = -(q.z - p.z);
