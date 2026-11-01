@@ -354,7 +354,8 @@ export class RoadNetwork {
       const generic = fast ? 120 : link ? 80 : r.h === "living_street" ? 20 : perDir >= 2 ? 50 : 30;
       return {
         id, name: r.n, kind: r.h, oneway, lanes, hw,
-        limit: r.s ?? generic, limitTagged: r.s != null, roundabout: !!r.r, nodes: r.p,
+        // implausible tags (e.g. maxspeed=2) are ignored
+        limit: r.s != null && r.s >= 10 ? r.s : generic, limitTagged: r.s != null && r.s >= 10, roundabout: !!r.r, nodes: r.p,
         layer: r.y ?? 0, bridge: false, flatBridge: false, tunnel: false, park: 0,
       };
     });
