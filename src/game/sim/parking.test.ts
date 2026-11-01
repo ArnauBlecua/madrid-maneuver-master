@@ -168,7 +168,7 @@ describe("parking practice", () => {
         g.pad = { ...g.pad, steer };
         const fwd = target > 0;
         g.keys.up = target !== 0 && (fwd ? v < target - 0.15 : v > target + 0.15);
-        g.keys.down = target === 0 ? Math.abs(v) > 0.02 : fwd ? v > target + 0.4 : v < target - 0.4;
+        g.keys.down = target === 0 || (fwd ? v > target + 0.4 : v < target - 0.4);
         g.step(dt);
       }
       const out = g.result?.parking;
