@@ -973,15 +973,70 @@ export class Game {
   }
 
   // ---------- exam route ----------
+  /** Announces the current leg and resets its manoeuvre cues. */
+  private beginLeg() {
+    const leg = this.route[this.legIndex];
+    this.cueIndex = 0;
+    this.cueReminded = false;
+    this.rs.legDeviated = false;
+    if (!leg) return;
+    const cue = leg.cues?.[0];
+    this.cueAnnounceDist = cue ? Math.hypot(cue.x - this.car.x, cue.z - this.car.z) : 0;
+    this.say(leg.text);
+  }
+
+  /** Next manoeuvre of the exam and its straight-line distance (for the on-screen arrow). */
+  get nextCue(): { cue: Cue; dist: number } | null {
+    const leg = this.currentLeg;
+    const cue = leg?.cues?.[Math.min(this.cueIndex, (leg.cues?.length ?? 1) - 1)];
+    if (!cue || this.finished) return null;
+    return { cue, dist: Math.hypot(cue.x - this.car.x, cue.z - this.car.z) };
+  }
+
   private updateRoute(dt: number) {
     const leg = this.route[this.legIndex];
     if (!leg) return;
     const c = this.car;
     const rs = this.rs;
-    if (!rs.legDeviated && distToPolyline(c, leg.path) > ROUTE_DEVIATION_M) {
-      rs.legDeviated = true;
-      this.addViolation("instrucciones", `Desvío durante la indicación: «${leg.text}»`);
-      this.say("Se ha desviado del recorrido. Regrese a la ruta cuando sea posible; el punto verde del mapa le indica el destino.");
+    // manoeuvre cues: move on once passed, and a short spoken reminder when it was announced far away
+    const cues = leg.cues;
+    if (cues) {
+      while (this.cueIndex < cues.length - 1 && Math.hypot(c.x - cues[this.cueIndex]!.x, c.z - cues[this.cueIndex]!.z) < 10) {
+        this.cueIndex++;
+        this.cueReminded = true; // the second half of a merged instruction follows straight away
+      }
+      const cue = cues[this.cueIndex]!;
+      if (!this.cueReminded && cue.kind !== "pullover" && this.cueAnnounceDist > 110 && Math.hypot(c.x - cue.x, c.z - cue.z) < 45) {
+        this.cueReminded = true;
+        this.onSpeak?.(cueReminder(cue));
+      }
+    }
+    if (distToPolyline(c, leg.path) > ROUTE_DEVIATION_M) {
+      if (!rs.legDeviated) {
+        rs.legDeviated = true;
+        this.rerouteCd = 0.8;
+        this.addViolation("instrucciones", `Desvío durante la indicación: «${leg.text}»`);
+        this.say(
+          this.map.rerouteExam
+            ? "Se ha desviado del recorrido. Continúe con normalidad; enseguida le doy otra indicación."
+            : "Se ha desviado del recorrido. Regrese a la ruta cuando sea posible; el punto verde del mapa le indica el destino.",
+        );
+      }
+      // real streets: the examiner plans a new way to the final street from wherever the car is
+      if (this.map.rerouteExam) {
+        this.rerouteCd -= dt;
+        if (this.rerouteCd <= 0) {
+          this.rerouteCd = 1;
+          const legs = this.map.rerouteExam(c.x, c.z, c.yaw, this.carY, this.examVariantActive);
+          if (legs) {
+            this.route = legs;
+            this.legIndex = 0;
+            this.reroutes++;
+            this.beginLeg();
+          }
+        }
+      }
+      return;
     }
     if (leg.pullOver) {
       const near = Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius;
@@ -1013,11 +1068,11 @@ export class Game {
       }
       return;
     }
-    if (Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius) {
+    // leg done near its end point, or once the car has driven past the end of its path (wide avenues, outer lanes)
+    const pr = progressOn(c, leg.path);
+    if (Math.hypot(c.x - leg.target.x, c.z - leg.target.z) < leg.radius || (pr.total - pr.s < 4 && pr.d < 12)) {
       this.legIndex++;
-      rs.legDeviated = false;
-      const next = this.route[this.legIndex];
-      if (next) this.say(next.text);
+      this.beginLeg();
     }
   }
 
