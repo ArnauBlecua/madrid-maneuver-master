@@ -265,7 +265,8 @@ export function makeAI(id: number, path: Path, s: number, color: string, pref: n
 export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, dt: number, env: AIEnv = circuitAIEnv) {
   const L = car.path.length;
   const me = VEHICLE[car.kind];
-  let target = (env.limitAt(car.x, car.z, car.y) / 3.6) * car.pref;
+  const myLimit = env.limitAt(car.x, car.z, car.y);
+  let target = (myLimit / 3.6) * car.pref;
   const ahead = samplePath(car.path, car.s + 9);
   const dyaw = Math.abs(Math.atan2(Math.sin(ahead.yaw - car.yaw), Math.cos(ahead.yaw - car.yaw)));
   if (dyaw > 0.25) target = Math.min(target, car.kind === "bus" ? AI.CORNER_SPEED * 0.75 : AI.CORNER_SPEED);
@@ -351,6 +352,17 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     if (!isPlayer && !meRing && hd > 0.5 && Math.abs(lat) < 3.6 && Math.abs(lat) >= 0.6 && f < 8 && !env.ringAt(o.x, o.z, o.y)) {
       const rel = Math.sin(o.yaw! - car.yaw);
       const converging = (lat > 0 && rel > 0.05) || (lat < 0 && rel < -0.05);
+      // slip roads give way to the motorway / main road they join, whatever the position
+      const oLimit = converging ? env.limitAt(o.x, o.z, o.y) : myLimit;
+      if (converging && oLimit < myLimit) continue;
+      if (converging && oLimit > myLimit && car.ignoreConflicts <= 0) {
+        const v = Math.max(0, (f + 4 - extra) * 0.6);
+        if (v < target) {
+          target = v;
+          conflict = true;
+        }
+        continue;
+      }
       // side by side (both see the other about level): the higher id gives way; counts as a right-of-way
       // conflict, so the deadlock breaker still applies
       if (converging && car.ignoreConflicts <= 0 && (f > 2.5 || (o.ref && car.id > o.ref.id))) {
@@ -369,9 +381,14 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     }
     if (hd < -0.6) continue; // oncoming traffic in the other lane
     if (car.ignoreConflicts > 0) continue;
-    // right of way: traffic already on a roundabout first, otherwise priority to the right
+    // right of way: traffic already on a roundabout first, then the faster road (motorway over its slip
+    // roads), otherwise priority to the right
     const oRing = env.ringAt(o.x, o.z, o.y);
-    const yieldTo = oRing !== meRing ? oRing : lat > -1;
+    let yieldTo = oRing !== meRing ? oRing : lat > -1;
+    if (oRing === meRing && myLimit >= 80) {
+      const oLimit = env.limitAt(o.x, o.z, o.y);
+      if (oLimit !== myLimit) yieldTo = oLimit > myLimit;
+    }
     if (!yieldTo) continue;
     const v = Math.max(0, (f - 4.5 - extra) * 0.8);
     if (v < target) {
