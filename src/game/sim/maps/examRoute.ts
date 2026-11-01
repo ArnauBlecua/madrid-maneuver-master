@@ -527,7 +527,8 @@ export function santCugatExam(net: RoadNetwork, variant = 0): ExamPlan | null {
   const v = ((variant % starts.length) + starts.length) % starts.length;
   if (cache.has(v)) return cache.get(v)!;
   const start = starts[v]!;
-  const it = planItinerary(net, 2026 + v * 101, start);
+  let it: ReturnType<typeof planItinerary> = null;
+  for (let k = 0; k < 4 && !it; k++) it = planItinerary(net, 2026 + v * 101 + k * 7919, start);
   const plan = it ? { edges: it.edges, legs: buildLegs(net, it.edges, start), features: it.features, start } : null;
   cache.set(v, plan);
   return plan;
