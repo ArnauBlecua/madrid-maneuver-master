@@ -4,7 +4,7 @@ import { lightState } from "../world";
 it("dbg", () => {
   const g = new Game(); g.mapId = "santcugat"; g.start("practice"); g.car.x = 5000; g.car.z = 5000;
   g.sim(300, 1/30);
-  for (const id of [59, 214, 213, 43]) {
+  for (const id of [216, 215]) {
     const a = g.ai.find(b=>b.id===id)!; const L=a.path.length;
     const stops=a.path.stops.map(st=>({ds:(st.s-a.s+L)%L, j: st.j? lightState(st.j, st.group, g.t):"STOP", done: a.signDone===st.s})).filter(x=>x.ds<40);
     const sy=Math.sin(a.yaw), cy=Math.cos(a.yaw);
