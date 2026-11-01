@@ -268,6 +268,8 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             <Choice label="Sant Cugat del Vallès" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Unos 5,3 × 3,5 km de calles reales: el centro, Valldoreix, todo Mira-sol con el Hospital General de Catalunya, Volpelleres y las autopistas C-16, AP-7 y B-30 con sus enlaces."} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
             <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en línea." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
+            <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
+            <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
           </div>
           {settings.map === "santcugat" && (
             <p className="mt-3 text-sm text-muted-foreground">
