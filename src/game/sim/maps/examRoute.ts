@@ -3,7 +3,7 @@
 // Pure TypeScript. The itinerary is generated deterministically from the map data.
 import { mulberry32, type Vec2 } from "../world";
 import { wrapAngle } from "../vehicle";
-import type { Leg } from "../route";
+import type { Cue, Leg } from "../route";
 import { MinHeap, type Edge, type RoadNetwork } from "./network";
 
 export interface ExamFeatures {
@@ -306,11 +306,17 @@ interface Maneuver {
   /** index of the route point where the leg is complete (a little after the manoeuvre) */
   done: number;
   text: string;
+  cues: Cue[];
+}
+
+export interface LegOptions {
+  /** First words of the first instruction (greeting, or the examiner explaining a new itinerary). */
+  opening?: string;
 }
 
 /** Turns an itinerary into examiner legs. */
-export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
-  const pts = routePoints(net, edges);
+export function buildLegs(net: RoadNetwork, edges: number[], start: { x: number; z: number; yaw: number } = net.start, opts: LegOptions = {}): Leg[] {
+  const pts = routePoints(net, edges, start);
   // route point index where each edge starts
   const cum: number[] = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
@@ -353,9 +359,16 @@ export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
       }
       const out = net.edges[edges[Math.min(k, edges.length - 1)]!]!;
       const exitNode = net.nodes[out.from]!;
+      const entry = idxNear(node, cursor);
       const at = idxNear(exitNode, cursor);
       const ord = ORDINAL[Math.max(0, exits - 1)] ?? `${exits}ª`;
-      maneuvers.push({ at, done: after(at, 20), text: `En la rotonda, tome la ${ord} salida hacia ${streetName(out)}.` });
+      const cueAt = pts[entry]!;
+      maneuvers.push({
+        at,
+        done: after(at, 20),
+        text: `En la rotonda, tome la ${ord} salida hacia ${streetName(out)}.`,
+        cues: [{ x: cueAt.x, z: cueAt.z, kind: "roundabout", exit: Math.max(1, exits), street: out.road.name || undefined }],
+      });
       cursor = at;
       skipped = 0;
       i = k;
@@ -373,7 +386,12 @@ export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
             : b.road.name && b.road.name !== a.road.name
               ? `Siga por ${streetName(a)} y, en el cruce con ${b.road.name},`
               : `A unos ${Math.round(dist / 50) * 50} metros`;
-        maneuvers.push({ at, done: after(at, 20), text: `${where} gire a la ${side}${b.road.name ? ` por ${b.road.name}` : ""}.` });
+        maneuvers.push({
+          at,
+          done: after(at, 20),
+          text: `${where} gire a la ${side}${b.road.name ? ` por ${b.road.name}` : ""}.`,
+          cues: [{ x: pts[at]!.x, z: pts[at]!.z, kind: turn > 0 ? "left" : "right", street: b.road.name || undefined }],
+        });
         cursor = at;
         skipped = 0;
       } else if (choice) skipped++;
@@ -390,18 +408,20 @@ export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
       prev.text = `${prev.text.replace(/\.$/, "")} y, a continuación, ${tail}`;
       prev.done = m.done;
       prev.at = m.at;
+      prev.cues = [...prev.cues, ...m.cues];
       continue;
     }
-    merged.push({ ...m });
+    merged.push({ ...m, cues: [...m.cues] });
   }
 
   const legs: Leg[] = [];
   let from = 0;
   const startName = streetName(net.edges[edges[0]!]!);
+  const opening = opts.opening ?? `Buenos días. Comenzamos el examen en Sant Cugat. Inicie la marcha cuando sea seguro por ${startName}.`;
   merged.forEach((m, n) => {
     const target = pts[m.done]!;
-    const text = n === 0 ? `Buenos días. Comenzamos el examen en Sant Cugat. Inicie la marcha cuando sea seguro por ${startName}. ${m.text}` : m.text;
-    legs.push({ text, target, radius: 9, path: pts.slice(Math.max(0, from - 2), m.done + 1) });
+    const text = n === 0 ? `${opening} ${m.text}` : m.text;
+    legs.push({ text, target, radius: 9, path: pts.slice(Math.max(0, from - 2), m.done + 1), cues: m.cues });
     from = m.done;
   });
   const last = net.edges[edges[edges.length - 1]!]!;
@@ -414,21 +434,160 @@ export function buildLegs(net: RoadNetwork, edges: number[]): Leg[] {
     while (k > from && cum[end]! - cum[k]! < back) k--;
     return k;
   })());
+  const pullText = `Continúe por ${streetName(last)} y, cuando sea posible, detenga el vehículo junto a la acera de la derecha.`;
+  const target = pts[Math.min(stopAt, end)]!;
   legs.push({
-    text: `Continúe por ${streetName(last)} y, cuando sea posible, detenga el vehículo junto a la acera de la derecha.`,
-    target: pts[stopAt]!,
+    text: legs.length ? pullText : `${opening} ${pullText}`,
+    target,
     radius: 14,
     path: pts.slice(Math.max(0, from - 2), end + 1),
     pullOver: true,
+    cues: [{ x: target.x, z: target.z, kind: "pullover", street: last.road.name || undefined }],
   });
   return legs;
 }
 
-let cache: ExamPlan | null = null;
-export function santCugatExam(net: RoadNetwork): ExamPlan | null {
-  if (cache) return cache;
-  const it = planItinerary(net);
-  if (!it) return null;
-  cache = { edges: it.edges, legs: buildLegs(net, it.edges), features: it.features };
-  return cache;
+// ---------- start points and itinerary variants ----------
+
+export interface ExamStart {
+  x: number;
+  z: number;
+  yaw: number;
+  edge: number;
+}
+
+/** Streets where the examiner can begin (one start point on each); variant 0 is the map's default start. */
+const START_STREETS = [
+  "Avinguda de Rius i Taulet",
+  "Passeig de Francesc Macià",
+  "Avinguda de Cerdanyola",
+  "Avinguda de Lluís Companys",
+  "Avinguda Pla del Vinyet",
+  "Rambla de Ribatallada",
+  "Avinguda de la Torre Blanca",
+  "Carrer de Ventura Gassol",
+  "Avinguda de l'Enllaç",
+];
+
+export function defaultStart(net: RoadNetwork): ExamStart {
+  return { ...net.start, edge: net.startEdge };
+}
+
+let startCache: ExamStart[] | null = null;
+/** One start point per street of START_STREETS: middle of a ground-level piece on the lane line, clear of walls. */
+export function examStarts(net: RoadNetwork): ExamStart[] {
+  if (startCache) return startCache;
+  const out: ExamStart[] = [defaultStart(net)];
+  for (const name of START_STREETS) {
+    const cands = net.edges.filter(
+      (e) =>
+        e.road.name === name && !e.road.roundabout && !e.road.tunnel && !e.road.bridge && e.len >= 50 && net.scc.has(e.from) && net.scc.has(e.to) &&
+        Math.abs(net.nodeH[e.from] ?? 0) < 0.1 && Math.abs(net.nodeH[e.to] ?? 0) < 0.1,
+    );
+    // the piece nearest the middle of the street's candidates (deterministic)
+    cands.sort((a, b) => a.id - b.id);
+    for (let k = 0; k < cands.length; k++) {
+      const e = cands[(Math.floor(cands.length / 2) + k) % cands.length]!;
+      const p = pointAt(e.pts, e.len / 2);
+      if (!p) continue;
+      if (net.surfaceAt(p.x, p.z, 0) !== "road" || net.pushOut(p.x, p.z, 1.2, 0)) continue;
+      if (out.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 150)) continue;
+      out.push({ x: p.x, z: p.z, yaw: p.yaw, edge: e.id });
+      break;
+    }
+  }
+  startCache = out;
+  return out;
+}
+
+function pointAt(pts: Vec2[], s: number): { x: number; z: number; yaw: number } | null {
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!;
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (acc + l >= s && l > 4) {
+      const f = Math.max(0, Math.min(1, (s - acc) / l));
+      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+    }
+    acc += l;
+  }
+  return null;
+}
+
+/** Number of different exam itineraries (start point + route) on the map. */
+export function examVariantCount(net: RoadNetwork): number {
+  return examStarts(net).length;
+}
+
+const cache = new Map<number, ExamPlan | null>();
+/** Exam itinerary `variant` (0 = default start on Rambla del Celler). Deterministic per variant. */
+export function santCugatExam(net: RoadNetwork, variant = 0): ExamPlan | null {
+  const starts = examStarts(net);
+  const v = ((variant % starts.length) + starts.length) % starts.length;
+  if (cache.has(v)) return cache.get(v)!;
+  const start = starts[v]!;
+  const it = planItinerary(net, 2026 + v * 101, start);
+  const plan = it ? { edges: it.edges, legs: buildLegs(net, it.edges, start), features: it.features, start } : null;
+  cache.set(v, plan);
+  return plan;
+}
+
+// ---------- re-routing after a wrong turn ----------
+
+const roadEdges = new WeakMap<RoadNetwork, Map<number, number[]>>();
+function edgesOfRoad(net: RoadNetwork, roadId: number): number[] {
+  let m = roadEdges.get(net);
+  if (!m) {
+    m = new Map();
+    for (const e of net.edges) {
+      const l = m.get(e.road.id) ?? [];
+      l.push(e.id);
+      m.set(e.road.id, l);
+    }
+    roadEdges.set(net, m);
+  }
+  return m.get(roadId) ?? [];
+}
+
+/** Directed edge a car at (x, z) heading `yaw` is driving along, and how far along it (null off the road / against one-way). */
+export function edgeAt(net: RoadNetwork, x: number, z: number, yaw: number, y?: number): { edge: number; s: number } | null {
+  const n = net.nearest(x, z, y);
+  if (!n || n.d > n.seg.road.hw + 1.5) return null;
+  let best: { edge: number; s: number } | null = null;
+  let bd = Infinity;
+  for (const id of edgesOfRoad(net, n.seg.road.id)) {
+    const e = net.edges[id]!;
+    if (!net.scc.has(e.to)) continue;
+    let acc = 0;
+    for (let i = 1; i < e.pts.length; i++) {
+      const a = e.pts[i - 1]!, b = e.pts[i]!;
+      const abx = b.x - a.x, abz = b.z - a.z;
+      const l = Math.hypot(abx, abz) || 1e-6;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / (l * l)));
+      const d = Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t));
+      const align = (Math.sin(yaw) * abx + Math.cos(yaw) * abz) / l;
+      if (align > 0.3 && d < bd) {
+        bd = d;
+        best = { edge: id, s: acc + l * t };
+      }
+      acc += l;
+    }
+  }
+  return best && bd < n.seg.road.hw + 3 ? best : null;
+}
+
+/** New legs from where the car is to the final street of the exam (`goal` edge), after leaving the planned route. */
+export function rerouteExam(net: RoadNetwork, x: number, z: number, yaw: number, y: number | undefined, goal: number): Leg[] | null {
+  const here = edgeAt(net, x, z, yaw, y);
+  if (!here) return null;
+  let edges: number[];
+  const g = net.edges[goal]!;
+  if (here.edge === goal && here.s < g.len * 0.3) edges = [goal];
+  else {
+    const mid = routeAvoiding(net, here.edge, goal, new Set());
+    if (!mid) return null;
+    edges = [here.edge, ...mid, goal];
+  }
+  const legs = buildLegs(net, edges, { x, z, yaw }, { opening: "No pasa nada, cambiamos el recorrido." });
+  return legs.length ? legs : null;
 }
