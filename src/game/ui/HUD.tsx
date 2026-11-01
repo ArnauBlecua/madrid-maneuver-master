@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { ArrowBigLeft, ArrowBigRight, Camera, Compass, Flag, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound, Lightbulb, TriangleAlert } from "lucide-react";
+import { ArrowBigLeft, ArrowBigRight, CornerUpLeft, CornerUpRight, RotateCcw, Camera, Compass, Flag, Pause, Volume2, VolumeX, CircleParking, UserRound, KeyRound, Lightbulb, TriangleAlert } from "lucide-react";
 import { GEARBOX, clutchEngagement } from "../sim/transmission";
 import type { Game } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
@@ -9,6 +9,40 @@ import { fmtTime, isMuted, setMuted } from "./services";
 import { BigMap } from "./BigMap";
 import { PARKING_LABEL } from "../sim/parking";
 import { PARKING_CONFIG } from "../sim/rules-config";
+import type { Cue } from "../sim/route";
+
+const EXIT_WORD = ["1ª", "2ª", "3ª", "4ª", "5ª", "6ª"];
+function cueTitle(cue: Cue) {
+  if (cue.kind === "left") return "Gire a la izquierda";
+  if (cue.kind === "right") return "Gire a la derecha";
+  if (cue.kind === "roundabout") return `Rotonda · ${EXIT_WORD[(cue.exit ?? 1) - 1] ?? `${cue.exit}ª`} salida`;
+  return "Pare junto a la acera";
+}
+
+/** Next manoeuvre of the exam: arrow, distance and street. */
+function CueCard({ game }: { game: Game }) {
+  const next = game.nextCue;
+  if (!next) return null;
+  const { cue, dist } = next;
+  const Icon = cue.kind === "left" ? CornerUpLeft : cue.kind === "right" ? CornerUpRight : cue.kind === "roundabout" ? RotateCcw : CircleParking;
+  const soon = dist < 30;
+  const label = soon ? "Ahora" : `En ${dist < 200 ? Math.round(dist / 10) * 10 : Math.round(dist / 50) * 50} m`;
+  return (
+    <div className={`hud-panel flex items-center gap-3 px-4 py-2.5 ${soon ? "border-l-4 border-l-primary" : ""}`} aria-live="polite">
+      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <Icon className="h-8 w-8" strokeWidth={2.6} />
+        {cue.kind === "roundabout" && (
+          <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-foreground font-display text-xs font-bold text-background">{cue.exit ?? 1}</span>
+        )}
+      </div>
+      <div className="min-w-0">
+        <div className="font-display text-2xl font-bold leading-none tabular-nums">{label}</div>
+        <div className="mt-0.5 font-display text-sm font-semibold uppercase tracking-wide">{cueTitle(cue)}</div>
+        {cue.street && <div className="truncate text-sm text-muted-foreground">{cue.street}</div>}
+      </div>
+    </div>
+  );
+}
 
 function useTicker(ms: number) {
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -181,6 +215,31 @@ function Minimap({ game }: { game: Game }) {
         }
         const leg = game.currentLeg;
         if (leg && !game.finished) {
+          // the rest of the exam route ahead of the car
+          const ahead = game.route.slice(game.legIndex).flatMap((l) => l.path);
+          let k0 = 0;
+          let bd = Infinity;
+          for (let k = 0; k < Math.min(ahead.length, leg.path.length); k++) {
+            const d = Math.hypot(ahead[k]!.x - game.car.x, ahead[k]!.z - game.car.z);
+            if (d < bd) {
+              bd = d;
+              k0 = k;
+            }
+          }
+          g.strokeStyle = primary;
+          g.globalAlpha = 0.9;
+          g.lineWidth = 3.5;
+          g.lineJoin = "round";
+          g.lineCap = "round";
+          g.beginPath();
+          g.moveTo(...toMap(game.car.x, game.car.z));
+          for (let k = k0; k < ahead.length; k++) {
+            const p = ahead[k]!;
+            if (Math.abs(p.x - ox) > 400 || Math.abs(p.z - oz) > 400) break;
+            g.lineTo(...toMap(p.x, p.z));
+          }
+          g.stroke();
+          g.globalAlpha = 1;
           const [x, y] = toMap(leg.target.x, leg.target.z);
           const pulse = 4 + Math.sin(performance.now() / 200) * 1.5;
           g.fillStyle = primary;
@@ -252,6 +311,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
             <p className="mt-1 text-lg leading-snug">{game.instruction}</p>
           </div>
         </div>
+        {exam && <CueCard game={game} />}
         {parking && <ParkingPanel game={game} />}
         </div>
       )}
@@ -323,7 +383,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       >
         <Minimap game={game} />
         <div className="mt-1 text-center font-display text-[11px] uppercase tracking-widest text-muted-foreground">
-          {exam ? "Punto verde: destino · " : game.map.id === "santcugat" ? "Sant Cugat · " : ""}Pulsa para ampliar
+          {exam ? "Línea verde: tu recorrido · " : game.map.id === "santcugat" ? "Sant Cugat · " : ""}Pulsa para ampliar
         </div>
       </button>
       {bigMap && <BigMap game={game} onClose={() => setBigMap(false)} />}
