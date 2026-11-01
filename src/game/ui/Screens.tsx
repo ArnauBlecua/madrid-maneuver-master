@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MAP_ATTRIBUTION } from "../sim/maps";
 import { PARKING_LABEL } from "../sim/parking";
 import { ResultsMap } from "./ResultsMap";
-import { BookOpen, ClipboardCheck, Car, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
+import { BookOpen, ClipboardCheck, Car, Compass, ParkingSquare, Keyboard, History, Disc3, Activity, ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus, RotateCcw, Home, Settings2, Play, Check, Gamepad2, TriangleAlert, Sparkles, SlidersHorizontal } from "lucide-react";
 import { BUTTON_LABELS, DEFAULT_BINDINGS, type PadAction } from "../input/gamepad";
 import type { PadInfo } from "./useGamepads";
-import type { ExamResult } from "../sim/game";
+import type { ExamResult, Mode } from "../sim/game";
+import { santCugatMap } from "../sim/maps";
+import { parkingSpots } from "../sim/parking";
+import type { ParkingKind } from "../sim/rules-config";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
 import { DEFAULT_KEYS, keysFor, type ControlsConfig, type KeyAction } from "../input/controls";
 import { useControls } from "./controlsStore";
@@ -50,7 +53,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings, onTheory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void; onTheory: () => void }) {
+export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onFree, onParking, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings, onTheory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onFree: () => void; onParking: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void; onTheory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -65,9 +68,17 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onC
           <button className="btn btn-primary px-7 py-4 text-2xl" onClick={onExam}>
             <ClipboardCheck className="h-7 w-7" /> Empezar examen
           </button>
-          <button className="btn btn-ghost px-7 py-3.5 text-xl" onClick={onPractice}>
-            <Car className="h-6 w-6" /> Modo práctica
-          </button>
+          <div className="grid grid-cols-3 gap-3">
+            <button className="btn btn-ghost flex-col justify-center gap-1 px-3 py-3 text-lg leading-tight" onClick={onPractice}>
+              <Car className="h-6 w-6" /> Práctica con profesor
+            </button>
+            <button className="btn btn-ghost flex-col justify-center gap-1 px-3 py-3 text-lg leading-tight" onClick={onFree}>
+              <Compass className="h-6 w-6" /> Conducción libre
+            </button>
+            <button className="btn btn-ghost flex-col justify-center gap-1 px-3 py-3 text-lg leading-tight" onClick={onParking}>
+              <ParkingSquare className="h-6 w-6" /> Practicar aparcamiento
+            </button>
+          </div>
           <button className="btn btn-ghost px-7 py-3.5 text-xl" onClick={onTheory}>
             <BookOpen className="h-6 w-6" /> Examen teórico
           </button>
@@ -194,22 +205,73 @@ function Choice({ label, desc, selected, onClick, disabled = false }: { label: s
   );
 }
 
-export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mode: "exam" | "practice" | null; settings: Settings; onChange: (s: Settings) => void; onStart: () => void; onBack: () => void }) {
-  const title = mode === "exam" ? "Preparar examen" : mode === "practice" ? "Preparar práctica" : "Seleccionar coche";
+type SetupMode = "exam" | "practice" | "free" | "parking";
+
+const PARKING_KINDS: { kind: ParkingKind; label: string; desc: string }[] = [
+  { kind: "linea", label: "En línea", desc: "Marcha atrás entre dos coches aparcados en la calle, pegado al bordillo." },
+  { kind: "bateria", label: "En batería", desc: "Marcha atrás en una plaza de aparcamiento, entre dos coches, recto entre las líneas." },
+  { kind: "salida", label: "Salir del aparcamiento", desc: "Empiezas aparcado entre dos coches: intermitente, mirar y salir al carril sin tocar." },
+];
+
+function ParkingSetup({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
+  const spots = useMemo(() => {
+    const m = santCugatMap();
+    return parkingSpots(m.network!, m.parked);
+  }, []);
+  const list = spots[settings.parkingKind];
+  return (
+    <>
+      <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Maniobra</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-3">
+        {PARKING_KINDS.map((k) => (
+          <Choice key={k.kind} label={k.label} desc={k.desc} selected={settings.parkingKind === k.kind} onClick={() => onChange({ ...settings, parkingKind: k.kind, parkingSpot: 0 })} />
+        ))}
+      </div>
+      <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Lugar (Sant Cugat)</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        {list.map((sp, i) => (
+          <Choice
+            key={`${sp.place}-${i}`}
+            label={sp.place}
+            desc={sp.kind === "bateria" ? "Aparcamiento al aire libre con coches en las plazas de al lado." : "Calle con coches aparcados delante y detrás del hueco."}
+            selected={Math.min(settings.parkingSpot, list.length - 1) === i}
+            onClick={() => onChange({ ...settings, parkingSpot: i })}
+          />
+        ))}
+      </div>
+      <h3 className="mt-8 font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Ayudas</h3>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <Choice label="Con guías" desc="Plaza marcada en el suelo y distancias al bordillo y a los coches en pantalla." selected={settings.parkingGuides} onClick={() => onChange({ ...settings, parkingGuides: true })} />
+        <Choice label="Sin guías" desc="Como en el examen: solo los retrovisores y tu vista." selected={!settings.parkingGuides} onClick={() => onChange({ ...settings, parkingGuides: false })} />
+      </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Los coches aparcados están en las calles y aparcamientos reales de Sant Cugat (la disposición de las plazas y los coches es simulada). Termina poniendo el freno de mano. Criterios provisionales, no oficiales de la DGT. {MAP_ATTRIBUTION}.
+      </p>
+      <div className="mt-8" />
+    </>
+  );
+}
+
+export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mode: SetupMode | null; settings: Settings; onChange: (s: Settings) => void; onStart: () => void; onBack: () => void }) {
+  const title = mode === "exam" ? "Preparar examen" : mode === "practice" ? "Preparar práctica" : mode === "free" ? "Conducción libre" : mode === "parking" ? "Practicar aparcamiento" : "Seleccionar coche";
   return (
     <Panel title={title} onBack={onBack}>
-      {mode !== null && (
+      {mode === "free" && (
+        <p className="-mt-4 mb-6 text-lg text-muted-foreground">
+          Sin examinador ni profesor: conduces por donde quieras y nadie te interrumpe. Los errores se anotan en silencio y, al terminar (Pausa → Terminar y ver resumen), los verás marcados en el mapa.
+        </p>
+      )}
+      {mode === "parking" && <ParkingSetup settings={settings} onChange={onChange} />}
+      {mode !== null && mode !== "parking" && (
         <>
           <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Zona</h3>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
-            <Choice label="Sant Cugat · Centro" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Unos 3,5 × 3,5 km de calles reales: el centro (Rambla del Celler, Rius i Taulet, Pl. d'Octavià…), Valldoreix, Mira-sol y las autopistas C-16, AP-7 y B-30 con sus enlaces."} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
+            <Choice label="Sant Cugat del Vallès" desc={mode === "exam" ? "Recorrido de examen por calles reales del centro (unos 2,8 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera." : "Unos 5,3 × 3,5 km de calles reales: el centro, Valldoreix, todo Mira-sol con el Hospital General de Catalunya, Volpelleres y las autopistas C-16, AP-7 y B-30 con sus enlaces."} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
             <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en línea." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
-            <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
-            <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
           </div>
           {settings.map === "santcugat" && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Trazado, sentidos de circulación, semáforos, STOP y pasos de peatones según OpenStreetMap. Las alturas de los edificios, los
+              Trazado, sentidos de circulación, semáforos, STOP, pasos de peatones y aparcamientos según OpenStreetMap. Las alturas de los edificios, los
               tiempos de semáforo y los límites de velocidad no señalizados en el mapa (30 km/h en calles de un carril por sentido) son
               simulados.{mode === "exam" ? " El recorrido de examen está generado sobre calles reales; no es un recorrido oficial de la DGT." : ""} {MAP_ATTRIBUTION}.
             </p>
@@ -595,7 +657,8 @@ export function ResultsScreen({ result, previous, onRetry, onMenu, onCoach }: { 
   );
 }
 
-export function PauseMenu({ exam, warning, onResume, onRestart, onFinish, onMenu, onSettings }: { exam: boolean; warning?: string | null; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void; onSettings: () => void }) {
+export function PauseMenu({ mode, warning, onResume, onRestart, onFinish, onMenu, onSettings }: { mode: Mode; warning?: string | null; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void; onSettings: () => void }) {
+  const finishLabel = mode === "exam" ? "Terminar examen" : mode === "parking" ? "Terminar y evaluar la maniobra" : "Terminar y ver resumen";
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-sm">
       <div className="hud-panel flex w-80 flex-col gap-3 p-6">
@@ -607,8 +670,8 @@ export function PauseMenu({ exam, warning, onResume, onRestart, onFinish, onMenu
           </div>
         )}
         <button className="btn btn-primary justify-center py-3 text-lg" onClick={onResume}>Continuar</button>
-        <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onRestart}>{exam ? "Reiniciar examen" : "Reiniciar"}</button>
-        {exam && <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onFinish}>Terminar examen</button>}
+        <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onRestart}>{mode === "exam" ? "Reiniciar examen" : mode === "parking" ? "Repetir maniobra" : "Reiniciar"}</button>
+        <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onFinish}>{finishLabel}</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onSettings}>Ajustes de controles</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onMenu}>Menú principal</button>
       </div>
