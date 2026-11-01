@@ -131,11 +131,10 @@ describe("parking practice", () => {
         g.step(0); // refresh the coach for the current pose
         const c = g.coach!;
         seen.add(c.n);
-        if (process.env.DBG && (Math.round(t * 30) % 30 === 0)) { const p = g.parkingPose!; console.log('DBG', t.toFixed(0), c.n, c.text.slice(0, 40), 'al', p.along.toFixed(2), 'ac', p.across.toFixed(2), 'deg', (wrapAngle(g.car.yaw - spot.yaw) * 57.3).toFixed(1), 'v', g.car.speed.toFixed(2), g.pt.selector, 'touch', g.parking!.stats.touches, g.parking!.stats.kerbs); }
         const v = g.car.speed;
         let want = 0;
         let steer = 0;
-        let gear: "D" | "R" = v > 0.05 ? "D" : "R";
+        let gear: "D" | "R" = "D";
         if (c.n === 1) {
           if (c.text.includes("intermitente")) g.indicator = "right";
           gear = c.text.includes("retrocede") ? "R" : "D";
