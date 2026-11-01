@@ -80,7 +80,7 @@ export function propagateHeights(n: number, edges: GraphEdge[], pins: Map<number
   });
   const out = new Float32Array(n);
   for (const sign of [1, -1]) {
-    const rem = new Float32Array(n);
+    const rem = new Float64Array(n); // float64: a float32 copy would make every re-popped entry look stale
     const heap = new MaxHeap();
     for (const [node, h] of pins) {
       if (h * sign <= 0) continue;
