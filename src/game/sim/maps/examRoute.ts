@@ -192,7 +192,13 @@ export function planItinerary(net: RoadNetwork, seed = 2026, start: ExamStart = 
   const usable = (e: Edge) => net.scc.has(e.from) && net.scc.has(e.to) && !e.road.roundabout;
   const byStreet = new Map<string, Edge[]>();
   for (const name of WAYPOINT_STREETS) byStreet.set(name, net.edges.filter((e) => e.road.name === name && usable(e) && e.len > 25));
-  const calm = net.edges.filter((e) => usable(e) && e.len > 70 && (e.road.kind === "residential" || e.road.kind === "tertiary") && e.road.limit <= 30);
+  // the final street stays in the town centre (the map also covers Valldoreix and Mira-sol, kilometres away)
+  const centre = net.start;
+  const calm = net.edges.filter(
+    (e) =>
+      usable(e) && e.len > 70 && (e.road.kind === "residential" || e.road.kind === "tertiary") && e.road.limit <= 30 &&
+      Math.hypot(net.nodes[e.to]!.x - centre.x, net.nodes[e.to]!.z - centre.z) < 1100,
+  );
   const streets = WAYPOINT_STREETS.filter((n) => byStreet.get(n)!.length);
   let best: { edges: number[]; features: ExamFeatures; score: number } | null = null;
   let valid = 0;

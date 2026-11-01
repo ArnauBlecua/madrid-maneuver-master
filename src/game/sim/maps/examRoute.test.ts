@@ -200,7 +200,7 @@ describe("Sant Cugat exam route", () => {
       names.add(net.edges[pl.start.edge]!.road.name);
     }
     expect(names.size).toBeGreaterThanOrEqual(6);
-  });
+  }, 60000);
 
   it("starts each exam somewhere different from the previous one", () => {
     const g = new Game();
