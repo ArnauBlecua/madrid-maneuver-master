@@ -46,7 +46,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
       // ease towards the right kerb
       // aim at the point on the line moved right until it is 1.2 m from the kerb
       const gap = map.kerbGap!(look.x, look.z, c.yaw) ?? 1.2;
-      const shift = Math.max(0, gap - 1.2);
+      const shift = Math.max(0, gap - 1.35);
       const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
       look = { x: look.x + right.x * shift, z: look.z + right.z * shift };
     }
@@ -88,7 +88,7 @@ function autopilot(g: Game, line: Vec2[], maxSeconds: number, pl: ExamPlan = pla
     if (lastLeg && dEnd < 45) {
       const gapNow = map.kerbGap!(c.x, c.z, c.yaw) ?? 9;
       // stop near the target only once close enough to the kerb; otherwise creep on (the target radius is 14 m)
-      target = dEnd < 8 && gapNow <= 1.5 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
+      target = dEnd < 8 && gapNow <= 1.6 ? 0 : Math.min(target, Math.max(1.2, dEnd * 0.25));
     }
     // analog steering (as with a controller) for a smooth line through tight old-town corners
     g.pad = { ...g.pad, steer: Math.max(-1, Math.min(1, err * 2.5)) };
