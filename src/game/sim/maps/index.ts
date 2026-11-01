@@ -27,7 +27,7 @@ import santCugatExtra from "./santcugat-extra.json";
 export type MapId = "circuito" | "santcugat";
 
 /** AI traffic density on real maps: metres between spawned vehicles along each loop. */
-export const TRAFFIC = { FAST_SPACING: 95, TOWN_SPACING: 280, LOOPS: 18 };
+export const TRAFFIC = { FAST_SPACING: 130, TOWN_SPACING: 380, LOOPS: 18 };
 
 export interface LightPostDef {
   junction: Junction;
