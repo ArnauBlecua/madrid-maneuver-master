@@ -119,8 +119,8 @@ export function smoothOpen(pts: Vec2[], rad: number): Vec2[] {
   return out;
 }
 
-function countFeatures(net: RoadNetwork, edges: number[]): ExamFeatures {
-  const pts = routePoints(net, edges);
+function countFeatures(net: RoadNetwork, edges: number[], start: ExamStart): ExamFeatures {
+  const pts = routePoints(net, edges, start);
   let lights = 0;
   let stops = 0;
   for (const L of net.stopLines) {
@@ -185,8 +185,8 @@ export function routeAvoiding(net: RoadNetwork, from: number, goal: number, bann
   return null;
 }
 
-/** Builds the deterministic Sant Cugat itinerary: start edge → 3 main streets → a calm street to pull over. */
-export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[]; features: ExamFeatures } | null {
+/** Builds a deterministic Sant Cugat itinerary: start edge → 2-3 main streets → a calm street to pull over. */
+export function planItinerary(net: RoadNetwork, seed = 2026, start: ExamStart = defaultStart(net)): { edges: number[]; features: ExamFeatures } | null {
   const rng = mulberry32(seed);
   const usable = (e: Edge) => net.scc.has(e.from) && net.scc.has(e.to) && !e.road.roundabout;
   const byStreet = new Map<string, Edge[]>();
@@ -207,7 +207,7 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
       return opts[Math.floor(rng() * opts.length)]!.id;
     });
     goals.push(calm[Math.floor(rng() * calm.length)]!.id);
-    let edges = [net.startEdge];
+    let edges = [start.edge];
     let ok = true;
     for (const g of goals) {
       const last = edges[edges.length - 1]!;
@@ -238,9 +238,9 @@ export function planItinerary(net: RoadNetwork, seed = 2026): { edges: number[];
     let rb = 0;
     for (let k = 1; k < edges.length; k++) if (net.edges[edges[k]!]!.road.roundabout && !net.edges[edges[k - 1]!]!.road.roundabout) rb++;
     if (rb < 1) continue;
-    const rp = routePoints(net, edges);
+    const rp = routePoints(net, edges, start);
     if (revisits(rp) || hasUTurn(net, rp)) continue;
-    const f = countFeatures(net, edges);
+    const f = countFeatures(net, edges, start);
     if (f.length < EXAM_TARGET.minLength || f.length > EXAM_TARGET.maxLength) continue;
     if (f.roundabouts < 1 || f.turns < 5) continue;
     const score =
