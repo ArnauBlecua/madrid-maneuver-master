@@ -34,7 +34,7 @@ import {
   type Powertrain,
   type TransmissionType,
 } from "./transmission";
-import { ROUTE_DEVIATION_M, distToPolyline, type Leg } from "./route";
+import { ROUTE_DEVIATION_M, distToPolyline, progressOn, type Cue, type Leg } from "./route";
 import {
   EVALUATION_CONFIG,
   PARKING_CONFIG,
@@ -189,6 +189,15 @@ export interface ParkingSession {
   touchCd: number;
 }
 
+const ORDINAL_EXIT = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta"];
+/** Short spoken reminder just before a manoeuvre that was announced far away. */
+export function cueReminder(cue: Cue): string {
+  if (cue.kind === "roundabout") return `En esta rotonda, la ${ORDINAL_EXIT[(cue.exit ?? 1) - 1] ?? `${cue.exit}ª`} salida.`;
+  if (cue.kind === "left") return "En este cruce, a la izquierda.";
+  if (cue.kind === "right") return "En este cruce, a la derecha.";
+  return "Detenga el vehículo junto a la acera de la derecha.";
+}
+
 /** Pavement pedestrians kept around the player on real-street maps. */
 export const WALKERS_NEAR = 45;
 
@@ -241,8 +250,21 @@ export class Game {
   violations: Violation[] = [];
   warnings: Warning[] = [];
   legIndex = 0;
-  /** Exam legs of the active map. */
+  /** Exam legs of the active map (replaced by a new itinerary after a wrong turn on real streets). */
   route: Leg[] = [];
+  /** Exam itinerary chosen before a session (null = a different start point and route every time). */
+  examVariant: number | null = null;
+  /** Itinerary of the running exam, and the one before it (never repeated straight away). */
+  examVariantActive = 0;
+  private lastExamVariant = -1;
+  /** Street where the running exam started. */
+  examStartName = "";
+  /** Times the examiner had to plan a new way after a wrong turn. */
+  reroutes = 0;
+  private rerouteCd = 0;
+  private cueIndex = 0;
+  private cueReminded = false;
+  private cueAnnounceDist = 0;
   private pullOverHint = false;
   instruction = "";
   finished = false;
@@ -270,6 +292,17 @@ export class Game {
     this.parked = map.parked;
     this.parking = null;
     let start = map.start;
+    const examInfo = mode === "exam" ? map.examRoute(this.pickExamVariant(map)) : null;
+    if (examInfo) {
+      start = examInfo.start;
+      this.examStartName = examInfo.startName;
+      // keep the final stop clear of parked cars (each itinerary ends on a different street)
+      const pull = examInfo.legs.find((l) => l.pullOver)?.target;
+      this.parked = map.parked.filter(
+        (p) => (!pull || Math.hypot(p.x - pull.x, p.z - pull.z) > 26) && Math.hypot(p.x - start.x, p.z - start.z) > 7,
+      );
+    }
+    this.reroutes = 0;
     if (mode === "parking" && map.network) {
       const ch = this.parkingChoice;
       const list = parkingSpots(map.network, map.parked)[ch.kind];
@@ -327,9 +360,9 @@ export class Game {
     this.peds = map.crossings.map((c, i) => makePed(c, i, pedColors[i % pedColors.length]!));
     this.walkers = map.network ? makeWalkers(map.network, this.rng, WALKERS_NEAR, this.car, 260) : [];
     this.horn = false;
-    this.route = mode === "exam" ? map.examRoute() ?? [] : [];
+    this.route = examInfo?.legs ?? [];
     this.pullOverHint = false;
-    if (mode === "exam" && this.route[0]) this.say(this.route[0].text);
+    if (mode === "exam" && this.route[0]) this.beginLeg();
     else if (mode === "practice")
       this.say(
         map.id === "santcugat"
@@ -342,6 +375,19 @@ export class Game {
 
   restart() {
     this.start(this.mode);
+  }
+
+  /** Chosen itinerary, or a random one different from the previous exam. */
+  private pickExamVariant(map: WorldMap): number {
+    const n = map.examVariants;
+    let v = this.examVariant ?? -1;
+    if (v < 0 || v >= n) {
+      v = Math.floor(Math.random() * n);
+      if (n > 1 && v === this.lastExamVariant) v = (v + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    }
+    this.examVariantActive = v;
+    this.lastExamVariant = v;
+    return v;
   }
 
   say(text: string) {
