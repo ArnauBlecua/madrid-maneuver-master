@@ -22,6 +22,17 @@ describe("height propagation", () => {
     expect(h[1]).toBeCloseTo(-3);
   });
 
+  it("ramps over several short edges (no ramp collapses into a step)", () => {
+    // tunnel mouth: node 4 at -6 m, 5–8 m edges back to the street at 7 % grade
+    const lens = [31.5, 5.15, 5.4, 8.3];
+    const edges = lens.map((len, i) => ({ a: i, b: i + 1, len, grade: 0.07 }));
+    const h = propagateHeights(5, edges, new Map([[4, -6]]));
+    expect(h[3]).toBeCloseTo(-6 + 0.07 * 8.3, 3);
+    expect(h[2]).toBeCloseTo(-6 + 0.07 * 13.7, 3);
+    expect(h[1]).toBeCloseTo(-6 + 0.07 * 18.85, 3);
+    for (let i = 0; i < 4; i++) expect(Math.abs(h[i + 1]! - h[i]!) / lens[i]!).toBeLessThanOrEqual(0.0701);
+  });
+
   it("detects proper crossings only", () => {
     expect(segmentsCross(0, 0, 10, 10, 0, 10, 10, 0)).toBe(true);
     expect(segmentsCross(0, 0, 10, 0, 10, 0, 20, 5)).toBe(false); // shared end point
