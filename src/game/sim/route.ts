@@ -8,7 +8,7 @@ export interface Cue {
   /** Roundabout exit number (1 = first). */
   exit?: number;
   /** Street the manoeuvre leads into. */
-  street?: string;
+  street?: string | undefined;
 }
 
 export interface Leg {
