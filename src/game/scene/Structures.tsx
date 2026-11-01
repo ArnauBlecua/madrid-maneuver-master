@@ -283,7 +283,7 @@ function build(net: RoadNetwork) {
             concrete.wallBox(m0.x, m0.z, m1.x, m1.z, 1.4, 0, 0, y - 1, y - 1, y, y); // crosshead
             const cols = hw > 5 ? 3 : 2;
             for (let q = 0; q < cols; q++) {
-              const off = cols === 1 ? 0 : -span + (2 * span * q) / (cols - 1);
+              const off = -span + (2 * span * q) / (cols - 1);
               const cc = at(u, off);
               column(concrete, cc.x, cc.z, 0.55, 0, y - 1);
             }
