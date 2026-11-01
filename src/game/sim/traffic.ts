@@ -346,6 +346,15 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
       target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9));
       continue;
     }
+    // merging: another car just ahead, alongside, heading into our lane goes first (they would overlap)
+    if (!isPlayer && hd > 0.5 && Math.abs(lat) < 3.6 && f < 8) {
+      const rel = Math.sin(o.yaw! - car.yaw);
+      const converging = (lat > 0 && rel > 0.05) || (lat < 0 && rel < -0.05);
+      if (converging && (f > 1 || (o.ref && car.id > o.ref.id))) {
+        target = Math.min(target, Math.max(0, (f - 3 - extra) * 0.8));
+        continue;
+      }
+    }
     if (f > 10 + extra || Math.abs(lat) > 6) continue;
     if (isPlayer) {
       if (Math.abs(lat) < 3.4) target = Math.min(target, Math.max(0, (f - 4.5 - extra) * 0.8));
