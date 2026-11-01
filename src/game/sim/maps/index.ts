@@ -51,6 +51,8 @@ export interface WorldMap {
   pushOut?: (x: number, z: number, R: number, y?: number) => Vec2 | null;
   /** Road surface height under a point, keeping the level closest to `hint` (absent = flat map). */
   heightAt?: (x: number, z: number, hint: number) => number;
+  /** Tunnel ceiling height above a point at level `y` (null outside tunnels). */
+  ceilingAt?: (x: number, z: number, y: number) => number | null;
   /** Parapets / tunnel walls off ground level. */
   levelPush?: (x: number, z: number, R: number, y: number) => Vec2 | null;
   /** Parked cars along the kerbs (static obstacles). */
@@ -140,6 +142,7 @@ export function santCugatMap(): WorldMap {
     pushOut: (x, z, R, y) => net.pushOut(x, z, R, y),
     heightAt: (x, z, hint) => net.heightAt(x, z, hint),
     levelPush: (x, z, R, y) => net.levelPush(x, z, R, y),
+    ceilingAt: (x, z, y) => net.ceilingAt(x, z, y),
     parked: net.parkedCars(pull ? [pull] : []),
     crossings: net.pedCrossings,
     lightPosts: net.lightPosts,

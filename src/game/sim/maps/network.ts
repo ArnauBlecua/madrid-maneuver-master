@@ -674,6 +674,13 @@ export class RoadNetwork {
     return best;
   }
 
+  /** Height of the tunnel ceiling above (x, z) at level `y`, or null when not inside a tunnel. */
+  ceilingAt(x: number, z: number, y: number): number | null {
+    const n = this.nearest(x, z, y);
+    if (!n || !n.seg.road.tunnel || n.d > n.seg.road.hw + 0.5) return null;
+    return RoadNetwork.segH(n.seg, n.u) + ELEV.TUNNEL_CLEAR;
+  }
+
   /** Is (x, z) on a carriageway at level `y` (other than `except`)? */
   private coveredAtLevel(x: number, z: number, y: number, except: Seg | null): boolean {
     if (this.junctionAt(x, z, 0, y)) return true;
