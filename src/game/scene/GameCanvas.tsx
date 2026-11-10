@@ -1,3 +1,4 @@
+import "./r3fDevPatch";
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, Sky as PhysSky, SoftShadows } from "@react-three/drei";
