@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
 import { BAY, NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
+import { facadePair, shopPair, housePair, officePair } from "./textures";
 import { asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
 import { Flat, GROUND_STENCIL } from "./geom";
@@ -333,7 +334,8 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
   }, [net]);
   const mats = useMemo(() => {
     const m = (map: THREE.Texture, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: rough, metalness: metal });
-    return [m(facadeTex()), m(shopTex(), 0.5), m(officeTex(), 0.25, 0.35), m(industrialTex(), 0.6, 0.2), m(houseTex()), m(roofTex(), 0.95), m(tileRoofTex(), 0.8)];
+    const pm = (p: { map: THREE.Texture; rough: THREE.Texture }, metal = 0) => new THREE.MeshStandardMaterial({ map: p.map, roughnessMap: p.rough, roughness: 1, metalness: metal, vertexColors: true, envMapIntensity: 1.2 });
+    return [pm(facadePair()), pm(shopPair()), pm(officePair(), 0.3), m(industrialTex(), 0.6, 0.2), pm(housePair()), m(roofTex(), 0.95), m(tileRoofTex(), 0.8)];
   }, []);
   return <mesh geometry={geo} material={mats} castShadow receiveShadow />;
 }

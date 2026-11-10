@@ -313,3 +313,136 @@ export function tileRoofTex() {
     }
   }, true);
 }
+
+// ---- Detailed facade atlases: several bays × floors per texture so repeats are less visible,
+// with a matching roughness map (glass shiny, stucco matte). UV units stay 1 per bay / floor.
+const pairCache = new Map<string, { map: THREE.CanvasTexture; rough: THREE.CanvasTexture }>();
+function canvasPair(key: string, w: number, h: number, bays: number, floors: number, draw: (g: CanvasRenderingContext2D, r: CanvasRenderingContext2D, rnd: () => number) => void) {
+  const hit = pairCache.get(key);
+  if (hit) return hit;
+  const mk = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+  const c = mk(), rc = mk();
+  const g = c.getContext("2d")!, r = rc.getContext("2d")!;
+  let s = key.length * 977 + 13;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  r.fillStyle = "#e6e6e6"; r.fillRect(0, 0, w, h);
+  draw(g, r, rnd);
+  const fin = (cv: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(cv);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1 / bays, 1 / floors);
+    return t;
+  };
+  const out = { map: fin(c, true), rough: fin(rc, false) };
+  pairCache.set(key, out);
+  return out;
+}
+
+function stucco(g: CanvasRenderingContext2D, w: number, h: number, seed: number) {
+  noise(g, w, h, [238, 236, 230], 16, seed);
+  // grime streaks under sills
+  g.fillStyle = "rgba(60,50,40,0.035)";
+  for (let i = 0; i < 60; i++) g.fillRect((i * 97) % w, (i * 53) % h, 2 + (i % 4), 20 + (i % 30));
+}
+
+function glass(g: CanvasRenderingContext2D, r: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, rnd: () => number) {
+  const gr = g.createLinearGradient(x, y, x + w, y + h);
+  gr.addColorStop(0, "#3c4e60"); gr.addColorStop(0.45, "#6d8598"); gr.addColorStop(1, "#24313d");
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  // curtains / interior
+  if (rnd() > 0.5) { g.fillStyle = `rgba(${200 + rnd() * 50},${190 + rnd() * 40},${170 + rnd() * 40},0.55)`; g.fillRect(x, y, w * (0.2 + rnd() * 0.3), h); }
+  r.fillStyle = "#1a1a1a"; r.fillRect(x, y, w, h);
+}
+
+/** Apartment block: 4 bays × 2 floors (512×256), varied windows, persianas, balconies, recess shadows. */
+export function facadePair() {
+  return canvasPair("facade2", 512, 256, 4, 2, (g, r, rnd) => {
+    stucco(g, 512, 256, 21);
+    for (let f = 0; f < 2; f++) for (let b = 0; b < 4; b++) {
+      const X = b * 128, Y = f * 128;
+      const balcony = (b + f) % 2 === 0 || rnd() > 0.6;
+      const wx = X + 34, wy = Y + 22, ww = 60, wh = balcony ? 92 : 64;
+      // recess shadow + stone frame
+      g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
+      g.fillStyle = "#d8d2c4"; g.fillRect(wx - 6, wy - 8, ww + 12, 5);
+      glass(g, r, wx, wy, ww, wh, rnd);
+      // frame mullion
+      g.fillStyle = rnd() > 0.5 ? "#ece9e2" : "#5b4a3a"; g.fillRect(wx + ww / 2 - 2, wy, 4, wh); g.fillRect(wx, wy, ww, 3);
+      // persiana partly lowered
+      const down = rnd() * 0.85;
+      g.fillStyle = ["#c9b38a", "#e3e0d8", "#8a6f4e", "#5f7b63"][Math.floor(rnd() * 4)]!;
+      g.fillRect(wx, wy, ww, wh * down);
+      r.fillStyle = "#cfcfcf"; r.fillRect(wx, wy, ww, wh * down);
+      g.fillStyle = "rgba(0,0,0,0.13)"; for (let y = wy + 3; y < wy + wh * down; y += 4) g.fillRect(wx, y, ww, 1);
+      g.fillStyle = "#b9b2a2"; g.fillRect(wx - 4, wy - 12, ww + 8, 8); // persiana box
+      if (balcony) {
+        g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(wx - 12, wy + wh + 2, ww + 24, 6);
+        g.fillStyle = "#cfc8b8"; g.fillRect(wx - 12, wy + wh - 2, ww + 24, 5);
+        g.fillStyle = "#262626"; g.fillRect(wx - 12, wy + wh - 30, ww + 24, 3);
+        for (let x = wx - 10; x < wx + ww + 12; x += 6) g.fillRect(x, wy + wh - 30, 2, 28);
+        r.fillStyle = "#555"; r.fillRect(wx - 12, wy + wh - 30, ww + 24, 3);
+        if (rnd() > 0.6) { g.fillStyle = "#4f7d3c"; g.beginPath(); g.arc(wx - 4, wy + wh - 8, 7, 0, 7); g.fill(); }
+      } else {
+        g.fillStyle = "#d5cdbb"; g.fillRect(wx - 6, wy + wh + 2, ww + 12, 5);
+      }
+      if (rnd() > 0.82) { g.fillStyle = "#eeeeee"; g.fillRect(X + 100, Y + 30, 20, 16); g.fillStyle = "#999"; g.fillRect(X + 104, Y + 34, 12, 8); } // AC unit
+    }
+    // floor slab line
+    g.fillStyle = "rgba(0,0,0,0.06)"; g.fillRect(0, 124, 512, 4); g.fillRect(0, 252, 512, 4);
+  });
+}
+
+/** Ground-floor shops: 4 bays, varied awnings, glazed fronts, signage bands. */
+export function shopPair() {
+  return canvasPair("shop2", 512, 128, 4, 1, (g, r, rnd) => {
+    noise(g, 512, 128, [215, 210, 200], 14, 31);
+    const aw = ["#2f6b4f", "#8c2f2f", "#2f4f8c", "#c8a13a", "#555a60"];
+    for (let b = 0; b < 4; b++) {
+      const X = b * 128;
+      g.fillStyle = "#3a3f44"; g.fillRect(X + 8, 30, 112, 90);
+      glass(g, r, X + 12, 36, 104, 80, rnd);
+      g.fillStyle = "rgba(255,236,190,0.35)"; g.fillRect(X + 12, 84, 104, 32);
+      g.fillStyle = "#3a3f44"; g.fillRect(X + 62, 36, 3, 80);
+      g.fillStyle = aw[Math.floor(rnd() * aw.length)]!; g.fillRect(X + 6, 16, 116, 14);
+      g.fillStyle = "rgba(255,255,255,0.7)"; g.fillRect(X + 20, 20, 30 + rnd() * 50, 5);
+      if (rnd() > 0.5) { g.fillStyle = "#6b6f73"; for (let y = 36; y < 116; y += 3) g.fillRect(X + 12, y, 104, 1); } // shutter half down
+    }
+    g.fillStyle = "#bdb6a8"; g.fillRect(0, 120, 512, 8);
+  });
+}
+
+/** Detached house: 2 bays × 1 floor, wooden shutters, rejas, stone sills. */
+export function housePair() {
+  return canvasPair("house2", 256, 128, 2, 1, (g, r, rnd) => {
+    noise(g, 256, 128, [246, 243, 236], 16, 41);
+    for (let b = 0; b < 2; b++) {
+      const X = b * 128;
+      g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(X + 44, 28, 40, 64);
+      glass(g, r, X + 46, 30, 36, 60, rnd);
+      const sh = ["#7a5634", "#3f6b4a", "#2f4f6b", "#9a8a6a"][Math.floor(rnd() * 4)]!;
+      g.fillStyle = sh; g.fillRect(X + 30, 30, 14, 60); g.fillRect(X + 84, 30, 14, 60);
+      g.fillStyle = "rgba(0,0,0,0.18)"; for (let y = 32; y < 90; y += 5) { g.fillRect(X + 30, y, 14, 1); g.fillRect(X + 84, y, 14, 1); }
+      g.fillStyle = "#222"; for (let x = X + 48; x < X + 82; x += 7) g.fillRect(x, 30, 2, 60); // reja
+      g.fillStyle = "#d5cbb6"; g.fillRect(X + 40, 90, 48, 5);
+    }
+    g.fillStyle = "#c8bfae"; g.fillRect(0, 116, 256, 12); // zócalo
+  });
+}
+
+/** Office curtain wall: 4 bays × 2 floors, glossy glass with reflections, spandrels. */
+export function officePair() {
+  return canvasPair("office2", 512, 256, 4, 2, (g, r, rnd) => {
+    for (let f = 0; f < 2; f++) for (let b = 0; b < 4; b++) {
+      const X = b * 128, Y = f * 128;
+      const gr = g.createLinearGradient(X, Y, X + 128, Y + 100);
+      gr.addColorStop(0, "#5f7f93"); gr.addColorStop(0.5, `rgb(${130 + rnd() * 30},${165 + rnd() * 25},${185 + rnd() * 20})`); gr.addColorStop(1, "#43606f");
+      g.fillStyle = gr; g.fillRect(X, Y, 128, 100);
+      r.fillStyle = "#0d0d0d"; r.fillRect(X, Y, 128, 100);
+      if (rnd() > 0.6) { g.fillStyle = "rgba(240,240,230,0.25)"; g.fillRect(X + 8, Y + 30, 112, 60); }
+      g.fillStyle = "#c9cdd0"; g.fillRect(X, Y + 100, 128, 28); g.fillRect(X, Y, 4, 128); g.fillRect(X + 62, Y, 4, 100);
+      r.fillStyle = "#777"; r.fillRect(X, Y + 100, 128, 28);
+    }
+  });
+}
