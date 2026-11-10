@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
 import { BAY, NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
-import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex } from "./textures";
+import { asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
 import { Flat, GROUND_STENCIL } from "./geom";
 import { Structures } from "./Structures";
@@ -204,55 +204,108 @@ function hash(i: number) {
   return (h >>> 0) / 4294967296;
 }
 
+// Building styles drawn with their own facade/roof material (geometry groups, one draw call each).
+const ST_FLAT = 0, ST_SHOP = 1, ST_OFFICE = 2, ST_IND = 3, ST_HOUSE = 4, ST_ROOF = 5, ST_TILE = 6;
+const INDUSTRIAL = ["#d4d7d8", "#c3cacd", "#ddd3bf", "#aeb8be", "#e2e0d8"];
+const PUBLIC = ["#c27a55", "#dcae78", "#cfc2a8", "#e8dcc4"];
+const HOUSES = ["#f4ede0", "#efe2c6", "#f6f1e7", "#e9d3b4", "#f1e6d0"];
+
 function NetBuildings({ net }: { net: RoadNetwork }) {
   const geo = useMemo(() => {
-    const pos: number[] = [];
-    const nrm: number[] = [];
-    const uv: number[] = [];
-    const col: number[] = [];
+    const S = Array.from({ length: 7 }, () => ({ pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[] }));
     const c = new THREE.Color();
-    const roof = new THREE.Color("#9b8f80");
+    const white = new THREE.Color("#ffffff");
+    const roofC = new THREE.Color();
     const shop = new THREE.Color();
+    const push = (st: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, cc: THREE.Color) => {
+      const o = S[st]!;
+      o.pos.push(x, y, z);
+      o.nrm.push(nx, ny, nz);
+      o.uv.push(u, v);
+      o.col.push(cc.r, cc.g, cc.b);
+    };
     net.raw.buildings.forEach((b, bi) => {
       const p = b.p;
       const n = p.length / 2;
       if (n < 3) return;
-      const floors = b.l ?? 2 + Math.floor(hash(bi) * 4); // OSM levels, otherwise simulated 2–5 floors
-      const h = b.k === "church" ? 16 : Math.max(1, floors) * 3.2 + 1;
-      c.set(FACADES[Math.floor(hash(bi * 7 + 3) * FACADES.length)]!);
-      shop.copy(c).multiplyScalar(0.62);
       let area = 0;
+      let cx = 0, cz = 0;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         area += p[i * 2]! * p[j * 2 + 1]! - p[j * 2]! * p[i * 2 + 1]!;
+        cx += p[i * 2]!;
+        cz += p[i * 2 + 1]!;
       }
-      const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, cc: THREE.Color) => {
-        pos.push(x, y, z);
-        nrm.push(nx, ny, nz);
-        uv.push(u, v);
-        col.push(cc.r, cc.g, cc.b);
-      };
+      cx /= n;
+      cz /= n;
+      const absA = Math.abs(area) / 2;
+      // floors: OSM tag, else Spanish Catastro (merged into the map data), else simulated 2–5
+      const floors = Math.max(1, b.l ?? 2 + Math.floor(hash(bi) * 4));
+      const use = b.u ?? "r";
+      const house = use === "r" && floors <= 2 && absA < 320 && n <= 10;
+      const wallSt = house ? ST_HOUSE : use === "o" ? ST_OFFICE : use === "i" || use === "a" ? ST_IND : ST_FLAT;
+      const fh = use === "o" ? 3.6 : use === "i" ? (floors === 1 ? 7 : 4.5) : 3.1;
+      const h = b.k === "church" ? 16 : floors * fh + 0.6;
+      const rnd = hash(bi * 7 + 3);
+      if (wallSt === ST_IND) c.set(INDUSTRIAL[Math.floor(rnd * INDUSTRIAL.length)]!);
+      else if (wallSt === ST_OFFICE) c.copy(white);
+      else if (house) c.set(HOUSES[Math.floor(rnd * HOUSES.length)]!);
+      else if (use === "p") c.set(PUBLIC[Math.floor(rnd * PUBLIC.length)]!);
+      else c.set(FACADES[Math.floor(rnd * FACADES.length)]!);
+      roofC.setHSL(0.08, 0.06, 0.55 + hash(bi * 13) * 0.2);
+      shop.set(hash(bi * 5 + 1) > 0.5 ? "#e8e4dc" : "#c9c2b6");
+      const shopFloor = !house && (use === "c" || (use === "r" && floors >= 3 && hash(bi * 3) > 0.35));
+      const flat = !house && b.k !== "church";
+      const parapet = flat ? (use === "i" ? 0.6 : 1.0) : 0;
+      const outSign = area > 0 ? 1 : -1;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const ax = p[i * 2]!, az = p[i * 2 + 1]!, bx = p[j * 2]!, bz = p[j * 2 + 1]!;
         const len = Math.hypot(bx - ax, bz - az);
         if (len < 0.05) continue;
         const tx = (bx - ax) / len, tz = (bz - az) / len;
-        const outSign = area > 0 ? 1 : -1;
         const nx = tz * outSign, nz = -tx * outSign;
-        const u1 = Math.max(1, Math.round(len / 4));
-        // (b - a) × up points along (-tz, tx): use that winding when it is the outward side
+        const bay = wallSt === ST_OFFICE ? 3 : wallSt === ST_IND ? 6 : 4;
+        const u1 = Math.max(1, Math.round(len / bay));
         const ccw = nx * -tz + nz * tx > 0;
-        // ground floor (shops / portals, darker) and upper floors (facade with windows)
-        const g0 = Math.min(3.6, h * 0.45);
-        const bands: [number, number, THREE.Color][] = h > 5 ? [[0, g0, shop], [g0, h, c]] : [[0, h, c]];
-        for (const [y0, y1, cc] of bands) {
-          const v0 = y0 / 3.2;
-          const vv = y1 / 3.2;
+        const g0 = shopFloor ? 3.6 : 0;
+        const bands: [number, number, number, THREE.Color, number][] = [];
+        if (g0 > 0) bands.push([0, g0, ST_SHOP, shop, 3.6]);
+        bands.push([g0, h, wallSt, c, wallSt === ST_IND ? h : fh]);
+        if (parapet) bands.push([h, h + parapet, wallSt === ST_IND ? ST_IND : ST_ROOF, wallSt === ST_IND ? c : roofC, 8]);
+        for (const [y0, y1, st, cc, vh] of bands) {
+          const v0 = (y0 - g0) / vh, vv = (y1 - g0) / vh;
           const A0 = [ax, y0, az, 0, v0] as const, B0 = [bx, y0, bz, u1, v0] as const, B1 = [bx, y1, bz, u1, vv] as const, A1 = [ax, y1, az, 0, vv] as const;
           const quad = ccw ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
-          for (const q of quad) push(q[0], q[1], q[2], nx, 0, nz, q[3], q[4], cc);
+          for (const q of quad) push(st, q[0], q[1], q[2], nx, 0, nz, q[3], q[4], cc);
         }
+        if (parapet) {
+          // inner face of the parapet, seen from above
+          const A0 = [ax, h, az] as const, B0 = [bx, h, bz] as const, B1 = [bx, h + parapet, bz] as const, A1 = [ax, h + parapet, az] as const;
+          const quad = ccw ? [A0, B1, B0, A0, A1, B1] : [A0, B0, B1, A0, B1, A1];
+          for (const q of quad) push(ST_ROOF, q[0], q[1], q[2], -nx, 0, -nz, 0.1, 0.1, roofC);
+        }
+      }
+      if (house) {
+        // hipped terracotta roof rising to the centroid
+        const rh = Math.min(2.6, Math.sqrt(absA) * 0.22);
+        const tile = new THREE.Color().setHSL(0.04 + hash(bi * 17) * 0.02, 0.45, 0.42 + hash(bi * 19) * 0.1);
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          let ax = p[i * 2]!, az = p[i * 2 + 1]!, bx = p[j * 2]!, bz = p[j * 2 + 1]!;
+          // eave overhang
+          const k = 1.06;
+          ax = cx + (ax - cx) * k; az = cz + (az - cz) * k; bx = cx + (bx - cx) * k; bz = cz + (bz - cz) * k;
+          const e1 = new THREE.Vector3(bx - ax, 0, bz - az);
+          const e2 = new THREE.Vector3(cx - ax, rh, cz - az);
+          const nn = new THREE.Vector3().crossVectors(e1, e2).normalize();
+          const tri: [number, number, number][] = [[ax, h, az], [bx, h, bz], [cx, h + rh, cz]];
+          if (nn.y < 0) { nn.negate(); tri.reverse(); }
+          const L = Math.hypot(bx - ax, bz - az) / 3;
+          const uvs = [[0, 0], [L, 0], [L / 2, rh / 1.5]];
+          tri.forEach((t, ti) => push(ST_TILE, t[0], t[1], t[2], nn.x, nn.y, nn.z, uvs[ti]![0]!, uvs[ti]![1]!, tile));
+        }
+        return;
       }
       const contour: THREE.Vector2[] = [];
       for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(p[i * 2]!, p[i * 2 + 1]!));
@@ -260,21 +313,29 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
         const a = contour[f[0]!]!;
         let bb = contour[f[1]!]!;
         let cc = contour[f[2]!]!;
-        // upward normal needs (b-a)×(c-a) with positive Y: (bz-az)(cx-ax) - (bx-ax)(cz-az) > 0
         if ((bb.y - a.y) * (cc.x - a.x) - (bb.x - a.x) * (cc.y - a.y) < 0) [bb, cc] = [cc, bb];
-        for (const v of [a, bb, cc]) push(v.x, h, v.y, 0, 1, 0, 0.06, 0.06, roof);
+        for (const v of [a, bb, cc]) push(ST_ROOF, v.x, h, v.y, 0, 1, 0, v.x / 8, v.y / 8, roofC);
       }
     });
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const all = { pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[] };
+    S.forEach((o, i) => {
+      const start = all.pos.length / 3;
+      for (const k of ["pos", "nrm", "uv", "col"] as const) for (const v of o[k]) all[k].push(v);
+      g.addGroup(start, o.pos.length / 3, i);
+    });
+    g.setAttribute("position", new THREE.Float32BufferAttribute(all.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(all.nrm, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(all.uv, 2));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(all.col, 3));
     g.computeBoundingSphere();
     return g;
   }, [net]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(facadeTex(), 1, 1), vertexColors: true, roughness: 0.85 }), []);
-  return <mesh geometry={geo} material={mat} castShadow receiveShadow />;
+  const mats = useMemo(() => {
+    const m = (map: THREE.Texture, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: rough, metalness: metal });
+    return [m(facadeTex()), m(shopTex(), 0.5), m(officeTex(), 0.25, 0.35), m(industrialTex(), 0.6, 0.2), m(houseTex()), m(roofTex(), 0.95), m(tileRoofTex(), 0.8)];
+  }, []);
+  return <mesh geometry={geo} material={mats} castShadow receiveShadow />;
 }
 
 function Barriers({ net }: { net: RoadNetwork }) {

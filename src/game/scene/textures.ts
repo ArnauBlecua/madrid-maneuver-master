@@ -208,3 +208,108 @@ export function signTex(kind: string, value?: number) {
     }
   });
 }
+
+/** Ground-floor bay (4 m × 3.2 m): shop window, roll-up shutter frame and a pale plinth. Tinted by vertex color. */
+export function shopTex() {
+  return canvasTex("shopfront", 128, 128, (g) => {
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = "#d9d6cf";
+    g.fillRect(0, 112, 128, 16);
+    g.fillStyle = "#3a3f44";
+    g.fillRect(10, 30, 108, 84);
+    g.fillStyle = "#2b3d4f";
+    g.fillRect(14, 36, 100, 76);
+    g.fillStyle = "rgba(255,255,255,0.22)";
+    g.beginPath();
+    g.moveTo(14, 36); g.lineTo(60, 36); g.lineTo(24, 112); g.lineTo(14, 112);
+    g.fill();
+    g.fillStyle = "rgba(255,236,190,0.35)";
+    g.fillRect(14, 80, 100, 32);
+    g.fillStyle = "#5c5f62";
+    g.fillRect(8, 18, 112, 12);
+    g.fillStyle = "#3a3f44";
+    g.fillRect(62, 36, 3, 76);
+  }, true);
+}
+
+/** Office floor bay: blue-green curtain-wall glass with aluminium mullions and a spandrel band. */
+export function officeTex() {
+  return canvasTex("office", 128, 128, (g) => {
+    const gr = g.createLinearGradient(0, 0, 128, 128);
+    gr.addColorStop(0, "#5f7f93");
+    gr.addColorStop(0.5, "#8fb0c2");
+    gr.addColorStop(1, "#4d6a7d");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = "#c9cdd0";
+    g.fillRect(0, 100, 128, 28);
+    g.fillRect(0, 0, 4, 128);
+    g.fillRect(62, 0, 4, 100);
+    g.fillRect(124, 0, 4, 128);
+    g.fillStyle = "rgba(255,255,255,0.12)";
+    g.fillRect(6, 4, 22, 94);
+  }, true);
+}
+
+/** Industrial bay: vertical corrugated cladding with a strip of high windows. */
+export function industrialTex() {
+  return canvasTex("industrial", 128, 128, (g) => {
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 128; x += 8) {
+      g.fillStyle = "rgba(0,0,0,0.10)";
+      g.fillRect(x, 0, 3, 128);
+      g.fillStyle = "rgba(255,255,255,0.5)";
+      g.fillRect(x + 4, 0, 1, 128);
+    }
+    g.fillStyle = "#56646e";
+    g.fillRect(0, 14, 128, 16);
+    g.fillStyle = "rgba(255,255,255,0.2)";
+    g.fillRect(0, 14, 128, 4);
+    g.fillStyle = "rgba(0,0,0,0.12)";
+    g.fillRect(0, 118, 128, 10);
+  }, true);
+}
+
+/** House bay: stucco with one window, wooden shutters and a stone sill. */
+export function houseTex() {
+  return canvasTex("house", 128, 128, (g) => {
+    noise(g, 128, 128, [246, 244, 238], 14, 5);
+    g.fillStyle = "#7a5634";
+    g.fillRect(34, 30, 12, 60);
+    g.fillRect(82, 30, 12, 60);
+    g.fillStyle = "#2b3a4a";
+    g.fillRect(46, 30, 36, 60);
+    g.fillStyle = "rgba(255,255,255,0.2)";
+    g.fillRect(48, 32, 14, 26);
+    g.fillStyle = "#efe9dc";
+    g.fillRect(60, 30, 3, 60);
+    g.fillStyle = "#d5cbb6";
+    g.fillRect(40, 90, 48, 5);
+  }, true);
+}
+
+/** Flat roof: gravel / tiles with faint seams. */
+export function roofTex() {
+  return canvasTex("rooftop", 128, 128, (g) => {
+    noise(g, 128, 128, [168, 162, 152], 38, 9);
+    g.fillStyle = "rgba(0,0,0,0.08)";
+    for (let i = 0; i < 128; i += 32) { g.fillRect(i, 0, 1, 128); g.fillRect(0, i, 128, 1); }
+  }, true);
+}
+
+/** Terracotta roof tiles (Arabic tile rows). */
+export function tileRoofTex() {
+  return canvasTex("tileroof", 128, 128, (g) => {
+    noise(g, 128, 128, [176, 92, 58], 30, 13);
+    for (let y = 0; y < 128; y += 16) {
+      g.fillStyle = "rgba(0,0,0,0.22)";
+      g.fillRect(0, y + 12, 128, 4);
+      for (let x = (y / 16) % 2 ? 8 : 0; x < 128; x += 16) {
+        g.fillStyle = "rgba(255,210,170,0.18)";
+        g.fillRect(x + 3, y, 6, 12);
+      }
+    }
+  }, true);
+}

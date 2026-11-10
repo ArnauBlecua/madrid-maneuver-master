@@ -19,9 +19,11 @@ export interface RawRoad {
 }
 export interface RawBuilding {
   p: number[]; // flat x,z,x,z...
-  l: number | null;
+  l: number | null; // floors above ground: OSM tag, else Spanish Catastro
   k: string;
   n: string;
+  /** Catastro current use: r residential, i industrial, a agriculture, o office, c retail, p public. */
+  u?: "r" | "i" | "a" | "o" | "c" | "p";
 }
 export interface RawMap {
   attribution: string;
