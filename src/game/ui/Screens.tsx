@@ -273,7 +273,7 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
           </div>
           {settings.map === "santcugat" && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Trazado, sentidos de circulación, semáforos, STOP, pasos de peatones y aparcamientos según OpenStreetMap. Las alturas de los edificios, los
+              Trazado, sentidos de circulación, semáforos, STOP, pasos de peatones y aparcamientos según OpenStreetMap; alturas de los edificios según el Catastro. Los
               tiempos de semáforo y los límites de velocidad no señalizados en el mapa (30 km/h en calles de un carril por sentido) son
               simulados.{mode === "exam" ? " El recorrido de examen está generado sobre calles reales; no es un recorrido oficial de la DGT." : ""} {MAP_ATTRIBUTION}.
             </p>

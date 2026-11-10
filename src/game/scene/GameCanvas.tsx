@@ -143,9 +143,10 @@ function CameraRig({ game }: { game: Game }) {
     const snap = mode !== last.current;
     last.current = mode;
     if (mode === "menu") {
-      const a = game.t * 0.04;
-      tmp.set(Math.cos(a) * 150, 75, Math.sin(a) * 150);
-      camera.position.lerp(tmp, snap ? 1 : 1 - Math.exp(-2 * dt));
+      // slow, high aerial orbit (above the tallest buildings) driven by real time, not frame count
+      const a = game.t * 0.015;
+      tmp.set(Math.cos(a) * 230, 150, Math.sin(a) * 230);
+      camera.position.copy(tmp);
       look3.set(0, 0, 0);
       lookAt.current.lerp(look3, snap ? 1 : 1 - Math.exp(-2 * dt));
       camera.lookAt(lookAt.current);

@@ -549,6 +549,8 @@ export class Game {
     if (this.paused) return;
     const dt = Math.min(rawDt, 0.05);
     this.t += dt;
+    // menu backdrop: a still city (no traffic or physics) so it stays calm and cheap behind the menus
+    if (this.mode === "menu") return;
     if (this.mode === "exam" && !this.finished) this.examTime += dt;
     this.rs.gearCd -= dt;
     const k = this.keys;
