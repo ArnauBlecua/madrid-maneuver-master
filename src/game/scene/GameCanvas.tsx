@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import { Environment, Lightformer, Sky as PhysSky, SoftShadows } from "@react-three/drei";
+import { EffectComposer, N8AO, Bloom, SMAA, Vignette, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import type { Game } from "../sim/game";
 import { City } from "./City";
@@ -87,34 +89,6 @@ function AudioRig({ game }: { game: Game }) {
     a.sensor(sn ? (game.inReverse ? sn.rear : sn.front) : null);
   });
   return null;
-}
-
-/** Sky dome: vertical gradient from horizon haze to blue, always centred on the camera. */
-function Sky() {
-  const ref = useRef<THREE.Mesh>(null);
-  const geo = useMemo(() => {
-    const g = new THREE.SphereGeometry(1100, 32, 16);
-    const pos = g.getAttribute("position") as THREE.BufferAttribute;
-    const col = new Float32Array(pos.count * 3);
-    const top = new THREE.Color("#5d97d6");
-    const mid = new THREE.Color("#9cc6ea");
-    const hor = new THREE.Color("#dfe8ee");
-    const c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const h = pos.getY(i) / 1100;
-      if (h < 0) c.copy(hor);
-      else if (h < 0.15) c.copy(hor).lerp(mid, h / 0.15);
-      else c.copy(mid).lerp(top, Math.min(1, (h - 0.15) / 0.6));
-      col.set([c.r, c.g, c.b], i * 3);
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    return g;
-  }, []);
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), []);
-  useFrame(({ camera }) => {
-    ref.current?.position.copy(camera.position);
-  });
-  return <mesh ref={ref} geometry={geo} material={mat} renderOrder={-1} frustumCulled={false} />;
 }
 
 /** The one stepper: advances the simulation before anything draws it. */
@@ -287,13 +261,14 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         last.current = null;
       }}
     >
-      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 1300, position: [150, 75, 0] }} gl={{ antialias: true, stencil: true }}>
+      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 1300, position: [150, 75, 0] }} gl={{ antialias: false, stencil: true, toneMapping: THREE.NoToneMapping }}>
         <Stepper game={game} />
         <VehicleFeel game={game} />
         <AudioRig game={game} />
-        <Sky />
+        <PhysSky distance={1000} sunPosition={[60, 40, 35]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />
+        <SoftShadows size={18} samples={8} focus={0.6} />
         <color attach="background" args={["#9cc6ea"]} />
-        <fog attach="fog" args={["#d6e3ec", 160, 720]} />
+        <fog attach="fog" args={["#cfdbe4", 180, 900]} />
         <hemisphereLight args={["#dcebff", "#a48d6c", 0.6]} />
         <Sun game={game} />
         <Environment resolution={64}>
@@ -311,6 +286,13 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         </group>
         <PlayerCar game={game} />
         <CameraRig game={game} />
+        <EffectComposer multisampling={0} enableNormalPass={false}>
+          <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" />
+          <Bloom luminanceThreshold={1.05} intensity={0.25} mipmapBlur />
+          <ToneMapping mode={ToneMappingMode.AGX} />
+          <SMAA />
+          <Vignette offset={0.3} darkness={0.35} />
+        </EffectComposer>
         <ReadySignal target={wrap} />
       </Canvas>
     </div>
