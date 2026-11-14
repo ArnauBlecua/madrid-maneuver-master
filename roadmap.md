@@ -47,4 +47,4 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] F3 pedestrians crossing outside zebras (AI brakes for them)
 - [ ] F3b AI lane changes on multi-lane roads (fixed-loop AI paths need lane-offset support)
 - [x] F5a Barcelona Eixample + Gràcia (practice and free driving)
-- [ ] F5b Madrid and Valencia neighbourhoods; exams outside Sant Cugat
+- [x] F5b Madrid neighbourhood (Retiro/Salamanca) done; Valencia and exams outside Sant Cugat pending
