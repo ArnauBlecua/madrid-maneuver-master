@@ -269,10 +269,18 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
           <h3 className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-muted-foreground">Zona</h3>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             <Choice label="Sant Cugat del Vallès" desc={mode === "exam" ? "Cada examen empieza en una calle distinta del centro y sigue otro recorrido (unos 2-3 km): cruces, semáforos, STOP, rotondas y parada final junto a la acera. Si te equivocas de calle, el examinador te lleva por otro camino." : "Unos 5,3 × 3,5 km de calles reales: el centro, Valldoreix, todo Mira-sol con el Hospital General de Catalunya, Volpelleres y las autopistas C-16, AP-7 y B-30 con sus enlaces."} selected={settings.map === "santcugat"} onClick={() => onChange({ ...settings, map: "santcugat" })} />
+            {mode !== "exam" && (
+              <Choice label="Barcelona · Eixample y Gràcia" desc="Unos 1,7 × 1,8 km de calles reales: la cuadrícula del Eixample con sus chaflanes, Passeig de Gràcia, Diagonal, Balmes, Via Augusta y las calles estrechas de Gràcia. Solo práctica y conducción libre." selected={settings.map === "barcelona"} onClick={() => onChange({ ...settings, map: "barcelona" })} />
+            )}
             <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en línea." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
             <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
             <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
           </div>
+          {settings.map === "barcelona" && mode !== "exam" && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Trazado, sentidos de circulación, semáforos, pasos de peatones y alturas de edificio etiquetadas según OpenStreetMap. Donde el mapa no indica la altura, el edificio tiene una altura simulada (unas 6 plantas, típica del Eixample). Tiempos de semáforo y límites no señalizados simulados. Por ahora no hay examen en Barcelona. {MAP_ATTRIBUTION}.
+            </p>
+          )}
           {settings.map === "santcugat" && (
             <p className="mt-3 text-sm text-muted-foreground">
               Trazado, sentidos de circulación, semáforos, STOP, pasos de peatones y aparcamientos según OpenStreetMap; alturas de los edificios según el Catastro. Los

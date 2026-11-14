@@ -23,8 +23,13 @@ import { EXAM_ROUTE, type Leg } from "../route";
 import { examVariantCount, rerouteExam, santCugatExam } from "./examRoute";
 import santCugatRaw from "./santcugat.json";
 import santCugatExtra from "./santcugat-extra.json";
+import barcelonaRaw from "./barcelona.json";
+import barcelonaExtra from "./barcelona-extra.json";
 
-export type MapId = "circuito" | "santcugat";
+export type MapId = "circuito" | "santcugat" | "barcelona";
+/** Real-street areas (OpenStreetMap). */
+export const REAL_MAPS = ["santcugat", "barcelona"] as const;
+export const isRealMap = (id: MapId) => id !== "circuito";
 
 export interface ExamRouteInfo {
   legs: Leg[];
@@ -128,17 +133,33 @@ export function santCugatNetwork(): RoadNetwork {
   return (network ??= new RoadNetwork(santCugatRaw as unknown as RawMap, santCugatExtra as unknown as RawExtra));
 }
 
+let bcnNet: RoadNetwork | null = null;
+export function barcelonaNetwork(): RoadNetwork {
+  return (bcnNet ??= new RoadNetwork(barcelonaRaw as unknown as RawMap, barcelonaExtra as unknown as RawExtra));
+}
+
+/** Road network of a real-street map (null on the circuit). */
+export function networkFor(id: MapId): RoadNetwork | null {
+  return id === "santcugat" ? santCugatNetwork() : id === "barcelona" ? barcelonaNetwork() : null;
+}
+
 let santCugat: WorldMap | null = null;
 export function santCugatMap(): WorldMap {
-  if (santCugat) return santCugat;
-  const net = santCugatNetwork();
+  return (santCugat ??= realMap("santcugat", "Sant Cugat del Vallès y autopistas", santCugatNetwork(), true));
+}
+let barcelona: WorldMap | null = null;
+export function barcelonaMap(): WorldMap {
+  return (barcelona ??= realMap("barcelona", "Barcelona · Eixample y Gràcia", barcelonaNetwork(), false));
+}
+
+function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): WorldMap {
   const ringAt = (x: number, z: number, y?: number) => net.onRoundabout(x, z, y);
   // keep the default exam's pull-over spot free of parked cars (other itineraries clear theirs per session)
-  const exam = santCugatExam(net);
+  const exam = hasExam ? santCugatExam(net) : null;
   const pull = exam?.legs.find((l) => l.pullOver)?.target;
-  santCugat = {
-    id: "santcugat",
-    name: "Sant Cugat del Vallès y autopistas",
+  return {
+    id,
+    name,
     start: net.start,
     surfaceAt: (x, z, y) => net.surfaceAt(x, z, y),
     expectedDir: (x, z, y) => net.expectedDir(x, z, y),
@@ -184,24 +205,24 @@ export function santCugatMap(): WorldMap {
     stopLines: net.stopLines,
     junctionAt: (x, z, y) => net.junctionAt(x, z, 0, y),
     examRoute: (variant = 0) => {
+      if (!hasExam) return null;
       const plan = santCugatExam(net, variant) ?? exam;
       if (!plan) return null;
       return { legs: plan.legs, start: plan.start, startName: net.edges[plan.start.edge]?.road.name || "Sant Cugat" };
     },
     get examVariants() {
-      return examVariantCount(net);
+      return hasExam ? examVariantCount(net) : 0;
     },
     rerouteExam: (x, z, yaw, y, variant) => {
-      const plan = santCugatExam(net, variant) ?? exam;
+      const plan = hasExam ? (santCugatExam(net, variant) ?? exam) : null;
       return plan ? rerouteExam(net, x, z, yaw, y, plan.edges[plan.edges.length - 1]!) : null;
     },
     kerbGap: (x, z, yaw, y) => net.kerbGap(x, z, yaw, y),
   };
-  return santCugat;
 }
 
 export function getMap(id: MapId): WorldMap {
-  return id === "santcugat" ? santCugatMap() : circuitMap();
+  return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : circuitMap();
 }
 
 export const MAP_ATTRIBUTION = "Calles y edificios: © colaboradores de OpenStreetMap (ODbL)";

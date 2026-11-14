@@ -98,7 +98,7 @@ describe("Sant Cugat road network (OpenStreetMap)", () => {
 });
 
 describe("AI traffic never gets stuck", () => {
-  for (const mapId of ["circuito", "santcugat"] as const) {
+  for (const mapId of ["circuito", "santcugat", "barcelona"] as const) {
     it(`no car stays stopped for more than 45 s (${mapId})`, () => {
       const g = new Game();
       g.mapId = mapId;

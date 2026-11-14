@@ -46,4 +46,5 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] F2 inappropriate-gear fault (provisional), shift hint on HUD, 6th gear via sequential shift
 - [x] F3 pedestrians crossing outside zebras (AI brakes for them)
 - [ ] F3b AI lane changes on multi-lane roads (fixed-loop AI paths need lane-offset support)
-- [ ] F5 more cities (Barcelona/Madrid/Valencia neighbourhoods) — large OSM data job, next
+- [x] F5a Barcelona Eixample + Gràcia (practice and free driving)
+- [ ] F5b Madrid and Valencia neighbourhoods; exams outside Sant Cugat

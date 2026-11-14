@@ -4,7 +4,7 @@ import { GEARBOX, clutchEngagement } from "../sim/transmission";
 import type { Game } from "../sim/game";
 import { EVALUATION_CONFIG } from "../sim/rules-config";
 import { BAYS, EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
-import { santCugatNetwork } from "../sim/maps";
+import { networkFor } from "../sim/maps";
 import { fmtTime, isMuted, setMuted } from "./services";
 import { BigMap } from "./BigMap";
 import { PARKING_LABEL } from "../sim/parking";
@@ -155,7 +155,7 @@ function Minimap({ game }: { game: Game }) {
         const primary = css.getPropertyValue("--primary") || "#3c3";
         const fg = css.getPropertyValue("--foreground") || "#fff";
         g.clearRect(0, 0, MAP, MAP);
-        const net = game.map.id === "santcugat";
+        const net = game.map.id !== "circuito";
         // real-street maps are large: keep the car in the centre
         const ox = net ? game.car.x : 0;
         const oz = net ? game.car.z : 0;
@@ -167,7 +167,7 @@ function Minimap({ game }: { game: Game }) {
         if (net) {
           g.lineCap = "round";
           const view = 170;
-          for (const sg of santCugatNetwork().segs) {
+          for (const sg of networkFor(game.map.id)!.segs) {
             if (Math.abs(sg.ax - ox) > view && Math.abs(sg.bx - ox) > view) continue;
             if (Math.abs(sg.az - oz) > view && Math.abs(sg.bz - oz) > view) continue;
             g.lineWidth = Math.max(1.5, sg.road.hw * 2 * SCALE);
@@ -396,7 +396,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       >
         <Minimap game={game} />
         <div className="mt-1 text-center font-display text-[11px] uppercase tracking-widest text-muted-foreground">
-          {exam ? "Línea verde: tu recorrido · " : game.map.id === "santcugat" ? "Sant Cugat · " : ""}Pulsa para ampliar
+          {exam ? "Línea verde: tu recorrido · " : game.map.id === "santcugat" ? "Sant Cugat · " : game.map.id === "barcelona" ? "Barcelona · " : ""}Pulsa para ampliar
         </div>
       </button>
       {bigMap && <BigMap game={game} onClose={() => setBigMap(false)} />}

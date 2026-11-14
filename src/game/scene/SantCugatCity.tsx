@@ -493,8 +493,8 @@ function useStage(max: number) {
   return stage;
 }
 
-export function SantCugatCity({ detail = true }: { detail?: boolean }) {
-  const net = useMemo(() => santCugatNetwork(), []);
+export function SantCugatCity({ detail = true, network }: { detail?: boolean; network?: RoadNetwork }) {
+  const net = useMemo(() => network ?? santCugatNetwork(), [network]);
   const trees = useMemo(() => [...net.streetTrees, ...parkTrees(net)], [net]);
   const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, y: s.y, rotY: s.rotY })), [net]);
   // 0: ground + streets, 1: buildings, 2: trees + signs + kerbs, 3: lamps, barriers, bridges, bus stops

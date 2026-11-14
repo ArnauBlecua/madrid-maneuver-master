@@ -8,7 +8,7 @@ import * as THREE from "three";
 import type { Game } from "../sim/game";
 import { City } from "./City";
 import { SantCugatCity } from "./SantCugatCity";
-import type { MapId } from "../sim/maps";
+import { networkFor, type MapId } from "../sim/maps";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
 import { ParkedCars } from "./StreetLife";
 import { ParkingGuide } from "./ParkingGuide";
@@ -280,8 +280,8 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
           <Lightformer intensity={0.8} color="#bcd6ff" position={[6, 2, 2]} rotation-y={-Math.PI / 2} scale={[20, 2, 1]} />
         </Environment>
         <group key={mapId}>
-          {mapId === "santcugat" ? <SantCugatCity detail={q.surfaceDetail} /> : <City />}
-          {mapId === "santcugat" && <ParkedCars game={game} />}
+          {mapId !== "circuito" ? <SantCugatCity detail={q.surfaceDetail} network={networkFor(mapId)!} /> : <City />}
+          {mapId !== "circuito" && <ParkedCars game={game} />}
           {mapId === "santcugat" && <ParkingGuide game={game} />}
           <TrafficLights game={game} />
           <AICars game={game} />

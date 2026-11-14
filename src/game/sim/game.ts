@@ -292,7 +292,7 @@ export class Game {
     this.paused = false;
     this.examTime = 0;
     let map = getMap(mode === "parking" ? "santcugat" : this.mapId);
-    if (mode === "exam" && !map.examRoute()) map = getMap("circuito");
+    if (mode === "exam" && !map.examRoute()) map = getMap(map.id === "barcelona" ? "santcugat" : "circuito");
     this.map = map;
     this.parked = map.parked;
     this.parking = null;
@@ -373,7 +373,9 @@ export class Game {
     if (mode === "exam" && this.route[0]) this.beginLeg();
     else if (mode === "practice")
       this.say(
-        map.id === "santcugat"
+        map.id === "barcelona"
+          ? "Modo práctica en el Eixample de Barcelona. Cuidado con los chaflanes, los carriles bus y los semáforos de cada cruce: te avisaré cada vez que cometas un error."
+          : map.id === "santcugat"
           ? "Modo práctica en Sant Cugat del Vallès. Conduce libremente por el centro: te avisaré cada vez que cometas un error."
           : "Modo práctica. Conduce libremente por la ciudad: te avisaré cada vez que cometas un error.",
       );

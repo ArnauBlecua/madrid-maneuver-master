@@ -1306,7 +1306,7 @@ export class RoadNetwork {
   }
 
   private pickStart() {
-    const prefer = ["Rambla del Celler", "Avinguda de Rius i Taulet", "Passeig de Francesc Macià"];
+    const prefer = ["Rambla del Celler", "Avinguda de Rius i Taulet", "Passeig de Francesc Macià", "Carrer de Mallorca", "Carrer del Consell de Cent", "Carrer de Balmes"];
     for (const name of prefer) {
       for (const e of this.edges) {
         if (e.road.name !== name || !this.scc.has(e.from) || e.len < 40) continue;
