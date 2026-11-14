@@ -19,7 +19,8 @@ export type ViolationType =
   | "recorrido_incompleto"
   | "cambio_marcha"
   | "calado"
-  | "distancia_seguridad";
+  | "distancia_seguridad"
+  | "marcha_inadecuada";
 
 export interface ViolationDef {
   title: string;
@@ -125,7 +126,24 @@ export const VIOLATIONS: Record<ViolationType, ViolationDef> = {
     explanation: "Has circulado demasiado pegado al vehículo de delante: con menos de un segundo de separación no podrías frenar a tiempo si él frena de golpe.",
     tip: "Deja al menos dos segundos con el coche de delante: cuando pase por un punto fijo, cuenta «mil uno, mil dos» antes de pasar tú.",
   },
+  marcha_inadecuada: {
+    title: "Marcha inadecuada",
+    severity: "leve",
+    explanation: "Has circulado varios segundos con una marcha que no corresponde: el motor iba demasiado revolucionado (marcha corta) o casi calándose (marcha larga a poca velocidad).",
+    tip: "Cambia a una marcha más larga hacia las 3.000 rpm y reduce si el motor baja de unas 1.200 rpm. Como guía: 2.ª hasta 20-30 km/h, 3.ª hasta 50, 4.ª y 5.ª en vías rápidas.",
+  },
 };
+
+/** Inappropriate gear check (provisional, manual only): rpm outside this band with the clutch released, for this long. */
+export const GEAR_CONFIG = { maxRpm: 4500, minRpm: 1100, holdSeconds: 4, cooldown: 25, clutchReleased: 0.3 };
+
+/** Is the manual engine outside the sensible rpm band? Pure helper for the gear check. */
+export function gearBandIssue(gear: number, rpm: number, clutch: number): "alta" | "baja" | null {
+  if (gear < 1 || clutch > GEAR_CONFIG.clutchReleased) return null;
+  if (rpm > GEAR_CONFIG.maxRpm) return "alta";
+  if (gear >= 2 && rpm < GEAR_CONFIG.minRpm) return "baja";
+  return null;
+}
 
 /** Safety distance check (provisional): following closer than this time gap, above this speed, for this long. */
 export const FOLLOW_CONFIG = { minGapSeconds: 1, minSpeed: 11, holdSeconds: 3, cooldown: 20 };

@@ -416,6 +416,11 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
         <div className="hud-panel flex flex-col items-center p-1">
           <Speedometer kmh={kmh} limit={game.speedLimit} gear={game.gearLabel} />
           <Tachometer rpm={pt.rpm} on={pt.engineOn} />
+          {game.gearHint && (
+            <div className="rounded bg-primary/90 px-2 py-1 text-center font-display text-sm font-bold uppercase text-primary-foreground">
+              {game.gearHint === "up" ? "▲ Sube de marcha" : "▼ Reduce marcha"}
+            </div>
+          )}
           {manual && <ClutchBar pedal={pt.clutch} />}
           {!manual && (
             <div className="flex gap-2 pb-1.5 font-display text-lg font-bold">

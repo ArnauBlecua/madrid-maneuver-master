@@ -17,3 +17,18 @@ describe("safety distance and AI indicators", () => {
     expect(upcomingTurn(path, 25)).toBe("left");
   });
 });
+
+import { GEAR_CONFIG, gearBandIssue } from "./rules-config";
+describe("inappropriate gear (provisional)", () => {
+  it("is a leve fault after 4 s outside 1100-4500 rpm", () => {
+    expect(VIOLATIONS.marcha_inadecuada.severity).toBe("leve");
+    expect(GEAR_CONFIG.holdSeconds).toBe(4);
+  });
+  it("flags over-revving and lugging only with the clutch released", () => {
+    expect(gearBandIssue(2, 5000, 0)).toBe("alta");
+    expect(gearBandIssue(4, 900, 0)).toBe("baja");
+    expect(gearBandIssue(1, 900, 0)).toBe(null);
+    expect(gearBandIssue(4, 900, 0.8)).toBe(null);
+    expect(gearBandIssue(3, 2500, 0)).toBe(null);
+  });
+});

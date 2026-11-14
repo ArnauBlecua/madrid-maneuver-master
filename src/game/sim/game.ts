@@ -44,7 +44,7 @@ import {
   type FaultCounts,
   type Severity,
   type ViolationType,
-  FOLLOW_CONFIG,
+  FOLLOW_CONFIG, GEAR_CONFIG, gearBandIssue,
 } from "./rules-config";
 
 /** exam: examiner and route · practice: instructor warns about every fault · free: nobody talks, faults are
@@ -423,7 +423,7 @@ export class Game {
   /** Sequential shift for controllers: manual R ⇄ N ⇄ 1..5, automatic P ⇄ R ⇄ N ⇄ D. */
   shiftUp() {
     if (this.pt.type === "manual") {
-      if (this.pt.gear < 5) this.shift(this.pt.gear + 1);
+      if (this.pt.gear < this.pt.forwardGears) this.shift(this.pt.gear + 1);
     } else {
       const order = ["P", "R", "N", "D"] as const;
       const i = order.indexOf(this.pt.selector);
@@ -742,6 +742,7 @@ export class Game {
       }
     }
     this.checkFollowing(dt);
+    this.checkGear(dt);
     const mine = carCircles(c.x, c.z, c.yaw);
     for (const a of this.ai) {
       if (Math.abs(a.x - c.x) > 12 || Math.abs(a.z - c.z) > 12 || !this.sameLevel(a)) continue;
@@ -797,6 +798,24 @@ export class Game {
       this.addViolation("distancia_seguridad", `Separación de ${this.followGap!.toFixed(1)} s a ${Math.round(c.speed * 3.6)} km/h`);
       this.followCd = FOLLOW_CONFIG.cooldown;
       this.followT = 0;
+    }
+  }
+
+  private gearT = 0;
+  private gearCd = 0;
+  /** Shift hint for the HUD: "up" / "down" when the rpm band is wrong, else null. */
+  gearHint: "up" | "down" | null = null;
+
+  private checkGear(dt: number) {
+    this.gearCd -= dt;
+    const p = this.pt;
+    const issue = p.type === "manual" && p.engineOn ? gearBandIssue(p.gear, p.rpm, p.clutch) : null;
+    this.gearHint = issue === "alta" && p.gear < p.forwardGears ? "up" : issue === "baja" ? "down" : null;
+    this.gearT = issue ? this.gearT + dt : 0;
+    if (this.active && issue && this.gearT > GEAR_CONFIG.holdSeconds && this.gearCd <= 0) {
+      this.addViolation("marcha_inadecuada", issue === "alta" ? `Motor a ${Math.round(p.rpm)} rpm en ${p.gear}.ª` : `Motor a ${Math.round(p.rpm)} rpm en ${p.gear}.ª, marcha demasiado larga`);
+      this.gearCd = GEAR_CONFIG.cooldown;
+      this.gearT = 0;
     }
   }
 

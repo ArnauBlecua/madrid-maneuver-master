@@ -42,6 +42,6 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] F1 quality setting, progressive loading, asphalt, signs, traffic lights
 - [x] F3 AI turn indicators
 - [x] F4 safety-distance fault (provisional, 1 s gap)
-- [ ] F2 extra physics/interior polish (already largely done in earlier phases)
+- [x] F2 inappropriate-gear fault (provisional), shift hint on HUD, 6th gear via sequential shift
 - [ ] F3 pedestrians crossing outside zebras, AI lane changes
 - [ ] F5 more cities (Barcelona/Madrid/Valencia neighbourhoods) — large OSM data job, next
