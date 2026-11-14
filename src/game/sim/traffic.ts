@@ -43,6 +43,23 @@ export interface Path {
 /** Finds where a resampled closed path must stop (lights / STOP) and where it meets zebra crossings. */
 export type StopFinder = (pts: Vec2[], step: number, length: number, ys?: number[]) => { stops: PathStop[]; crosses: PathCross[] };
 
+/** Turn the driver will make within the next `ahead` metres of a closed path (indicator), or null. Pure. */
+export function upcomingTurn(path: Path, s: number, ahead = 35): "left" | "right" | null {
+  const n = path.pts.length;
+  if (n < 4) return null;
+  const at = (d: number) => {
+    const i = ((Math.floor(d / path.step) % n) + n) % n;
+    const a = path.pts[i]!;
+    const b = path.pts[(i + 1) % n]!;
+    return Math.atan2(b.x - a.x, b.z - a.z);
+  };
+  let delta = at(s + ahead) - at(s + 2);
+  delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+  if (delta > 0.6) return "left";
+  if (delta < -0.6) return "right";
+  return null;
+}
+
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function filletPolyline(pts: Vec2[], rad: number): Vec2[] {

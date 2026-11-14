@@ -18,7 +18,8 @@ export type ViolationType =
   | "colision_obstaculo"
   | "recorrido_incompleto"
   | "cambio_marcha"
-  | "calado";
+  | "calado"
+  | "distancia_seguridad";
 
 export interface ViolationDef {
   title: string;
@@ -118,7 +119,16 @@ export const VIOLATIONS: Record<ViolationType, ViolationDef> = {
     explanation: "El motor se ha parado: se ha soltado el embrague con pocas revoluciones, con una marcha demasiado larga o al detenerse sin pisar el embrague.",
     tip: "Al arrancar, da un poco de gas (W) mientras sueltas el embrague; al detenerte, pisa el embrague antes de parar.",
   },
+  distancia_seguridad: {
+    title: "Distancia de seguridad insuficiente",
+    severity: "leve",
+    explanation: "Has circulado demasiado pegado al vehículo de delante: con menos de un segundo de separación no podrías frenar a tiempo si él frena de golpe.",
+    tip: "Deja al menos dos segundos con el coche de delante: cuando pase por un punto fijo, cuenta «mil uno, mil dos» antes de pasar tú.",
+  },
 };
+
+/** Safety distance check (provisional): following closer than this time gap, above this speed, for this long. */
+export const FOLLOW_CONFIG = { minGapSeconds: 1, minSpeed: 11, holdSeconds: 3, cooldown: 20 };
 
 export const EVALUATION_CONFIG = {
   /** NO APTO with this many eliminatorias or more */

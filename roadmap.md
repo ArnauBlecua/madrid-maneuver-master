@@ -37,3 +37,11 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] Examen: indicaciones más claras (flecha/distancia, ruta en minimapa)
 - [x] Aparcamiento: profesor paso a paso con referencias, sensores con pitido, salida sin chocar
 - [x] Puentes y túneles más parecidos a los reales
+
+## Realistic simulator brief (Nov 2026)
+- [x] F1 quality setting, progressive loading, asphalt, signs, traffic lights
+- [x] F3 AI turn indicators
+- [x] F4 safety-distance fault (provisional, 1 s gap)
+- [ ] F2 extra physics/interior polish (already largely done in earlier phases)
+- [ ] F3 pedestrians crossing outside zebras, AI lane changes
+- [ ] F5 more cities (Barcelona/Madrid/Valencia neighbourhoods) — large OSM data job, next

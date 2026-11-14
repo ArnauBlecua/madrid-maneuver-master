@@ -44,6 +44,7 @@ import {
   type FaultCounts,
   type Severity,
   type ViolationType,
+  FOLLOW_CONFIG,
 } from "./rules-config";
 
 /** exam: examiner and route · practice: instructor warns about every fault · free: nobody talks, faults are
@@ -740,6 +741,7 @@ export class Game {
         }
       }
     }
+    this.checkFollowing(dt);
     const mine = carCircles(c.x, c.z, c.yaw);
     for (const a of this.ai) {
       if (Math.abs(a.x - c.x) > 12 || Math.abs(a.z - c.z) > 12 || !this.sameLevel(a)) continue;
@@ -764,6 +766,37 @@ export class Game {
           }
         }
       }
+    }
+  }
+
+  /** Seconds spent too close to the vehicle ahead, and cooldown after a safety-distance fault. */
+  private followT = 0;
+  private followCd = 0;
+  /** Time gap (s) to the vehicle ahead in our lane, or null. Updated every step. */
+  followGap: number | null = null;
+
+  private checkFollowing(dt: number) {
+    const c = this.car;
+    this.followCd -= dt;
+    const fy = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    let best: number | null = null;
+    for (const a of this.ai) {
+      const dx = a.x - c.x, dz = a.z - c.z;
+      if (Math.abs(dx) > 60 || Math.abs(dz) > 60 || !this.sameLevel(a)) continue;
+      const f = dx * fy + dz * fz;
+      const lat = dx * fz - dz * fy;
+      if (f <= 0 || Math.abs(lat) > 1.4) continue;
+      if (Math.cos(a.yaw - c.yaw) < 0.9) continue; // only a vehicle going our way
+      const gap = Math.max(0, f - (a.kind === "bus" ? 7 : 4.6));
+      if (best === null || gap < best) best = gap;
+    }
+    this.followGap = best !== null && c.speed > 1 ? best / c.speed : null;
+    const close = this.followGap !== null && c.speed > FOLLOW_CONFIG.minSpeed && this.followGap < FOLLOW_CONFIG.minGapSeconds;
+    this.followT = close ? this.followT + dt : 0;
+    if (this.active && this.followT > FOLLOW_CONFIG.holdSeconds && this.followCd <= 0) {
+      this.addViolation("distancia_seguridad", `Separación de ${this.followGap!.toFixed(1)} s a ${Math.round(c.speed * 3.6)} km/h`);
+      this.followCd = FOLLOW_CONFIG.cooldown;
+      this.followT = 0;
     }
   }
 

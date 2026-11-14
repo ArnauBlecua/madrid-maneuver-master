@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { upcomingTurn } from "../sim/traffic";
 import type { Game } from "../sim/game";
 import { lightState } from "../sim/world";
 import { CarModel, emptyParts, type CarParts } from "./CarModel";
@@ -74,6 +75,11 @@ function AICarView({ game, index }: { game: Game; index: number }) {
       body.current.rotation.x += (Math.max(-0.04, Math.min(0.04, -acc * 0.006)) - body.current.rotation.x) * Math.min(1, dt * 6);
     }
     if (parts.current.brake) parts.current.brake.emissiveIntensity = a.braking || a.speed < 0.1 ? 2.5 : 0.6;
+    // indicators before a turn
+    const turn = upcomingTurn(a.path, a.s);
+    const on = blinkOn(game.t + a.id * 0.13);
+    for (const o of parts.current.indL) o.visible = turn === "left" && on;
+    for (const o of parts.current.indR) o.visible = turn === "right" && on;
   });
   return (
     <group ref={group}>
