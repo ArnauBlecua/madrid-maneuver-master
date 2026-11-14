@@ -1,3 +1,4 @@
+import { QUALITY_LABEL, type Quality } from "../graphics";
 import { useMemo, useState } from "react";
 import { MAP_ATTRIBUTION } from "../sim/maps";
 import { PARKING_LABEL } from "../sim/parking";
@@ -53,7 +54,7 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
   );
 }
 
-export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onFree, onParking, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings, onTheory }: { settings: Settings; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onFree: () => void; onParking: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void; onTheory: () => void }) {
+export function MainMenu({ settings, onQuality, pads, padSupported, onExam, onPractice, onFree, onParking, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings, onTheory }: { settings: Settings; onQuality: (q: Quality) => void; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onFree: () => void; onParking: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void; onTheory: () => void }) {
   return (
     <div className="menu-backdrop absolute inset-0 flex items-center">
       <div className="ml-[6vw] max-w-xl">
@@ -108,6 +109,7 @@ export function MainMenu({ settings, pads, padSupported, onExam, onPractice, onF
               <Activity className="h-5 w-5" /> Diagnóstico
             </button>
           </div>
+          <QualityPicker value={settings.quality} onChange={onQuality} />
           <PadStatus pads={pads} supported={padSupported} />
         </div>
         <p className="mt-8 max-w-md text-sm text-muted-foreground">
@@ -659,7 +661,7 @@ export function ResultsScreen({ result, previous, onRetry, onMenu, onCoach }: { 
   );
 }
 
-export function PauseMenu({ mode, warning, onResume, onRestart, onFinish, onMenu, onSettings }: { mode: Mode; warning?: string | null; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void; onSettings: () => void }) {
+export function PauseMenu({ mode, warning, onResume, onRestart, onFinish, onMenu, onSettings, quality, onQuality }: { mode: Mode; warning?: string | null; quality: Quality; onQuality: (q: Quality) => void; onResume: () => void; onRestart: () => void; onFinish: () => void; onMenu: () => void; onSettings: () => void }) {
   const finishLabel = mode === "exam" ? "Terminar examen" : mode === "parking" ? "Terminar y evaluar la maniobra" : "Terminar y ver resumen";
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-sm">
@@ -675,7 +677,30 @@ export function PauseMenu({ mode, warning, onResume, onRestart, onFinish, onMenu
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onRestart}>{mode === "exam" ? "Reiniciar examen" : mode === "parking" ? "Repetir maniobra" : "Reiniciar"}</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onFinish}>{finishLabel}</button>
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onSettings}>Ajustes de controles</button>
+        <QualityPicker value={quality} onChange={onQuality} />
         <button className="btn btn-ghost justify-center py-3 text-lg" onClick={onMenu}>Menú principal</button>
+      </div>
+    </div>
+  );
+}
+
+/** Three-way graphics quality switch (saved with the settings). */
+export function QualityPicker({ value, onChange }: { value: Quality; onChange: (q: Quality) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="font-display text-sm font-semibold uppercase tracking-wider text-muted-foreground">Calidad gráfica</span>
+      <div className="ml-auto flex gap-1" role="radiogroup" aria-label="Calidad gráfica">
+        {(["baja", "media", "alta"] as const).map((q) => (
+          <button
+            key={q}
+            role="radio"
+            aria-checked={value === q}
+            className={`btn px-3 py-1.5 text-sm ${value === q ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => onChange(q)}
+          >
+            {QUALITY_LABEL[q]}
+          </button>
+        ))}
       </div>
     </div>
   );

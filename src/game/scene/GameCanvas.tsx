@@ -16,6 +16,7 @@ import { LOOK, look } from "./look";
 import { FEEL, feel } from "./feel";
 import { carAudio, ensureCarAudio } from "../audio/carAudio";
 import { isMuted } from "../ui/services";
+import { QUALITY_PRESETS, type Quality } from "../graphics";
 
 /** Measures the player's accelerations once per frame and springs the car body towards pitch / roll. */
 function VehicleFeel({ game }: { game: Game }) {
@@ -186,7 +187,7 @@ function CameraRig({ game }: { game: Game }) {
   return null;
 }
 
-function Sun({ game }: { game: Game }) {
+function Sun({ game, mapSize, shadows }: { game: Game; mapSize: number; shadows: boolean }) {
   const light = useRef<THREE.DirectionalLight>(null);
   useFrame(() => {
     const l = light.current;
@@ -202,8 +203,8 @@ function Sun({ game }: { game: Game }) {
       ref={light}
       color="#fff1d6"
       intensity={2.2}
-      castShadow
-      shadow-mapSize={[2048, 2048]}
+      castShadow={shadows}
+      shadow-mapSize={[mapSize, mapSize]}
       shadow-camera-left={-70}
       shadow-camera-right={70}
       shadow-camera-top={70}
@@ -224,7 +225,8 @@ function ReadySignal({ target }: { target: React.RefObject<HTMLDivElement | null
   return null;
 }
 
-export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
+export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId; quality: Quality }) {
+  const q = QUALITY_PRESETS[quality];
   const wrap = useRef<HTMLDivElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const lookActive = () => game.mode !== "menu" && !game.paused;
@@ -262,23 +264,23 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         last.current = null;
       }}
     >
-      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 1300, position: [150, 75, 0] }} gl={{ antialias: false, stencil: true, toneMapping: THREE.NoToneMapping }}>
+      <Canvas key={quality} shadows={q.shadows} dpr={q.dpr} camera={{ fov: 50, near: 0.1, far: q.viewDistance + 400, position: [150, 75, 0] }} gl={{ antialias: false, stencil: true, toneMapping: THREE.NoToneMapping }}>
         <Stepper game={game} />
         <VehicleFeel game={game} />
         <AudioRig game={game} />
         <PhysSky distance={1000} sunPosition={[60, 40, 35]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />
-        <SoftShadows size={18} samples={8} focus={0.6} />
+        {q.softShadows && <SoftShadows size={18} samples={8} focus={0.6} />}
         <color attach="background" args={["#9cc6ea"]} />
-        <fog attach="fog" args={["#cfdbe4", 180, 900]} />
+        <fog attach="fog" args={["#cfdbe4", q.viewDistance * 0.2, q.viewDistance]} />
         <hemisphereLight args={["#dcebff", "#a48d6c", 0.6]} />
-        <Sun game={game} />
+        <Sun game={game} mapSize={q.shadowMapSize} shadows={q.shadows} />
         <Environment resolution={64}>
           <Lightformer intensity={2} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
           <Lightformer intensity={1.2} color="#ffe2b8" position={[-6, 2, -2]} rotation-y={Math.PI / 2} scale={[20, 2, 1]} />
           <Lightformer intensity={0.8} color="#bcd6ff" position={[6, 2, 2]} rotation-y={-Math.PI / 2} scale={[20, 2, 1]} />
         </Environment>
         <group key={mapId}>
-          {mapId === "santcugat" ? <SantCugatCity /> : <City />}
+          {mapId === "santcugat" ? <SantCugatCity detail={q.surfaceDetail} /> : <City />}
           {mapId === "santcugat" && <ParkedCars game={game} />}
           {mapId === "santcugat" && <ParkingGuide game={game} />}
           <TrafficLights game={game} />
@@ -288,8 +290,8 @@ export function GameCanvas({ game, mapId }: { game: Game; mapId: MapId }) {
         <PlayerCar game={game} />
         <CameraRig game={game} />
         <EffectComposer multisampling={0} enableNormalPass={false}>
-          <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" />
-          <Bloom luminanceThreshold={1.05} intensity={0.25} mipmapBlur />
+          {q.ambientOcclusion ? <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" /> : <></>}
+          {q.bloom ? <Bloom luminanceThreshold={1.05} intensity={0.25} mipmapBlur /> : <></>}
           <ToneMapping mode={ToneMappingMode.AGX} />
           <SMAA />
           <Vignette offset={0.3} darkness={0.35} />

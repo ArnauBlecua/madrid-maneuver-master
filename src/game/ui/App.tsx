@@ -257,7 +257,7 @@ export function App() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
-      <GameCanvas game={game} mapId={mapId} />
+      <GameCanvas game={game} mapId={mapId} quality={settings.quality} />
       {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
         <PauseMenu
@@ -279,11 +279,14 @@ export function App() {
           }}
           onMenu={toMenu}
           onSettings={() => openControlSettings("playing")}
+          quality={settings.quality}
+          onQuality={(quality) => updateSettings({ ...settings, quality })}
         />
       )}
       {screen === "menu" && (
         <MainMenu
           settings={settings}
+          onQuality={(quality) => updateSettings({ ...settings, quality })}
           pads={pads}
           padSupported={padOk}
           onExam={() => openSetup("exam")}

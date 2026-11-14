@@ -249,10 +249,37 @@ function Plaza() {
   );
 }
 
+/** Aluminium back plate shaped like the sign (octagon STOP, inverted triangle CEDA, round, square). */
+function SignBack({ kind, material }: { kind: string; material: THREE.Material }) {
+  if (kind === "stop")
+    return (
+      <mesh material={material} position={[0, 0, 0.05]} rotation={[0, 0, Math.PI / 8]}>
+        <circleGeometry args={[0.43, 8]} />
+      </mesh>
+    );
+  if (kind === "yield")
+    return (
+      <mesh material={material} position={[0, 0.05, 0.05]} rotation={[0, 0, -Math.PI / 2]}>
+        <circleGeometry args={[0.45, 3]} />
+      </mesh>
+    );
+  if (kind === "crossing" || kind === "parking")
+    return (
+      <mesh material={material} position={[0, 0, 0.05]}>
+        <planeGeometry args={[0.84, 0.84]} />
+      </mesh>
+    );
+  return (
+    <mesh material={material} position={[0, 0, 0.05]}>
+      <circleGeometry args={[0.41, 28]} />
+    </mesh>
+  );
+}
+
 export function Signs({ list }: { list?: SignDef[] }) {
   const signs = useMemo(() => list ?? getSigns(), [list]);
   const poleRef = useRef<THREE.InstancedMesh>(null);
-  const poleGeo = useMemo(() => new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), []);
+  const poleGeo = useMemo(() => new THREE.CylinderGeometry(0.038, 0.038, 2.7, 10), []);
   const poleMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#8d9298", metalness: 0.6, roughness: 0.4 }), []);
   const backMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7d8288", side: THREE.BackSide, metalness: 0.4, roughness: 0.5 }), []);
   useLayoutEffect(() => {
@@ -268,7 +295,7 @@ export function Signs({ list }: { list?: SignDef[] }) {
     const m = new Map<string, THREE.MeshStandardMaterial>();
     for (const s of signs) {
       const k = `${s.kind}:${s.value ?? ""}`;
-      if (!m.has(k)) m.set(k, new THREE.MeshStandardMaterial({ map: signTex(s.kind, s.value), alphaTest: 0.5, roughness: 0.5 }));
+      if (!m.has(k)) m.set(k, new THREE.MeshStandardMaterial({ map: signTex(s.kind, s.value), alphaTest: 0.5, roughness: 0.35, metalness: 0.1 }));
     }
     return m;
   }, [signs]);
@@ -282,8 +309,13 @@ export function Signs({ list }: { list?: SignDef[] }) {
             <mesh material={mat} position={[0, 0, 0.06]}>
               <planeGeometry args={[0.85, 0.85]} />
             </mesh>
-            <mesh material={backMat} position={[0, 0, 0.05]}>
-              <circleGeometry args={[0.4, 24]} />
+            <SignBack kind={s.kind} material={backMat} />
+            {/* galvanised clamp brackets holding the plate to the post */}
+            <mesh material={poleMat} position={[0, 0.22, 0.02]}>
+              <boxGeometry args={[0.16, 0.05, 0.05]} />
+            </mesh>
+            <mesh material={poleMat} position={[0, -0.22, 0.02]}>
+              <boxGeometry args={[0.16, 0.05, 0.05]} />
             </mesh>
           </group>
         );

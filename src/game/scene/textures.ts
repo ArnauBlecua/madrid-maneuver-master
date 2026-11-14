@@ -32,14 +32,71 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, base: [number,
   g.putImageData(img, 0, 0);
 }
 
+/** Worn urban asphalt (512 px ≈ 8 m): aggregate grain, darker repair patches, sealed cracks, oil traces. */
 export function asphaltTex() {
-  return canvasTex("asphalt", 256, 256, (g) => {
-    noise(g, 256, 256, [88, 90, 94], 26, 7);
-    g.globalAlpha = 0.08;
-    for (let i = 0; i < 40; i++) {
-      g.fillStyle = i % 2 ? "#000" : "#fff";
+  return canvasTex("asphalt2", 512, 512, (g) => {
+    noise(g, 512, 512, [84, 86, 90], 30, 7);
+    let s = 11;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    // light aggregate stones
+    for (let i = 0; i < 2600; i++) {
+      const v = 120 + rnd() * 70;
+      g.fillStyle = `rgba(${v},${v},${v - 4},${0.35 + rnd() * 0.4})`;
+      g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 1.6, 1 + rnd() * 1.6);
+    }
+    // broad tone variation (wear in the wheel tracks vs. fresher strips)
+    for (let i = 0; i < 14; i++) {
+      const x = rnd() * 512, y = rnd() * 512, r = 60 + rnd() * 120;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const dark = rnd() < 0.5;
+      gr.addColorStop(0, dark ? "rgba(20,22,26,0.18)" : "rgba(170,170,165,0.10)");
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // rectangular repair patches with sealed edges
+    for (let i = 0; i < 3; i++) {
+      const x = rnd() * 440, y = rnd() * 440, w = 40 + rnd() * 70, h = 30 + rnd() * 60;
+      g.fillStyle = "rgba(40,42,46,0.55)";
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = "rgba(18,18,20,0.7)";
+      g.lineWidth = 2;
+      g.strokeRect(x, y, w, h);
+    }
+    // sealed cracks (black tar lines)
+    g.strokeStyle = "rgba(14,14,16,0.75)";
+    for (let i = 0; i < 9; i++) {
+      g.lineWidth = 1 + rnd() * 1.5;
       g.beginPath();
-      g.arc((i * 73) % 256, (i * 151) % 256, 4 + (i % 7), 0, Math.PI * 2);
+      let x = rnd() * 512, y = rnd() * 512;
+      g.moveTo(x, y);
+      for (let k = 0; k < 7; k++) {
+        x += (rnd() - 0.5) * 50;
+        y += (rnd() - 0.3) * 40;
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    // oil drips along the lane centre
+    for (let i = 0; i < 10; i++) {
+      g.fillStyle = `rgba(10,10,12,${0.12 + rnd() * 0.15})`;
+      g.beginPath();
+      g.ellipse(rnd() * 512, rnd() * 512, 4 + rnd() * 9, 3 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+  }, true);
+}
+
+/** Grey-scale grain for asphalt bump detail. */
+export function asphaltBumpTex() {
+  return canvasTex("asphaltBump", 256, 256, (g) => {
+    noise(g, 256, 256, [128, 128, 128], 120, 23);
+    let s = 5;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(230,230,230,${0.5 + rnd() * 0.5})`;
+      g.beginPath();
+      g.arc(rnd() * 256, rnd() * 256, 0.8 + rnd() * 1.4, 0, Math.PI * 2);
       g.fill();
     }
   }, true);

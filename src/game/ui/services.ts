@@ -4,6 +4,7 @@ import type { CameraMode, ExamResult } from "../sim/game";
 import type { TransmissionType } from "../sim/transmission";
 import type { MapId } from "../sim/maps";
 import type { ParkingKind } from "../sim/rules-config";
+import { sanitizeQuality, type Quality } from "../graphics";
 
 export interface Settings {
   transmission: TransmissionType;
@@ -15,10 +16,12 @@ export interface Settings {
   parkingKind: ParkingKind;
   parkingSpot: number;
   parkingGuides: boolean;
+  /** Graphics quality preset. */
+  quality: Quality;
 }
 
 const SETTINGS_KEY = "autoescuela3d.settings.v1";
-export const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat", parkingKind: "linea", parkingSpot: 0, parkingGuides: true };
+export const DEFAULT_SETTINGS: Settings = { transmission: "manual", camera: "third", forwardGears: 5, map: "santcugat", parkingKind: "linea", parkingSpot: 0, parkingGuides: true, quality: "media" };
 
 export function loadSettings(): Settings {
   try {
@@ -32,6 +35,7 @@ export function loadSettings(): Settings {
       parkingKind: s.parkingKind === "bateria" || s.parkingKind === "salida" ? s.parkingKind : "linea",
       parkingSpot: Number.isInteger(s.parkingSpot) && s.parkingSpot! >= 0 && s.parkingSpot! < 10 ? s.parkingSpot! : 0,
       parkingGuides: s.parkingGuides !== false,
+      quality: sanitizeQuality(s.quality),
     };
   } catch {
     return DEFAULT_SETTINGS;

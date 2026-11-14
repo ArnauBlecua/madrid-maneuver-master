@@ -182,15 +182,19 @@ export function TrafficLights({ game }: { game: Game }) {
       })),
     [posts],
   );
-  const housing = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1c1e21", roughness: 0.6 }), []);
-  const pole = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3b4046", metalness: 0.5, roughness: 0.5 }), []);
+  // Spanish urban signal: dark-green/grey galvanised post, black head with a visor per lamp and a white-edged back plate
+  const housing = useMemo(() => new THREE.MeshStandardMaterial({ color: "#16191b", roughness: 0.55, metalness: 0.2 }), []);
+  const board = useMemo(() => new THREE.MeshStandardMaterial({ color: "#0d0f10", roughness: 0.8 }), []);
+  const rim = useMemo(() => new THREE.MeshStandardMaterial({ color: "#e9ecef", roughness: 0.5 }), []);
+  const pole = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3d4a44", metalness: 0.55, roughness: 0.45 }), []);
+  const visorGeo = useMemo(() => new THREE.CylinderGeometry(0.15, 0.15, 0.2, 16, 1, true, -Math.PI / 2, Math.PI), []);
   useFrame(() => {
     posts.forEach((p, i) => {
       const s = lightState(p.junction, p.group, game.t);
       const l = lamps[i]!;
-      l.red.emissiveIntensity = s === "red" ? 4 : 0;
-      l.amber.emissiveIntensity = s === "amber" ? 4 : 0;
-      l.green.emissiveIntensity = s === "green" ? 4 : 0;
+      l.red.emissiveIntensity = s === "red" ? 4 : 0.04;
+      l.amber.emissiveIntensity = s === "amber" ? 4 : 0.04;
+      l.green.emissiveIntensity = s === "green" ? 4 : 0.04;
     });
   });
   return (
@@ -198,15 +202,29 @@ export function TrafficLights({ game }: { game: Game }) {
       {posts.map((p, i) => (
         <group key={i} position={[p.x, p.y ?? 0, p.z]} rotation={[0, p.rotY, 0]}>
           <mesh material={pole} position={[0, 1.6, 0]} castShadow>
-            <cylinderGeometry args={[0.07, 0.07, 3.2, 8]} />
+            <cylinderGeometry args={[0.06, 0.075, 3.2, 12]} />
+          </mesh>
+          <mesh material={pole} position={[0, 0.06, 0]}>
+            <cylinderGeometry args={[0.13, 0.15, 0.12, 12]} />
+          </mesh>
+          {/* back plate (white border improves contrast against the sky) */}
+          <mesh material={rim} position={[0, 3.35, -0.17]}>
+            <boxGeometry args={[0.62, 1.32, 0.02]} />
+          </mesh>
+          <mesh material={board} position={[0, 3.35, -0.155]}>
+            <boxGeometry args={[0.56, 1.26, 0.02]} />
           </mesh>
           <mesh material={housing} position={[0, 3.35, 0]} castShadow>
-            <boxGeometry args={[0.38, 1.1, 0.3]} />
+            <boxGeometry args={[0.36, 1.1, 0.3]} />
           </mesh>
           {(["red", "amber", "green"] as const).map((k, n) => (
-            <mesh key={k} material={lamps[i]![k]} position={[0, 3.7 - n * 0.34, 0.16]}>
-              <sphereGeometry args={[0.12, 14, 10]} />
-            </mesh>
+            <group key={k} position={[0, 3.7 - n * 0.34, 0.15]}>
+              <mesh material={lamps[i]![k]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.12, 0.12, 0.02, 20]} />
+              </mesh>
+              {/* sun visor over each lamp */}
+              <mesh geometry={visorGeo} material={housing} position={[0, 0.02, 0.1]} rotation={[-Math.PI / 2, 0, 0]} />
+            </group>
           ))}
         </group>
       ))}

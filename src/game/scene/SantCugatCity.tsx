@@ -1,11 +1,11 @@
 // Sant Cugat del Vallès centre drawn from OpenStreetMap geometry (roads, buildings, parks, crossings).
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
 import { BAY, NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { facadePair, shopPair, housePair, officePair } from "./textures";
-import { asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
+import { asphaltBumpTex, asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
 import { Flat, GROUND_STENCIL } from "./geom";
 import { Structures } from "./Structures";
@@ -40,7 +40,7 @@ function Ground({ net }: { net: RoadNetwork }) {
   );
 }
 
-function Surfaces({ net }: { net: RoadNetwork }) {
+function Surfaces({ net, detail }: { net: RoadNetwork; detail: boolean }) {
   const { roads, peds, parks, lots } = useMemo(() => {
     const r = new Flat();
     for (const road of net.roads) {
@@ -69,7 +69,15 @@ function Surfaces({ net }: { net: RoadNetwork }) {
     for (const lot of net.carParks) lots.polygon(lot.pts.flatMap((q) => [q.x, q.z]));
     return { roads: r.geometry(0.03), peds: p.geometry(0.018), parks: g.geometry(0.012), lots: lots.geometry(0.022) };
   }, [net]);
-  const asphalt = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), roughness: 0.92 }), []);
+  const asphalt = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: worldTex(asphaltTex, 8),
+        roughness: 0.9,
+        ...(detail ? { bumpMap: worldTex(asphaltBumpTex, 1.5), bumpScale: 0.6 } : {}),
+      }),
+    [detail],
+  );
   const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85, ...GROUND_STENCIL }), []);
   const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1, ...GROUND_STENCIL }), []);
   const lotMat = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), color: "#c9c6c0", roughness: 0.95, ...GROUND_STENCIL }), []);
@@ -468,23 +476,42 @@ function parkTrees(net: RoadNetwork): Vec2[] {
   return out;
 }
 
-export function SantCugatCity() {
+/** Progressive loading: reveals one more layer of the city every few frames so the first picture appears fast. */
+function useStage(max: number) {
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    if (stage >= max) return;
+    let frames = 0;
+    let id = 0;
+    const tick = () => {
+      if (++frames >= 4) setStage((s) => s + 1);
+      else id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [stage, max]);
+  return stage;
+}
+
+export function SantCugatCity({ detail = true }: { detail?: boolean }) {
   const net = useMemo(() => santCugatNetwork(), []);
   const trees = useMemo(() => [...net.streetTrees, ...parkTrees(net)], [net]);
   const signs = useMemo<SignDef[]>(() => net.signs.map((s) => ({ kind: s.kind, x: s.x, z: s.z, y: s.y, rotY: s.rotY })), [net]);
+  // 0: ground + streets, 1: buildings, 2: trees + signs + kerbs, 3: lamps, barriers, bridges, bus stops
+  const stage = useStage(3);
   return (
     <group>
       <Ground net={net} />
-      <Surfaces net={net} />
+      <Surfaces net={net} detail={detail} />
       <NetMarkings net={net} />
-      <NetBuildings net={net} />
-      <Trees points={trees} />
-      <Signs list={signs} />
       <Kerbs net={net} />
-      <Lamps net={net} />
-      <Barriers net={net} />
-      <Structures net={net} />
-      <BusStops net={net} />
+      {stage >= 1 && <NetBuildings net={net} />}
+      {stage >= 1 && <Structures net={net} />}
+      {stage >= 2 && <Trees points={trees} />}
+      {stage >= 2 && <Signs list={signs} />}
+      {stage >= 3 && <Lamps net={net} />}
+      {stage >= 3 && <Barriers net={net} />}
+      {stage >= 3 && <BusStops net={net} />}
     </group>
   );
 }
