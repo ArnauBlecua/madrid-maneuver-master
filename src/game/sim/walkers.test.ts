@@ -57,3 +57,25 @@ describe("pavement pedestrians and street furniture", () => {
     expect(DEFAULT_KEYS.horn[0]).toBe("KeyB");
   });
 });
+
+import { JAYWALK } from "./walkers";
+describe("mid-block crossing", () => {
+  it("only happens on quiet narrow streets with no vehicle within 40 m", () => {
+    expect(JAYWALK.CLEAR).toBe(40);
+    expect(JAYWALK.KINDS).not.toContain("primary");
+    expect(JAYWALK.KINDS).not.toContain("motorway");
+  });
+});
+
+describe("a walker crossing mid-block", () => {
+  it("ends up on the opposite pavement", () => {
+    const net = santCugatNetwork();
+    const rng = mulberry32(3);
+    const w = makeWalkers(net, rng, 1, { x: 0, z: 0 })[0]!;
+    const side = w.side;
+    w.cross = 0.01;
+    for (let i = 0; i < 400 && (w.cross ?? 0) > 0; i++) stepWalker(w, net, [], rng, 0.1);
+    expect(w.cross).toBe(0);
+    expect(w.side).toBe(-side);
+  });
+});

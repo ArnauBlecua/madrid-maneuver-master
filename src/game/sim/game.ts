@@ -19,7 +19,7 @@ import {
 import { AI, VEHICLE, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
 import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
-import { WALKER, makeWalkers, stepWalker, type Walker } from "./walkers";
+import { WALKER, isJaywalking, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, ParkedCar, StopLine } from "./maps/network";
 import { evaluateParking, leftTheSpace, parkingCoach, parkingPose, parkingSensors, parkingSpots, type CoachStep, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
 import {
@@ -596,6 +596,8 @@ export class Game {
     // one snapshot of every road user per step (each AI skips its own entry)
     const users: RoadUser[] = [player];
     for (const b of this.ai) users.push({ x: b.x, z: b.z, yaw: b.yaw, y: b.y, half: VEHICLE[b.kind].half, ref: b });
+    // pedestrians crossing mid-block: AI drivers brake for them like for an obstacle right ahead
+    for (const w of this.walkers) if (isJaywalking(w)) users.push({ x: w.x, z: w.z, y: this.map.network?.heightAt(w.x, w.z) ?? 0, half: 0.4 });
     for (const a of this.ai) stepAI(a, users, this.peds, this.t, dt, this.map.aiEnv);
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
     const net = this.map.network;

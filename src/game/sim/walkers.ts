@@ -16,7 +16,12 @@ export interface Walker {
   walk: number; // leg animation phase
   waiting: number;
   color: string;
+  /** Crossing the street outside a zebra: metres walked across (0 = on the pavement). */
+  cross?: number;
 }
+
+/** Pedestrians who cross mid-block on quiet streets (rate per second per walker; only with no vehicle within CLEAR m). */
+export const JAYWALK = { RATE: 0.006, CLEAR: 40, MAX_HW: 5, KINDS: ["residential", "living_street", "unclassified", "tertiary", "service"] };
 
 export const WALKER = { OFFSET: 1.5, LOOK: 1.2, WAIT_RADIUS: 16, VIEW_RADIUS: 220 };
 const COLORS = ["#c0392b", "#2e86c1", "#f1c40f", "#8e44ad", "#16a085", "#d35400", "#7f8c8d", "#e84393", "#2d3436", "#00a3a3"];
@@ -75,8 +80,39 @@ function nextSeg(net: RoadNetwork, w: Walker, rng: () => number): { seg: number;
   return pick;
 }
 
+function placeCrossing(w: Walker, net: RoadNetwork) {
+  const s = net.segs[w.seg]!;
+  const off = s.road.hw + WALKER.OFFSET;
+  const lat = (off - w.cross!) * w.side; // from +off on our side to -off on the other
+  w.x = s.ax + s.tx * w.u - s.tz * lat;
+  w.z = s.az + s.tz * w.u + s.tx * lat;
+  w.yaw = Math.atan2(s.tz * w.side, -s.tx * w.side);
+}
+
+/** Is this walker on the carriageway outside a zebra crossing? */
+export const isJaywalking = (w: Walker) => (w.cross ?? 0) > 0;
+
 export function stepWalker(w: Walker, net: RoadNetwork, vehicles: Vec2[], rng: () => number, dt: number) {
   const s = net.segs[w.seg]!;
+  if (isJaywalking(w)) {
+    const width = 2 * (s.road.hw + WALKER.OFFSET);
+    w.cross! += w.speed * 1.25 * dt; // they hurry across
+    w.walk += dt * 8 * w.speed;
+    if (w.cross! >= width) {
+      w.cross = 0;
+      w.side = (w.side === 1 ? -1 : 1) as 1 | -1;
+      place(w, net);
+    } else placeCrossing(w, net);
+    return;
+  }
+  if (
+    s.road.hw <= JAYWALK.MAX_HW && JAYWALK.KINDS.includes(s.road.kind) && w.u > 10 && w.u < s.len - 10 &&
+    rng() < JAYWALK.RATE * dt && !vehicles.some((v) => Math.hypot(v.x - w.x, v.z - w.z) < JAYWALK.CLEAR)
+  ) {
+    w.cross = 0.01;
+    placeCrossing(w, net);
+    return;
+  }
   const prev = { x: w.x, z: w.z };
   // look ahead: wait at the kerb when about to step onto a carriageway with a vehicle close
   const ax = w.x + Math.sin(w.yaw) * WALKER.LOOK;
