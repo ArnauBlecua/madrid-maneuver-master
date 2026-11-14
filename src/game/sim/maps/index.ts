@@ -25,10 +25,12 @@ import santCugatRaw from "./santcugat.json";
 import santCugatExtra from "./santcugat-extra.json";
 import barcelonaRaw from "./barcelona.json";
 import barcelonaExtra from "./barcelona-extra.json";
+import madridRaw from "./madrid.json";
+import madridExtra from "./madrid-extra.json";
 
-export type MapId = "circuito" | "santcugat" | "barcelona";
+export type MapId = "circuito" | "santcugat" | "barcelona" | "madrid";
 /** Real-street areas (OpenStreetMap). */
-export const REAL_MAPS = ["santcugat", "barcelona"] as const;
+export const REAL_MAPS = ["santcugat", "barcelona", "madrid"] as const;
 export const isRealMap = (id: MapId) => id !== "circuito";
 
 export interface ExamRouteInfo {
@@ -138,9 +140,14 @@ export function barcelonaNetwork(): RoadNetwork {
   return (bcnNet ??= new RoadNetwork(barcelonaRaw as unknown as RawMap, barcelonaExtra as unknown as RawExtra));
 }
 
+let madNet: RoadNetwork | null = null;
+export function madridNetwork(): RoadNetwork {
+  return (madNet ??= new RoadNetwork(madridRaw as unknown as RawMap, madridExtra as unknown as RawExtra));
+}
+
 /** Road network of a real-street map (null on the circuit). */
 export function networkFor(id: MapId): RoadNetwork | null {
-  return id === "santcugat" ? santCugatNetwork() : id === "barcelona" ? barcelonaNetwork() : null;
+  return id === "santcugat" ? santCugatNetwork() : id === "barcelona" ? barcelonaNetwork() : id === "madrid" ? madridNetwork() : null;
 }
 
 let santCugat: WorldMap | null = null;
@@ -150,6 +157,10 @@ export function santCugatMap(): WorldMap {
 let barcelona: WorldMap | null = null;
 export function barcelonaMap(): WorldMap {
   return (barcelona ??= realMap("barcelona", "Barcelona · Eixample y Gràcia", barcelonaNetwork(), false));
+}
+let madrid: WorldMap | null = null;
+export function madridMap(): WorldMap {
+  return (madrid ??= realMap("madrid", "Madrid · Retiro y Salamanca", madridNetwork(), false));
 }
 
 function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): WorldMap {
@@ -222,7 +233,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
 }
 
 export function getMap(id: MapId): WorldMap {
-  return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : circuitMap();
+  return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : id === "madrid" ? madridMap() : circuitMap();
 }
 
 export const MAP_ATTRIBUTION = "Calles y edificios: © colaboradores de OpenStreetMap (ODbL)";

@@ -396,7 +396,7 @@ export function HUD({ game, onPause, onToggleCamera }: { game: Game; onPause: ()
       >
         <Minimap game={game} />
         <div className="mt-1 text-center font-display text-[11px] uppercase tracking-widest text-muted-foreground">
-          {exam ? "Línea verde: tu recorrido · " : game.map.id === "santcugat" ? "Sant Cugat · " : game.map.id === "barcelona" ? "Barcelona · " : ""}Pulsa para ampliar
+          {exam ? "Línea verde: tu recorrido · " : game.map.id === "santcugat" ? "Sant Cugat · " : game.map.id === "barcelona" ? "Barcelona · " : game.map.id === "madrid" ? "Madrid · " : ""}Pulsa para ampliar
         </div>
       </button>
       {bigMap && <BigMap game={game} onClose={() => setBigMap(false)} />}

@@ -224,7 +224,7 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div>
           <div className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-            {game.map.id === "barcelona" ? "Mapa de Barcelona · Eixample y Gràcia" : net ? "Mapa de Sant Cugat del Vallès" : "Mapa del circuito"} · juego en pausa
+            {game.map.id === "barcelona" ? "Mapa de Barcelona · Eixample y Gràcia" : game.map.id === "madrid" ? "Mapa de Madrid · Retiro y Salamanca" : net ? "Mapa de Sant Cugat del Vallès" : "Mapa del circuito"} · juego en pausa
           </div>
           <div className="font-display text-2xl font-bold">
             {where}
@@ -254,7 +254,7 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
               setTick((t) => t + 1);
             }}
           >
-            <Maximize2 className="h-5 w-5" /> {game.map.id === "barcelona" ? "Toda la zona" : net ? "Todo Sant Cugat" : "Todo el circuito"}
+            <Maximize2 className="h-5 w-5" /> {game.map.id === "barcelona" || game.map.id === "madrid" ? "Toda la zona" : net ? "Todo Sant Cugat" : "Todo el circuito"}
           </button>
           <button className="btn btn-primary px-3 py-2" onClick={onClose} aria-label="Cerrar mapa">
             <X className="h-5 w-5" /> Volver <span className="kbd ml-1">Esc</span>

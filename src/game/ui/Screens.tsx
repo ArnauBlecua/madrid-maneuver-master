@@ -272,6 +272,9 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
             {mode !== "exam" && (
               <Choice label="Barcelona · Eixample y Gràcia" desc="Unos 1,7 × 1,8 km de calles reales: la cuadrícula del Eixample con sus chaflanes, Passeig de Gràcia, Diagonal, Balmes, Via Augusta y las calles estrechas de Gràcia. Solo práctica y conducción libre." selected={settings.map === "barcelona"} onClick={() => onChange({ ...settings, map: "barcelona" })} />
             )}
+            {mode !== "exam" && (
+              <Choice label="Madrid · Retiro y Salamanca" desc="Unos 2,2 × 2,1 km de calles reales: el parque del Retiro, el Paseo del Prado, la Castellana, Alcalá, Velázquez, Serrano, Goya y O'Donnell. Solo práctica y conducción libre." selected={settings.map === "madrid"} onClick={() => onChange({ ...settings, map: "madrid" })} />
+            )}
             <Choice label="Circuito de práctica" desc={mode === "exam" ? "El recorrido original por la ciudad de cuadrícula, con estacionamiento final en línea." : "La ciudad de cuadrícula original, con la rotonda central."} selected={settings.map === "circuito"} onClick={() => onChange({ ...settings, map: "circuito" })} />
             <Choice label="Zona residencial" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
             <Choice label="Rotondas" desc="Próximamente." selected={false} disabled onClick={() => undefined} />
@@ -279,6 +282,11 @@ export function SetupScreen({ mode, settings, onChange, onStart, onBack }: { mod
           {settings.map === "barcelona" && mode !== "exam" && (
             <p className="mt-3 text-sm text-muted-foreground">
               Trazado, sentidos de circulación, semáforos, pasos de peatones y alturas de edificio etiquetadas según OpenStreetMap. Donde el mapa no indica la altura, el edificio tiene una altura simulada (unas 6 plantas, típica del Eixample). Tiempos de semáforo y límites no señalizados simulados. Por ahora no hay examen en Barcelona. {MAP_ATTRIBUTION}.
+            </p>
+          )}
+          {settings.map === "madrid" && mode !== "exam" && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Trazado, sentidos de circulación, semáforos y pasos de peatones según OpenStreetMap. Casi ningún edificio de Madrid tiene la altura en el mapa, así que llevan una altura simulada (unas 7 plantas, típica del barrio de Salamanca). Tiempos de semáforo y límites no señalizados simulados. Por ahora no hay examen en Madrid. {MAP_ATTRIBUTION}.
             </p>
           )}
           {settings.map === "santcugat" && (

@@ -31,7 +31,7 @@ export function loadSettings(): Settings {
       transmission: s.transmission === "automatic" ? "automatic" : s.transmission === "manual" ? "manual" : DEFAULT_SETTINGS.transmission,
       camera: s.camera === "first" ? "first" : s.camera === "third" ? "third" : DEFAULT_SETTINGS.camera,
       forwardGears: s.forwardGears === 6 ? 6 : 5,
-      map: s.map === "circuito" || s.map === "barcelona" ? s.map : "santcugat",
+      map: s.map === "circuito" || s.map === "barcelona" || s.map === "madrid" ? s.map : "santcugat",
       parkingKind: s.parkingKind === "bateria" || s.parkingKind === "salida" ? s.parkingKind : "linea",
       parkingSpot: Number.isInteger(s.parkingSpot) && s.parkingSpot! >= 0 && s.parkingSpot! < 10 ? s.parkingSpot! : 0,
       parkingGuides: s.parkingGuides !== false,
