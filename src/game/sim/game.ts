@@ -44,7 +44,7 @@ import {
   type FaultCounts,
   type Severity,
   type ViolationType,
-  FOLLOW_CONFIG, GEAR_CONFIG, gearBandIssue,
+  FOLLOW_CONFIG, GEAR_CONFIG, gearBandIssue, REVERSE_CONFIG,
 } from "./rules-config";
 
 /** exam: examiner and route · practice: instructor warns about every fault · free: nobody talks, faults are
@@ -745,6 +745,7 @@ export class Game {
     }
     this.checkFollowing(dt);
     this.checkGear(dt);
+    this.checkReverse(dt);
     const mine = carCircles(c.x, c.z, c.yaw);
     for (const a of this.ai) {
       if (Math.abs(a.x - c.x) > 12 || Math.abs(a.z - c.z) > 12 || !this.sameLevel(a)) continue;
@@ -807,6 +808,31 @@ export class Game {
   private gearCd = 0;
   /** Shift hint for the HUD: "up" / "down" when the rpm band is wrong, else null. */
   gearHint: "up" | "down" | null = null;
+
+  private revT = 0;
+  private revDist = 0;
+  private revFlagged = false;
+
+  /** Reversing too fast or too far (not in parking practice, where manoeuvres are the point). */
+  private checkReverse(dt: number) {
+    const v = this.car.speed;
+    if (v >= -0.2) {
+      this.revT = 0;
+      this.revDist = 0;
+      this.revFlagged = false;
+      return;
+    }
+    this.revDist += -v * dt;
+    this.revT = -v * 3.6 > REVERSE_CONFIG.maxKmh ? this.revT + dt : 0;
+    if (!this.active || this.mode === "parking" || this.revFlagged) return;
+    if (this.revT > REVERSE_CONFIG.holdSeconds) {
+      this.addViolation("marcha_atras", `Marcha atrás a ${Math.round(-v * 3.6)} km/h`);
+      this.revFlagged = true;
+    } else if (this.revDist > REVERSE_CONFIG.maxMetres) {
+      this.addViolation("marcha_atras", `${Math.round(this.revDist)} m seguidos marcha atrás`);
+      this.revFlagged = true;
+    }
+  }
 
   private checkGear(dt: number) {
     this.gearCd -= dt;

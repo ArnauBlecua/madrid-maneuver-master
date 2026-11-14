@@ -20,7 +20,8 @@ export type ViolationType =
   | "cambio_marcha"
   | "calado"
   | "distancia_seguridad"
-  | "marcha_inadecuada";
+  | "marcha_inadecuada"
+  | "marcha_atras";
 
 export interface ViolationDef {
   title: string;
@@ -126,6 +127,12 @@ export const VIOLATIONS: Record<ViolationType, ViolationDef> = {
     explanation: "Has circulado demasiado pegado al vehículo de delante: con menos de un segundo de separación no podrías frenar a tiempo si él frena de golpe.",
     tip: "Deja al menos dos segundos con el coche de delante: cuando pase por un punto fijo, cuenta «mil uno, mil dos» antes de pasar tú.",
   },
+  marcha_atras: {
+    title: "Marcha atrás incorrecta",
+    severity: "leve",
+    explanation: "Has circulado marcha atrás demasiado rápido o durante una distancia excesiva. La marcha atrás solo se usa para maniobras cortas y a velocidad de paso.",
+    tip: "Ve marcha atrás muy despacio (jugando con el embrague), mirando por la luneta y los espejos, y solo los metros imprescindibles.",
+  },
   marcha_inadecuada: {
     title: "Marcha inadecuada",
     severity: "leve",
@@ -133,6 +140,9 @@ export const VIOLATIONS: Record<ViolationType, ViolationDef> = {
     tip: "Cambia a una marcha más larga hacia las 3.000 rpm y reduce si el motor baja de unas 1.200 rpm. Como guía: 2.ª hasta 20-30 km/h, 3.ª hasta 50, 4.ª y 5.ª en vías rápidas.",
   },
 };
+
+/** Reversing check (provisional, outside parking practice): too fast, or too far in one go. */
+export const REVERSE_CONFIG = { maxKmh: 10, holdSeconds: 1.5, maxMetres: 25 };
 
 /** Inappropriate gear check (provisional, manual only): rpm outside this band with the clutch released, for this long. */
 export const GEAR_CONFIG = { maxRpm: 4500, minRpm: 1100, holdSeconds: 4, cooldown: 25, clutchReleased: 0.3 };

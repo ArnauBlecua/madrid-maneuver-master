@@ -32,3 +32,11 @@ describe("inappropriate gear (provisional)", () => {
     expect(gearBandIssue(3, 2500, 0)).toBe(null);
   });
 });
+
+import { REVERSE_CONFIG } from "./rules-config";
+describe("reversing (provisional)", () => {
+  it("leve fault above 10 km/h for 1.5 s or beyond 25 m", () => {
+    expect(VIOLATIONS.marcha_atras.severity).toBe("leve");
+    expect(REVERSE_CONFIG).toMatchObject({ maxKmh: 10, holdSeconds: 1.5, maxMetres: 25 });
+  });
+});

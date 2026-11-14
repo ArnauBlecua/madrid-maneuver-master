@@ -11,7 +11,8 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] Conducción libre (sin examinador; errores solo en el resumen final)
 - [x] Mapa ampliado: todo Mira-sol y el Hospital General de Catalunya; aparcamientos al aire libre de OSM
 - [x] Más tráfico, sobre todo en autopista (≈4× coches)
-- [ ] Later — extra faults (inappropriate gear, unsafe reversing, lane position)
+- [x] Extra faults: inappropriate gear, unsafe reversing (F4)
+- [ ] Later — lane position fault
 
 ## Controllers brief (separate track)
 - [x] C1 — Gamepad API, PlayStation/Xbox detection ("Mando conectado"), analog stick/triggers, default bindings, pause on disconnect, headlights + hazard lights
