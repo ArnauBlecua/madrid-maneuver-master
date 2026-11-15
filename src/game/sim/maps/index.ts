@@ -41,7 +41,7 @@ export interface ExamRouteInfo {
 }
 
 /** AI traffic density on real maps: metres between spawned vehicles along each loop. */
-export const TRAFFIC = { FAST_SPACING: 180, TOWN_SPACING: 380, LOOPS: 18 };
+export const TRAFFIC = { FAST_SPACING: 120, TOWN_SPACING: 380, LOOPS: 18 };
 
 export interface LightPostDef {
   junction: Junction;
@@ -72,6 +72,8 @@ export interface WorldMap {
   ceilingAt?: (x: number, z: number, y: number) => number | null;
   /** Parapets / tunnel walls off ground level. */
   levelPush?: (x: number, z: number, R: number, y: number) => Vec2 | null;
+  /** Railway fences: no driving on the ballast, while same-level road crossings remain open. */
+  railPush?: (x: number, z: number, R: number, y: number) => Vec2 | null;
   /** Parked cars along the kerbs (static obstacles). */
   parked: ParkedCar[];
   /** Zebra crossings that have pedestrians. */
@@ -189,6 +191,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
     pushOut: (x, z, R, y) => net.pushOut(x, z, R, y),
     heightAt: (x, z, hint) => net.heightAt(x, z, hint),
     levelPush: (x, z, R, y) => net.levelPush(x, z, R, y),
+    railPush: (x, z, R, y) => net.railPush(x, z, R, y),
     ceilingAt: (x, z, y) => net.ceilingAt(x, z, y),
     parked: net.parkedCars(pull ? [pull] : []),
     crossings: net.pedCrossings,
@@ -205,7 +208,9 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
         for (let s = 0; s < l.length - 20; s += 8) {
           if (s < next) continue;
           const p = samplePath(l, s);
-          const fast = net.speedLimitAt(p.x, p.z, p.y) >= 80;
+          const kind = net.roadAt(p.x, p.z, p.y)?.kind;
+          // Dense traffic belongs on the motorway carriageway, not on its merge ramps.
+          const fast = kind === "motorway" || kind === "trunk";
           out.push([i, s / l.length, prefs[(i + k++) % prefs.length]!, fast]);
           next = s + (fast ? TRAFFIC.FAST_SPACING : TRAFFIC.TOWN_SPACING);
         }

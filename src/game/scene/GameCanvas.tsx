@@ -12,6 +12,7 @@ import { networkFor, type MapId } from "../sim/maps";
 import { AICars, Pedestrians, PlayerCar, TrafficLights } from "./Actors";
 import { ParkedCars } from "./StreetLife";
 import { ParkingGuide } from "./ParkingGuide";
+import { Trains } from "./Trains";
 import { LOOK, look } from "./look";
 import { FEEL, feel } from "./feel";
 import { carAudio, ensureCarAudio } from "../audio/carAudio";
@@ -286,6 +287,7 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
           {mapId === "santcugat" && <ParkingGuide game={game} />}
           <TrafficLights game={game} />
           <AICars game={game} />
+          <Trains game={game} />
           <Pedestrians game={game} />
         </group>
         <PlayerCar game={game} />

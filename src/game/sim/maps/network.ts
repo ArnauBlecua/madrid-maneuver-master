@@ -137,6 +137,20 @@ export interface RailLine {
   tunnel: boolean;
   bridge: boolean;
 }
+interface RailSeg {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  tx: number;
+  tz: number;
+  len: number;
+  ha: number;
+  hb: number;
+  tunnel: boolean;
+}
+/** Ballast / safety-fence corridor: cars may cross it on a road, never drive along it. */
+export const RAILWAY = { HALF_WIDTH: 2.25, FENCE_OFFSET: 2.2, FENCE_HEIGHT: 1.15 };
 export interface BusStop {
   x: number;
   z: number;
@@ -333,6 +347,7 @@ export class RoadNetwork {
   readonly buildingEdges = new SpatialHash<{ ax: number; az: number; tx: number; tz: number; len: number; nx: number; nz: number }>(NET.CELL);
   readonly start: { x: number; z: number; yaw: number };
   private segHash = new SpatialHash<Seg>(NET.CELL);
+  private railHash = new SpatialHash<RailSeg>(NET.CELL);
   private junctionHash = new SpatialHash<NetJunction>(NET.CELL);
   private lotHash = new SpatialHash<CarPark>(NET.CELL);
   /** Nodes of the largest strongly connected part of the network (every node reachable from every other). */
@@ -511,7 +526,20 @@ export class RoadNetwork {
     });
     const rh = propagateHeights(ids.size, rEdges, rPins);
     railPts.forEach((pts, ri) => {
-      this.rails.push({ pts, hs: rNodes[ri]!.map((n) => rh[n]!), tunnel: extra.rails[ri]!.t === 1, bridge: bridges[ri]! });
+      const line = { pts, hs: rNodes[ri]!.map((n) => rh[n]!), tunnel: extra.rails[ri]!.t === 1, bridge: bridges[ri]! };
+      this.rails.push(line);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 0.01) continue;
+        const seg: RailSeg = {
+          ax: a.x, az: a.z, bx: b.x, bz: b.z,
+          tx: (b.x - a.x) / len, tz: (b.z - a.z) / len, len,
+          ha: line.hs[i]!, hb: line.hs[i + 1]!, tunnel: line.tunnel,
+        };
+        this.railHash.insert(seg, Math.min(a.x, b.x) - 5, Math.min(a.z, b.z) - 5, Math.max(a.x, b.x) + 5, Math.max(a.z, b.z) + 5);
+      }
     });
   }
 
@@ -847,6 +875,42 @@ export class RoadNetwork {
       if (r.d <= s.road.hw + 0.3 && Math.abs(RoadNetwork.segH(s, r.u) - y) <= ELEV.LEVEL_TOL) return true;
     }
     return false;
+  }
+
+  /**
+   * Keep a vehicle circle outside the railway ballast and its safety fences. A public road at the same
+   * level remains drivable, so a mapped crossing is not sealed. Underground railways do not block the
+   * ground above; an open cutting does, and a railway bridge never collides with traffic underneath it.
+   */
+  railPush(x: number, z: number, R: number, y: number): Vec2 | null {
+    let px = 0;
+    let pz = 0;
+    const clearance = RAILWAY.HALF_WIDTH + R;
+    for (const s of this.railHash.at(x, z)) {
+      const r = segDist(s, x + px, z + pz);
+      if (r.d >= clearance) continue;
+      const h = s.ha + ((s.hb - s.ha) * r.u) / s.len;
+      if (h - y > ELEV.LEVEL_TOL) continue; // train on a bridge above us
+      if (s.tunnel && y - h > ELEV.LEVEL_TOL) continue; // solid ground over a railway tunnel
+      const qx = x + px;
+      const qz = z + pz;
+      if (this.surfaceAt(qx, qz, y) === "road" && Math.abs(this.heightAt(qx, qz, y) - h) <= ELEV.LEVEL_TOL) continue;
+      const cx = s.ax + s.tx * r.u;
+      const cz = s.az + s.tz * r.u;
+      let dx = qx - cx;
+      let dz = qz - cz;
+      let d = Math.hypot(dx, dz);
+      if (d < 1e-4) {
+        const side = r.lat >= 0 ? 1 : -1;
+        dx = -s.tz * side;
+        dz = s.tx * side;
+        d = 1;
+      }
+      const pen = clearance - r.d;
+      px += (dx / d) * pen;
+      pz += (dz / d) * pen;
+    }
+    return px || pz ? { x: px, z: pz } : null;
   }
 
   /**
@@ -1394,7 +1458,7 @@ export class RoadNetwork {
   };
 
   /** Shortest edge sequence (no U-turns) from after edge `fromEdge` back into edge `goal`. */
-  routeBack(fromEdge: number, goal: number): number[] | null {
+  routeBack(fromEdge: number, goal: number, motorwayOnly = false): number[] | null {
     const dist = new Map<number, number>();
     const prev = new Map<number, number>();
     const open = new MinHeap();
@@ -1417,6 +1481,7 @@ export class RoadNetwork {
         }
         const n = this.edges[nid]!;
         if (!this.scc.has(n.to)) continue;
+        if (motorwayOnly && !n.road.kind.startsWith("motorway") && !n.road.kind.startsWith("trunk")) continue;
         const nd = d + n.len;
         if (nd < (dist.get(nid) ?? Infinity)) {
           dist.set(nid, nd);
@@ -1478,6 +1543,36 @@ export class RoadNetwork {
       const path = buildPath(pts, 5, this.stopFinder, (rp) => this.pathHeights(rp, h0));
       path.busStops = this.busStopsOn(path);
       loops.push(path);
+    }
+    // Extra closed routes that never leave the motorway: heavy highway traffic without flooding town.
+    const fastRng = mulberry32(8851);
+    let fastLoops = 0;
+    for (let tries = 0; fast.length && fastLoops < 6 && tries < 500; tries++) {
+      const e0 = fast[Math.floor(fastRng() * fast.length)]!;
+      const seq = [e0.id];
+      let cur = e0;
+      let dead = false;
+      for (let k = 0; k < 4; k++) {
+        const opts = this.outEdges[cur.to]!.filter((id) => {
+          const e = this.edges[id]!;
+          return id !== cur.rev && this.scc.has(e.to) && (e.road.kind.startsWith("motorway") || e.road.kind.startsWith("trunk"));
+        });
+        if (!opts.length) { dead = true; break; }
+        const choice = opts[Math.floor(fastRng() * opts.length)]!;
+        seq.push(choice);
+        cur = this.edges[choice]!;
+      }
+      if (dead) continue;
+      const back = this.routeBack(cur.id, e0.id, true);
+      if (!back) continue;
+      const all = [...seq, ...back];
+      const total = all.reduce((a, id) => a + this.edges[id]!.len, 0);
+      if (total < 800 || total > 9000) continue;
+      const pts: Vec2[] = [];
+      for (const id of all) pts.push(...this.trimmedPts(this.edges[id]!, true, true));
+      const path = buildPath(pts, 5, this.stopFinder, (rp) => this.pathHeights(rp, this.nodeH[e0.from]!));
+      loops.push(path);
+      fastLoops++;
     }
     this.loopCache = loops;
     return loops;

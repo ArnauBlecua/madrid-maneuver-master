@@ -22,6 +22,7 @@ import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, isJaywalking, makeWalkers, stepWalker, type Walker } from "./walkers";
 import type { NetJunction, ParkedCar, StopLine } from "./maps/network";
 import { evaluateParking, leftTheSpace, parkingCoach, parkingPose, parkingSensors, parkingSpots, type CoachStep, type ParkingKind, type ParkingOutcome, type ParkingSpot, type ParkingStats } from "./parking";
+import { TRAIN, makeTrains, sampleTrain, stepTrains, type TrainState } from "./trains";
 import {
   GEARBOX,
   gearLabel,
@@ -234,6 +235,7 @@ export class Game {
   headlights = false;
   hazard = false;
   ai: AICar[] = [];
+  trains: TrainState[] = [];
   peds: Ped[] = [];
   /** Pedestrians strolling on the pavements (real-street maps only). */
   walkers: Walker[] = [];
@@ -294,6 +296,7 @@ export class Game {
     let map = getMap(mode === "parking" ? "santcugat" : this.mapId);
     if (mode === "exam" && !map.examRoute()) map = getMap(map.id === "barcelona" ? "santcugat" : "circuito");
     this.map = map;
+    this.trains = makeTrains(map.network);
     this.parked = map.parked;
     this.parking = null;
     this.coach = null;
@@ -591,6 +594,7 @@ export class Game {
     this.braking = (inp.brake > 0 && Math.abs(this.car.speed) > 0.2) || inp.handbrake;
     if (this.notice && this.notice.until < this.t) this.notice = null;
 
+    stepTrains(this.trains, dt);
     this.resolveCollisions(dt);
     this.updateLevel();
 
@@ -699,6 +703,19 @@ export class Game {
         hit = true;
       }
     }
+    // railway fences and ballast: road crossings stay open at their own level
+    if (this.map.railPush) {
+      for (const sgn of [1, -1]) {
+        const cx = c.x + Math.sin(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const cz = c.z + Math.cos(c.yaw) * CAR.CIRCLE_OFF * sgn;
+        const p = this.map.railPush(cx, cz, R, this.carY);
+        if (!p) continue;
+        c.x += p.x;
+        c.z += p.z;
+        impact = Math.max(impact, Math.abs(c.speed));
+        hit = true;
+      }
+    }
     // parked cars (two circles each)
     if (ground && this.parked.length) {
       for (const pc of this.parked) {
@@ -769,6 +786,38 @@ export class Game {
               this.addViolation("colision_vehiculo", `Choque a ${Math.round(rel * 3.6)} km/h relativos`);
               rs.vehicleCd = 4;
             }
+          }
+        }
+      }
+    }
+    // A train cannot dodge a car left on a crossing. Resolve against each carriage's oriented box.
+    for (const train of this.trains) {
+      for (let i = 0; i < train.cars; i++) {
+        const p = sampleTrain(train.path, train.s - i * TRAIN.CAR_GAP);
+        if (!p || Math.abs(p.y - this.carY) > 2.5 || Math.abs(p.x - c.x) > 14 || Math.abs(p.z - c.z) > 14) continue;
+        const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+        const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+        for (const m of carCircles(c.x, c.z, c.yaw)) {
+          const dx = m.x - p.x, dz = m.z - p.z;
+          const along = dx * fx + dz * fz;
+          const lateral = dx * rx + dz * rz;
+          const penLong = TRAIN.CAR_HALF_LENGTH + R - Math.abs(along);
+          const penLat = TRAIN.CAR_HALF_WIDTH + R - Math.abs(lateral);
+          if (penLong <= 0 || penLat <= 0) continue;
+          if (penLat < penLong) {
+            const sign = lateral >= 0 ? 1 : -1;
+            c.x += rx * penLat * sign;
+            c.z += rz * penLat * sign;
+          } else {
+            const sign = along >= 0 ? 1 : -1;
+            c.x += fx * penLong * sign;
+            c.z += fz * penLong * sign;
+          }
+          const rel = Math.abs(c.speed) + train.speed;
+          c.speed *= -0.2;
+          if (this.active && rs.vehicleCd <= 0) {
+            this.addViolation("colision_vehiculo", `Contacto con un tren a ${Math.round(rel * 3.6)} km/h relativos`);
+            rs.vehicleCd = 4;
           }
         }
       }

@@ -5,7 +5,7 @@ import { RoadNetwork } from "../sim/maps/network";
 import { ELEV } from "../sim/maps/elevation";
 import type { Vec2 } from "../sim/world";
 import { Flat } from "./geom";
-import { offsetPolyline } from "../sim/maps/network";
+import { offsetPolyline, RAILWAY } from "../sim/maps/network";
 
 interface Way {
   pts: Vec2[];
@@ -365,10 +365,12 @@ function column(q: Quads, x: number, z: number, r: number, y0: number, y1: numbe
   }
 }
 
-/** Railway lines: ballast bed and two rails following the line's heights (tunnels hidden underground). */
+/** Railways: ballast, sleepers, rails and safety fences following the same collision corridor. */
 function buildRails(net: RoadNetwork) {
   const ballast = new Flat();
   const steel = new Flat();
+  const sleepers = new Flat();
+  const fence = new Quads();
   for (const l of net.rails) {
     if (l.pts.length < 2) continue;
     const hs = l.hs.map((h) => h + 0.06);
@@ -378,8 +380,35 @@ function buildRails(net: RoadNetwork) {
       const c = offsetPolyline(l.pts, s);
       steel.ribbon(c, 0.05, rh);
     }
+    for (let i = 0; i < l.pts.length - 1; i++) {
+      const a = l.pts[i]!;
+      const b = l.pts[i + 1]!;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 0.05) continue;
+      const tx = (b.x - a.x) / len, tz = (b.z - a.z) / len;
+      const nx = -tz, nz = tx;
+      const at = (u: number, off = 0) => ({ x: a.x + tx * u + nx * off, z: a.z + tz * u + nz * off });
+      const hAt = (u: number) => l.hs[i]! + ((l.hs[i + 1]! - l.hs[i]!) * u) / len;
+      for (let u = 0.5; u < len; u += 1.35) {
+        const p0 = at(u - 0.11), p1 = at(u + 0.11);
+        sleepers.ribbon([p0, p1], 1.18, [hAt(u) + 0.12, hAt(u) + 0.12]);
+      }
+      if (l.tunnel) continue;
+      for (const side of [-1, 1]) {
+        for (let u0 = 0; u0 < len; u0 += 4) {
+          const u1 = Math.min(len, u0 + 4);
+          const p0 = at(u0, RAILWAY.FENCE_OFFSET * side), p1 = at(u1, RAILWAY.FENCE_OFFSET * side);
+          const mid = at((u0 + u1) / 2, RAILWAY.FENCE_OFFSET * side);
+          const y0 = hAt(u0), y1 = hAt(u1), ym = hAt((u0 + u1) / 2);
+          if (net.surfaceAt(mid.x, mid.z, ym) === "road") continue;
+          fence.wallBox(p0.x, p0.z, p0.x + tx * 0.06, p0.z + tz * 0.06, 0.06, 0, 0, y0, y0, y0 + RAILWAY.FENCE_HEIGHT, y0 + RAILWAY.FENCE_HEIGHT);
+          fence.wallBox(p0.x, p0.z, p1.x, p1.z, 0.045, 0, 0, y0 + 0.55, y1 + 0.55, y0 + 0.59, y1 + 0.59);
+          fence.wallBox(p0.x, p0.z, p1.x, p1.z, 0.045, 0, 0, y0 + 1.08, y1 + 1.08, y0 + 1.13, y1 + 1.13);
+        }
+      }
+    }
   }
-  return { ballast: ballast.geometry(0), steel: steel.geometry(0) };
+  return { ballast: ballast.geometry(0), steel: steel.geometry(0), sleepers: sleepers.geometry(0), fence: fence.geometry() };
 }
 
 export function Structures({ net }: { net: RoadNetwork }) {
@@ -408,6 +437,7 @@ export function Structures({ net }: { net: RoadNetwork }) {
       }),
       ballast: new THREE.MeshStandardMaterial({ color: "#7d766c", roughness: 1 }),
       steel: new THREE.MeshStandardMaterial({ color: "#9aa0a6", metalness: 0.8, roughness: 0.35 }),
+      sleepers: new THREE.MeshStandardMaterial({ color: "#625d56", roughness: 0.95 }),
     }),
     [],
   );
@@ -425,7 +455,9 @@ export function Structures({ net }: { net: RoadNetwork }) {
       <mesh geometry={g.slope} material={mats.slope} receiveShadow />
       <mesh geometry={g.pavement} material={mats.pavement} receiveShadow />
       <mesh geometry={rails.ballast} material={mats.ballast} receiveShadow />
+      <mesh geometry={rails.sleepers} material={mats.sleepers} receiveShadow />
       <mesh geometry={rails.steel} material={mats.steel} />
+      <mesh geometry={rails.fence} material={mats.metal} castShadow />
     </>
   );
 }

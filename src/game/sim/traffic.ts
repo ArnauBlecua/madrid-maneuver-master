@@ -214,7 +214,7 @@ export interface AICar {
   braking: boolean;
   /** Seconds spent held by another car's right of way (deadlock breaker). */
   waitT: number;
-  /** While > 0 the driver ignores right-of-way conflicts (not the car right in front). */
+  /** While > 0 the driver creeps through a deadlocked queue (never ignores the player). */
   ignoreConflicts: number;
   /** Vehicle type: body drawn, footprint for collisions and gaps, acceleration. */
   kind: VehicleKind;
@@ -361,7 +361,14 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     if (!isPlayer && o.ref && f < 3 && Math.abs(lat) < 2 && hd > 0.5 && car.id < o.ref.id) continue;
     // the car in front in our own lane (or the player anywhere right ahead): keep the gap
     if (Math.abs(lat) < 2 && (isPlayer || hd > 0.5)) {
-      target = Math.min(target, Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9));
+      // A dense merge can form a circular queue with no right-of-way conflict. After a few
+      // seconds, let AI cars creep out of it too; the player is always respected.
+      if (myLimit >= 80 && !isPlayer && car.ignoreConflicts > 0 && f > 1.5) continue;
+      const v = Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9);
+      if (v < target) {
+        target = v;
+        if (myLimit >= 80 && !isPlayer && f > 1.5) conflict = true;
+      }
       continue;
     }
     // merging: another car just ahead, alongside, heading into our lane goes first (they would overlap)
