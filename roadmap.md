@@ -48,3 +48,4 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [ ] F3b AI lane changes on multi-lane roads (fixed-loop AI paths need lane-offset support)
 - [x] F5a Barcelona Eixample + Gràcia (practice and free driving)
 - [x] F5b Madrid neighbourhood (Retiro/Salamanca) done; Valencia and exams outside Sant Cugat pending
+- [x] Piscinas exteriores registradas en OSM junto a las casas, con contornos reales en las tres ciudades

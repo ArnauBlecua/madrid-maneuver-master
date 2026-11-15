@@ -10,6 +10,7 @@ import { Signs, Trees, repeated } from "./City";
 import { Flat, GROUND_STENCIL } from "./geom";
 import { Structures } from "./Structures";
 import { BusStops } from "./StreetLife";
+import { Pools } from "./Pools";
 import type { PaintRect, RoadText } from "./markings";
 
 const FACADES = ["#ecdcb4", "#dca36b", "#f3e9d4", "#c98a5c", "#efe0a6", "#e7c6a3", "#bfc9b2", "#f5f0e6", "#d9b58c", "#e9b98f"];
@@ -506,6 +507,7 @@ export function SantCugatCity({ detail = true, network }: { detail?: boolean; ne
       <NetMarkings net={net} />
       <Kerbs net={net} />
       {stage >= 1 && <NetBuildings net={net} />}
+      {stage >= 1 && <Pools net={net} />}
       {stage >= 1 && <Structures net={net} />}
       {stage >= 2 && <Trees points={trees} />}
       {stage >= 2 && <Signs list={signs} />}
