@@ -5,39 +5,41 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { ParkedCar, RoadNetwork } from "../sim/maps/network";
 import type { Game } from "../sim/game";
+import { carGeometries } from "./carGeometry";
 
 const MAX_PARKED = 700;
 const PARKED_RADIUS = 230;
 
-/** Only the parked cars around the player are drawn; the set is refreshed every half second. */
+/** Detailed parked cars, instanced around the player and refreshed every half second. */
 export function ParkedCars({ game }: { game: Game }) {
   const body = useRef<THREE.InstancedMesh>(null);
-  const roof = useRef<THREE.InstancedMesh>(null);
   const glass = useRef<THREE.InstancedMesh>(null);
-  const wheels = useRef<THREE.InstancedMesh>(null);
-  const lights = useRef<THREE.InstancedMesh>(null);
+  const trim = useRef<THREE.InstancedMesh>(null);
+  const tyres = useRef<THREE.InstancedMesh>(null);
+  const rims = useRef<THREE.InstancedMesh>(null);
+  const headlights = useRef<THREE.InstancedMesh>(null);
+  const taillights = useRef<THREE.InstancedMesh>(null);
   const geos = useMemo(() => {
-    const wheel = (x: number, z: number) => new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateZ(Math.PI / 2).translate(x, 0.32, z);
+    const car = carGeometries();
     return {
-      body: mergeGeometries([
-        new THREE.BoxGeometry(1.78, 0.56, 4.15).translate(0, 0.62, 0),
-        new THREE.BoxGeometry(1.74, 0.1, 1.15).rotateX(0.1).translate(0, 0.9, 1.45),
-      ]),
-      roof: new THREE.BoxGeometry(1.6, 0.07, 1.85).translate(0, 1.42, -0.3),
-      glass: new THREE.BoxGeometry(1.56, 0.5, 2.15).translate(0, 1.15, -0.25),
-      wheels: mergeGeometries([wheel(0.8, 1.3), wheel(-0.8, 1.3), wheel(0.8, -1.3), wheel(-0.8, -1.3)]),
-      lights: mergeGeometries([
-        new THREE.BoxGeometry(1.4, 0.1, 0.04).translate(0, 0.72, 2.09),
-        new THREE.BoxGeometry(1.5, 0.12, 0.04).translate(0, 0.74, -2.09),
-      ]),
+      body: mergeGeometries([car.body.clone(), car.roof.clone(), car.paintTrim.clone()], false)!,
+      glass: car.cabin,
+      trim: car.darkTrim,
+      tyres: car.allTyres,
+      rims: car.allRims,
+      headlights: car.head,
+      taillights: car.brake,
     };
   }, []);
   const mats = useMemo(
     () => ({
-      paint: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.35 }),
-      glass: new THREE.MeshStandardMaterial({ color: "#6d8091", roughness: 0.12, metalness: 0.35 }),
-      tyre: new THREE.MeshStandardMaterial({ color: "#161616", roughness: 0.9 }),
-      lights: new THREE.MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.3 }),
+      paint: new THREE.MeshPhysicalMaterial({ roughness: 0.29, metalness: 0.4, clearcoat: 0.75, clearcoatRoughness: 0.18, envMapIntensity: 1.25 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: "#415766", roughness: 0.09, metalness: 0.3, clearcoat: 0.8, envMapIntensity: 1.5 }),
+      trim: new THREE.MeshStandardMaterial({ color: "#202328", roughness: 0.65 }),
+      tyre: new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.96 }),
+      rim: new THREE.MeshStandardMaterial({ color: "#aeb5bc", roughness: 0.27, metalness: 0.88 }),
+      head: new THREE.MeshStandardMaterial({ color: "#e6edeb", roughness: 0.2, metalness: 0.2 }),
+      brake: new THREE.MeshStandardMaterial({ color: "#7d1119", roughness: 0.25 }),
     }),
     [],
   );
@@ -46,24 +48,21 @@ export function ParkedCars({ game }: { game: Game }) {
   const color = useMemo(() => new THREE.Color(), []);
   useLayoutEffect(() => {
     timer.current = 99;
-    // create the per-instance colour buffers before the first render so the shader is compiled with them
-    for (const m of [body.current, roof.current]) {
-      if (!m) continue;
-      for (let i = 0; i < MAX_PARKED; i++) m.setColorAt(i, color.set("#cccccc"));
-      m.count = 0;
+    if (body.current) {
+      for (let i = 0; i < MAX_PARKED; i++) body.current.setColorAt(i, color.set("#cccccc"));
+      body.current.count = 0;
     }
-    for (const m of [glass.current, wheels.current, lights.current]) if (m) m.count = 0;
+    for (const mesh of [glass.current, trim.current, tyres.current, rims.current, headlights.current, taillights.current]) if (mesh) mesh.count = 0;
   }, [color]);
   useFrame((_, dt) => {
-    // the session's list (a parking exercise takes one car out): refresh at once when it changes
     const list = game.parked;
     timer.current += dt;
     if (list !== shown.current) timer.current = 99;
     shown.current = list;
     if (timer.current < 0.5) return;
     timer.current = 0;
-    const meshes = [body.current, roof.current, glass.current, wheels.current, lights.current];
-    if (meshes.some((m) => !m)) return;
+    const meshes = [body.current, glass.current, trim.current, tyres.current, rims.current, headlights.current, taillights.current];
+    if (meshes.some((mesh) => !mesh)) return;
     const cx = game.mode === "menu" ? 0 : game.car.x;
     const cz = game.mode === "menu" ? 0 : game.car.z;
     const o = new THREE.Object3D();
@@ -72,28 +71,28 @@ export function ParkedCars({ game }: { game: Game }) {
       if (Math.abs(p.x - cx) > PARKED_RADIUS || Math.abs(p.z - cz) > PARKED_RADIUS) continue;
       o.position.set(p.x, 0, p.z);
       o.rotation.set(0, p.yaw, 0);
-      // vans: taller body, same footprint
-      o.scale.set(1, p.van ? 1.35 : 1, p.van ? 1.04 : 1);
+      o.scale.set(1, p.van ? 1.18 : 1, p.van ? 1.04 : 1);
       o.updateMatrix();
-      for (const m of meshes) m!.setMatrixAt(n, o.matrix);
+      for (const mesh of meshes) mesh!.setMatrixAt(n, o.matrix);
       color.set(p.color);
       body.current!.setColorAt(n, color);
-      roof.current!.setColorAt(n, color);
       if (++n >= MAX_PARKED) break;
     }
-    for (const m of meshes) {
-      m!.count = n;
-      m!.instanceMatrix.needsUpdate = true;
-      if (m!.instanceColor) m!.instanceColor.needsUpdate = true;
+    for (const mesh of meshes) {
+      mesh!.count = n;
+      mesh!.instanceMatrix.needsUpdate = true;
+      if (mesh!.instanceColor) mesh!.instanceColor.needsUpdate = true;
     }
   });
   return (
     <group>
       <instancedMesh ref={body} args={[geos.body, mats.paint, MAX_PARKED]} castShadow receiveShadow frustumCulled={false} />
-      <instancedMesh ref={roof} args={[geos.roof, mats.paint, MAX_PARKED]} castShadow frustumCulled={false} />
       <instancedMesh ref={glass} args={[geos.glass, mats.glass, MAX_PARKED]} frustumCulled={false} />
-      <instancedMesh ref={wheels} args={[geos.wheels, mats.tyre, MAX_PARKED]} frustumCulled={false} />
-      <instancedMesh ref={lights} args={[geos.lights, mats.lights, MAX_PARKED]} frustumCulled={false} />
+      <instancedMesh ref={trim} args={[geos.trim, mats.trim, MAX_PARKED]} frustumCulled={false} />
+      <instancedMesh ref={tyres} args={[geos.tyres, mats.tyre, MAX_PARKED]} frustumCulled={false} />
+      <instancedMesh ref={rims} args={[geos.rims, mats.rim, MAX_PARKED]} frustumCulled={false} />
+      <instancedMesh ref={headlights} args={[geos.headlights, mats.head, MAX_PARKED]} frustumCulled={false} />
+      <instancedMesh ref={taillights} args={[geos.taillights, mats.brake, MAX_PARKED]} frustumCulled={false} />
     </group>
   );
 }

@@ -19,7 +19,7 @@ import {
   type SignDef,
   type Vec2,
 } from "../sim/world";
-import { asphaltTex, facadeTex, grassTex, roadTextTex, sidewalkTex, signTex } from "./textures";
+import { asphaltTex, facadeTex, grassTex, roadPaintTex, roadTextTex, sidewalkTex, signTex } from "./textures";
 import { buildMarkings } from "./markings";
 import { CarModel } from "./CarModel";
 
@@ -102,7 +102,7 @@ function Markings() {
   const ref = useRef<THREE.InstancedMesh>(null);
   const { rects, texts } = useMemo(() => buildMarkings(), []);
   const geo = useMemo(() => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#f2f2ee", roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: roadPaintTex(), color: "#eeeee7", roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }), []);
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
@@ -179,9 +179,18 @@ export function Trees({ points }: { points?: Vec2[] }) {
   const trunk = useRef<THREE.InstancedMesh>(null);
   const crown = useRef<THREE.InstancedMesh>(null);
   const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.15, 0.22, 2.6, 6), []);
-  const crownGeo = useMemo(() => new THREE.IcosahedronGeometry(1.7, 1), []);
+  const crownGeo = useMemo(() => {
+    const lobes = [
+      new THREE.IcosahedronGeometry(1.55, 1).scale(1, 0.95, 1),
+      new THREE.IcosahedronGeometry(1.08, 1).translate(0.9, 0.12, 0.2),
+      new THREE.IcosahedronGeometry(1.0, 1).translate(-0.78, 0.06, -0.28),
+    ];
+    const merged = mergeGeometries(lobes, false)!;
+    lobes.forEach((lobe) => lobe.dispose());
+    return merged;
+  }, []);
   const trunkMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#6b4e34", roughness: 1 }), []);
-  const crownMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, flatShading: true }), []);
+  const crownMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.92, flatShading: false }), []);
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     const c = new THREE.Color();

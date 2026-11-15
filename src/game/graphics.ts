@@ -17,7 +17,7 @@ export interface QualityPreset {
 
 export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
   baja: { dpr: [0.75, 1], shadows: false, shadowMapSize: 512, softShadows: false, ambientOcclusion: false, bloom: false, viewDistance: 450, surfaceDetail: false },
-  media: { dpr: [1, 1.25], shadows: true, shadowMapSize: 1024, softShadows: false, ambientOcclusion: false, bloom: true, viewDistance: 700, surfaceDetail: true },
+  media: { dpr: [1, 1.25], shadows: true, shadowMapSize: 1024, softShadows: false, ambientOcclusion: true, bloom: true, viewDistance: 700, surfaceDetail: true },
   alta: { dpr: [1, 1.75], shadows: true, shadowMapSize: 2048, softShadows: true, ambientOcclusion: true, bloom: true, viewDistance: 900, surfaceDetail: true },
 };
 

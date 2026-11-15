@@ -1,6 +1,7 @@
 import { useMemo, type RefObject } from "react";
 import * as THREE from "three";
 import { textTex } from "./textures";
+import { carGeometries, WHEELS } from "./carGeometry";
 
 export interface CarParts {
   frontWheels: THREE.Group[];
@@ -18,29 +19,32 @@ export function emptyParts(): CarParts {
 }
 
 let shared: {
-  glass: THREE.MeshStandardMaterial;
+  glass: THREE.MeshPhysicalMaterial;
   tyre: THREE.MeshStandardMaterial;
   rim: THREE.MeshStandardMaterial;
   trim: THREE.MeshStandardMaterial;
   head: THREE.MeshStandardMaterial;
   ind: THREE.MeshStandardMaterial;
-  dash: THREE.MeshStandardMaterial;
-  wheelGeo: THREE.CylinderGeometry;
-  rimGeo: THREE.CylinderGeometry;
+  plate: THREE.MeshStandardMaterial;
 } | null = null;
 
 function mats() {
   if (!shared) {
     shared = {
-      glass: new THREE.MeshStandardMaterial({ color: "#46586b", roughness: 0.1, metalness: 0.5 }),
-      tyre: new THREE.MeshStandardMaterial({ color: "#151515", roughness: 0.9 }),
-      rim: new THREE.MeshStandardMaterial({ color: "#c9ccd1", roughness: 0.35, metalness: 0.8 }),
-      trim: new THREE.MeshStandardMaterial({ color: "#222428", roughness: 0.7 }),
-      head: new THREE.MeshStandardMaterial({ color: "#fffbe8", emissive: "#fff3c4", emissiveIntensity: 0.8 }),
-      ind: new THREE.MeshStandardMaterial({ color: "#ffa320", emissive: "#ff8a00", emissiveIntensity: 3 }),
-      dash: new THREE.MeshStandardMaterial({ color: "#26292e", roughness: 0.8 }),
-      wheelGeo: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18).rotateZ(Math.PI / 2),
-      rimGeo: new THREE.CylinderGeometry(0.2, 0.2, 0.26, 12).rotateZ(Math.PI / 2),
+      glass: new THREE.MeshPhysicalMaterial({
+        color: "#354b5b",
+        roughness: 0.08,
+        metalness: 0.32,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.65,
+      }),
+      tyre: new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.96 }),
+      rim: new THREE.MeshStandardMaterial({ color: "#b8bec5", roughness: 0.24, metalness: 0.9, envMapIntensity: 1.25 }),
+      trim: new THREE.MeshStandardMaterial({ color: "#202328", roughness: 0.62, metalness: 0.15 }),
+      head: new THREE.MeshStandardMaterial({ color: "#e9f2f5", emissive: "#fff3d4", emissiveIntensity: 0.65, roughness: 0.18, metalness: 0.25 }),
+      ind: new THREE.MeshStandardMaterial({ color: "#ff9d18", emissive: "#ff7b00", emissiveIntensity: 2.4, roughness: 0.25 }),
+      plate: new THREE.MeshStandardMaterial({ map: textTex("matricula", "6241 MBC", "#f4f4ed", "#17202a", 256, 64, "bold 35px monospace"), roughness: 0.55 }),
     };
   }
   return shared;
@@ -51,113 +55,106 @@ interface Props {
   lite?: boolean;
   player?: boolean;
   parts?: RefObject<CarParts>;
-  /** "van": taller, boxier body (same footprint). */
+  /** "van": taller body and cabin, with the same mechanical footprint. */
   variant?: "car" | "van";
 }
 
 export function CarModel({ color, lite, player, parts, variant = "car" }: Props) {
-  const van = variant === "van";
   const m = mats();
-  const body = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 }), [color]);
-  const brake = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7a0b0b", emissive: "#ff1a1a", emissiveIntensity: 0.6 }), []);
-  const signMat = useMemo(() => (player ? new THREE.MeshStandardMaterial({ map: textTex("autoescuela", "AUTOESCUELA", "#1d4fa0", "#ffffff", 256, 64, "bold 34px sans-serif"), emissive: "#1d4fa0", emissiveIntensity: 0.2 }) : null), [player]);
-  const playerHead = useMemo(() => (player ? new THREE.MeshStandardMaterial({ color: "#fffbe8", emissive: "#fff3c4", emissiveIntensity: 0.8 }) : null), [player]);
+  const g = carGeometries(variant);
+  const body = useMemo(
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color,
+        roughness: 0.27,
+        metalness: 0.42,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.16,
+        envMapIntensity: 1.35,
+      }),
+    [color],
+  );
+  const brake = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#8f1018", emissive: "#ff1828", emissiveIntensity: 0.55, roughness: 0.24 }),
+    [],
+  );
+  const signMat = useMemo(
+    () => (player ? new THREE.MeshStandardMaterial({ map: textTex("autoescuela", "AUTOESCUELA", "#1d4fa0", "#ffffff", 256, 64, "bold 34px sans-serif"), roughness: 0.45 }) : null),
+    [player],
+  );
+  const playerHead = useMemo(
+    () => (player ? new THREE.MeshStandardMaterial({ color: "#e9f2f5", emissive: "#fff3d4", emissiveIntensity: 0.65, roughness: 0.18, metalness: 0.25 }) : null),
+    [player],
+  );
   if (parts?.current) {
     parts.current.brake = brake;
     parts.current.head = playerHead;
   }
 
-  const wheelPositions: [number, number][] = [
-    [0.82, 1.3],
-    [-0.82, 1.3],
-    [0.82, -1.3],
-    [-0.82, -1.3],
-  ];
+  const indicator = (side: "L" | "R") => (
+    <mesh
+      geometry={side === "L" ? g.indicatorL : g.indicatorR}
+      material={m.ind}
+      visible={false}
+      ref={(o) => {
+        if (!o || !parts?.current) return;
+        const list = side === "L" ? parts.current.indL : parts.current.indR;
+        if (!list.includes(o)) list.push(o);
+      }}
+    />
+  );
 
   return (
     <group>
-      <mesh material={body} position={[0, van ? 0.85 : 0.6, 0]} castShadow>
-        <boxGeometry args={van ? [1.86, 1.05, 4.3] : [1.8, 0.55, 4.2]} />
-      </mesh>
-      <mesh material={body} position={[0, 0.9, 1.45]} rotation={[0.12, 0, 0]} castShadow>
-        <boxGeometry args={[1.76, 0.08, 1.2]} />
-      </mesh>
-      <mesh material={m.glass} position={van ? [0, 1.62, 0.25] : [0, 1.13, -0.25]} castShadow>
-        <boxGeometry args={van ? [1.7, 0.5, 3.2] : [1.58, 0.52, 2.2]} />
-      </mesh>
+      <mesh geometry={g.body} material={body} castShadow receiveShadow />
+      <mesh geometry={g.cabin} material={m.glass} castShadow />
       <mesh
+        geometry={g.roof}
         material={body}
-        position={van ? [0, 1.9, 0.1] : [0, 1.42, -0.32]}
         castShadow
         ref={(o) => {
           if (o && parts?.current) parts.current.roof = o;
         }}
-      >
-        <boxGeometry args={van ? [1.82, 0.1, 3.9] : [1.62, 0.07, 1.86]} />
-      </mesh>
-      <mesh material={m.trim} position={[0, 0.42, 2.13]}>
-        <boxGeometry args={[1.84, 0.2, 0.16]} />
-      </mesh>
-      <mesh material={m.trim} position={[0, 0.42, -2.13]}>
-        <boxGeometry args={[1.84, 0.2, 0.16]} />
-      </mesh>
-      <mesh material={playerHead ?? m.head} position={[0, 0.72, 2.11]}>
-        <boxGeometry args={[1.4, 0.1, 0.04]} />
-      </mesh>
-      <mesh material={brake} position={[0, 0.74, -2.11]}>
-        <boxGeometry args={[1.5, 0.12, 0.04]} />
-      </mesh>
+      />
+      <mesh geometry={g.paintTrim} material={body} castShadow />
+      <mesh geometry={g.darkTrim} material={m.trim} castShadow />
+      <mesh geometry={g.head} material={playerHead ?? m.head} />
+      <mesh geometry={g.brake} material={brake} />
       {!lite && (
         <>
-          {[0.77, -0.77].map((x) => (
-            <mesh key={x} material={body} position={[x, 1.12, 0.84]} rotation={[-0.45, 0, 0]}>
-              <boxGeometry args={[0.07, 0.62, 0.07]} />
-            </mesh>
-          ))}
-          {wheelPositions.map(([x, z], i) => (
-            <group
-              key={i}
-              position={[x, 0.34, z]}
-              ref={(g) => {
-                if (g && parts?.current && i < 2 && !parts.current.frontWheels.includes(g)) parts.current.frontWheels.push(g);
-              }}
-            >
-              <mesh geometry={m.wheelGeo} material={m.tyre} castShadow />
-              <mesh geometry={m.rimGeo} material={m.rim} />
-            </group>
-          ))}
-          {[
-            [0.8, 0.74, 2.1, "L"],
-            [-0.8, 0.74, 2.1, "R"],
-            [0.8, 0.76, -2.1, "L"],
-            [-0.8, 0.76, -2.1, "R"],
-          ].map(([x, y, z, s], i) => (
-            <mesh
-              key={i}
-              material={m.ind}
-              position={[x as number, y as number, z as number]}
-              visible={false}
-              ref={(o) => {
-                if (!o || !parts?.current) return;
-                const list = s === "L" ? parts.current.indL : parts.current.indR;
-                if (!list.includes(o)) list.push(o);
-              }}
-            >
-              <boxGeometry args={[0.2, 0.12, 0.08]} />
-            </mesh>
-          ))}
+          {indicator("L")}
+          {indicator("R")}
+          <mesh geometry={g.plates} material={m.plate} />
         </>
       )}
-      {lite &&
-        [1.3, -1.3].map((z) => (
-          <mesh key={z} material={m.tyre} position={[0, 0.33, z]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.33, 0.33, 1.84, 14]} />
-          </mesh>
-        ))}
+      {player ? (
+        WHEELS.map(([x, z], i) => (
+          <group
+            key={i}
+            position={[x, 0.34, z]}
+            ref={(wheel) => {
+              if (wheel && parts?.current && i < 2 && !parts.current.frontWheels.includes(wheel)) parts.current.frontWheels.push(wheel);
+            }}
+          >
+            <mesh geometry={g.tyre} material={m.tyre} castShadow />
+            <mesh geometry={g.rim} material={m.rim} />
+          </group>
+        ))
+      ) : (
+        <>
+          <mesh geometry={g.allTyres} material={m.tyre} castShadow />
+          <mesh geometry={g.allRims} material={m.rim} />
+        </>
+      )}
       {signMat && (
-        <mesh material={signMat} position={[0, 1.58, -0.25]}>
-          <boxGeometry args={[0.95, 0.24, 0.3]} />
-        </mesh>
+        <group position={[0, 1.63, -0.28]}>
+          <mesh material={m.trim} position={[0, -0.1, 0]}>
+            <boxGeometry args={[0.65, 0.12, 0.22]} />
+          </mesh>
+          <mesh material={signMat}>
+            <boxGeometry args={[1.0, 0.25, 0.3]} />
+          </mesh>
+        </group>
       )}
     </group>
   );

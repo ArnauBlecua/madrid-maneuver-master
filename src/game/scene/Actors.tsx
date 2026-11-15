@@ -8,6 +8,7 @@ import { CarModel, emptyParts, type CarParts } from "./CarModel";
 import { Cockpit } from "./Cockpit";
 import { feel } from "./feel";
 import { BusModel, MotoModel } from "./VehicleModels";
+import { blobShadowTex } from "./textures";
 
 const BLINK = 0.75; // s per on/off cycle
 
@@ -19,6 +20,10 @@ export function PlayerCar({ game }: { game: Game }) {
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const parts = useRef<CarParts>(emptyParts());
+  const contactShadow = useMemo(
+    () => new THREE.MeshBasicMaterial({ map: blobShadowTex(), transparent: true, opacity: 0.52, depthWrite: false, toneMapped: false }),
+    [],
+  );
   useFrame(() => {
     const g = group.current;
     if (!g) return;
@@ -44,6 +49,9 @@ export function PlayerCar({ game }: { game: Game }) {
   });
   return (
     <group ref={group}>
+      <mesh material={contactShadow} position={[0, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <planeGeometry args={[2.55, 5.25]} />
+      </mesh>
       <group ref={body}>
         <CarModel color="#f4f4f2" player parts={parts} />
       </group>

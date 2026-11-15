@@ -35,13 +35,13 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, base: [number,
 /** Worn urban asphalt (512 px ≈ 8 m): aggregate grain, darker repair patches, sealed cracks, oil traces. */
 export function asphaltTex() {
   return canvasTex("asphalt2", 512, 512, (g) => {
-    noise(g, 512, 512, [84, 86, 90], 30, 7);
+    noise(g, 512, 512, [64, 66, 69], 24, 7);
     let s = 11;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     // light aggregate stones
-    for (let i = 0; i < 2600; i++) {
-      const v = 120 + rnd() * 70;
-      g.fillStyle = `rgba(${v},${v},${v - 4},${0.35 + rnd() * 0.4})`;
+    for (let i = 0; i < 2200; i++) {
+      const v = 100 + rnd() * 60;
+      g.fillStyle = `rgba(${v},${v},${v - 4},${0.22 + rnd() * 0.34})`;
       g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 1.6, 1 + rnd() * 1.6);
     }
     // broad tone variation (wear in the wheel tracks vs. fresher strips)
@@ -55,18 +55,18 @@ export function asphaltTex() {
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
     // rectangular repair patches with sealed edges
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 1; i++) {
       const x = rnd() * 440, y = rnd() * 440, w = 40 + rnd() * 70, h = 30 + rnd() * 60;
-      g.fillStyle = "rgba(40,42,46,0.55)";
+      g.fillStyle = "rgba(35,37,40,0.34)";
       g.fillRect(x, y, w, h);
-      g.strokeStyle = "rgba(18,18,20,0.7)";
+      g.strokeStyle = "rgba(18,18,20,0.42)";
       g.lineWidth = 2;
       g.strokeRect(x, y, w, h);
     }
     // sealed cracks (black tar lines)
-    g.strokeStyle = "rgba(14,14,16,0.75)";
-    for (let i = 0; i < 9; i++) {
-      g.lineWidth = 1 + rnd() * 1.5;
+    g.strokeStyle = "rgba(14,14,16,0.5)";
+    for (let i = 0; i < 3; i++) {
+      g.lineWidth = 0.7 + rnd() * 0.9;
       g.beginPath();
       let x = rnd() * 512, y = rnd() * 512;
       g.moveTo(x, y);
@@ -78,8 +78,8 @@ export function asphaltTex() {
       g.stroke();
     }
     // oil drips along the lane centre
-    for (let i = 0; i < 10; i++) {
-      g.fillStyle = `rgba(10,10,12,${0.12 + rnd() * 0.15})`;
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = `rgba(10,10,12,${0.1 + rnd() * 0.12})`;
       g.beginPath();
       g.ellipse(rnd() * 512, rnd() * 512, 4 + rnd() * 9, 3 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
       g.fill();
@@ -87,9 +87,9 @@ export function asphaltTex() {
   }, true);
 }
 
-/** Grey-scale grain for asphalt bump detail. */
+/** Grey-scale grain for asphalt bump detail. Data maps must stay linear. */
 export function asphaltBumpTex() {
-  return canvasTex("asphaltBump", 256, 256, (g) => {
+  const t = canvasTex("asphaltBump", 256, 256, (g) => {
     noise(g, 256, 256, [128, 128, 128], 120, 23);
     let s = 5;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -100,6 +100,55 @@ export function asphaltBumpTex() {
       g.fill();
     }
   }, true);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+/** Polished wheel tracks and rough repairs break up the asphalt's specular response. */
+export function asphaltRoughnessTex() {
+  const t = canvasTex("asphaltRoughness", 256, 256, (g) => {
+    noise(g, 256, 256, [224, 224, 224], 35, 43);
+    let s = 19;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 9; i++) {
+      const x = rnd() * 256, y = rnd() * 256, r = 25 + rnd() * 65;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(105,105,105,0.38)");
+      gr.addColorStop(1, "rgba(105,105,105,0)");
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }, true);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+/** Slightly chalky road paint with lost chips at the edges and in the centre. */
+export function roadPaintTex() {
+  return canvasTex("road-paint", 128, 128, (g) => {
+    g.fillStyle = "#f3f1e8";
+    g.fillRect(0, 0, 128, 128);
+    let s = 71;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 420; i++) {
+      const a = 0.08 + rnd() * 0.3;
+      g.fillStyle = `rgba(50,53,55,${a})`;
+      g.fillRect(rnd() * 128, rnd() * 128, 0.5 + rnd() * 2, 0.5 + rnd() * 2.5);
+    }
+  });
+}
+
+/** Soft contact shadow used below the hero car, including when realtime shadows are off. */
+export function blobShadowTex() {
+  return canvasTex("blob-shadow", 128, 128, (g) => {
+    g.clearRect(0, 0, 128, 128);
+    const gr = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+    gr.addColorStop(0, "rgba(0,0,0,0.72)");
+    gr.addColorStop(0.58, "rgba(0,0,0,0.42)");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 128);
+  });
 }
 
 export function sidewalkTex() {

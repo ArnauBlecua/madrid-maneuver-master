@@ -5,7 +5,7 @@ import { santCugatNetwork } from "../sim/maps";
 import { BAY, NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
 import { facadePair, shopPair, housePair, officePair } from "./textures";
-import { asphaltBumpTex, asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
+import { asphaltBumpTex, asphaltRoughnessTex, asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadPaintTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
 import { Flat, GROUND_STENCIL } from "./geom";
 import { Structures } from "./Structures";
@@ -74,12 +74,15 @@ function Surfaces({ net, detail }: { net: RoadNetwork; detail: boolean }) {
     () =>
       new THREE.MeshStandardMaterial({
         map: worldTex(asphaltTex, 8),
-        roughness: 0.9,
-        ...(detail ? { bumpMap: worldTex(asphaltBumpTex, 1.5), bumpScale: 0.6 } : {}),
+        roughnessMap: worldTex(asphaltRoughnessTex, 8),
+        roughness: 0.96,
+        metalness: 0.025,
+        envMapIntensity: 0.45,
+        ...(detail ? { bumpMap: worldTex(asphaltBumpTex, 1.5), bumpScale: 0.055 } : {}),
       }),
     [detail],
   );
-  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9cfbd", roughness: 0.85, ...GROUND_STENCIL }), []);
+  const stone = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(sidewalkTex, 2.4), color: "#e2ddd3", roughness: 0.88, ...GROUND_STENCIL }), []);
   const grass = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(grassTex, 6), roughness: 1, ...GROUND_STENCIL }), []);
   const lotMat = useMemo(() => new THREE.MeshStandardMaterial({ map: worldTex(asphaltTex, 8), color: "#c9c6c0", roughness: 0.95, ...GROUND_STENCIL }), []);
   return (
@@ -179,7 +182,7 @@ function NetMarkings({ net }: { net: RoadNetwork }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const { rects, texts } = useMemo(() => buildNetMarkings(net), [net]);
   const geo = useMemo(() => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#f2f2ee", roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: roadPaintTex(), color: "#eeeee7", roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }), []);
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;

@@ -1,8 +1,8 @@
 import "./r3fDevPatch";
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, Sky as PhysSky, SoftShadows } from "@react-three/drei";
-import { EffectComposer, N8AO, Bloom, SMAA, Vignette, ToneMapping } from "@react-three/postprocessing";
+import { Environment, Lightformer, Sky as PhysSky } from "@react-three/drei";
+import { EffectComposer, N8AO, Bloom, SMAA, Vignette, ToneMapping, BrightnessContrast, HueSaturation } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import type { Game } from "../sim/game";
@@ -162,11 +162,11 @@ function CameraRig({ game }: { game: Game }) {
       look.pitch -= look.pitch * k;
     }
     const oy = c.yaw + look.yaw;
-    const dist = 7.5 * Math.cos(look.pitch);
+    const dist = 7.0 * Math.cos(look.pitch);
     const orbiting = look.dragging || Math.abs(look.yaw) > 0.02;
     // the chase camera stays above the road height behind the car (bridges, tunnels)
     const behindY = game.carY - Math.sin(Math.atan(game.carGrade)) * dist;
-    tmp.set(c.x - Math.sin(oy) * dist, behindY + 3.4 + 7.5 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
+    tmp.set(c.x - Math.sin(oy) * dist, behindY + 2.65 + 7.0 * Math.sin(look.pitch), c.z - Math.cos(oy) * dist);
     // inside a tunnel (the car's or the camera's spot) the camera stays under the ceiling
     const ceil = game.map.ceilingAt;
     if (ceil) {
@@ -182,12 +182,12 @@ function CameraRig({ game }: { game: Game }) {
     else look3.set(c.x + sy * 4, 1.1 + game.carY + game.carGrade * 4, c.z + cy * 4);
     lookAt.current.lerp(look3, snap || jump ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
-    if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
+    if (camera.fov !== 58) { camera.fov = 58; camera.updateProjectionMatrix(); }
   });
   return null;
 }
 
-function Sun({ game, mapSize, shadows }: { game: Game; mapSize: number; shadows: boolean }) {
+function Sun({ game, mapSize, shadows, soft }: { game: Game; mapSize: number; shadows: boolean; soft: boolean }) {
   const light = useRef<THREE.DirectionalLight>(null);
   useFrame(() => {
     const l = light.current;
@@ -202,7 +202,7 @@ function Sun({ game, mapSize, shadows }: { game: Game; mapSize: number; shadows:
     <directionalLight
       ref={light}
       color="#fff1d6"
-      intensity={2.2}
+      intensity={1.8}
       castShadow={shadows}
       shadow-mapSize={[mapSize, mapSize]}
       shadow-camera-left={-70}
@@ -211,7 +211,9 @@ function Sun({ game, mapSize, shadows }: { game: Game; mapSize: number; shadows:
       shadow-camera-bottom={-70}
       shadow-camera-near={10}
       shadow-camera-far={260}
-      shadow-bias={-0.0004}
+      shadow-bias={-0.00025}
+      shadow-normalBias={0.035}
+      shadow-radius={soft ? 3 : 1}
     />
   );
 }
@@ -264,18 +266,17 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         last.current = null;
       }}
     >
-      <Canvas key={quality} shadows={q.shadows} dpr={q.dpr} camera={{ fov: 50, near: 0.1, far: q.viewDistance + 400, position: [150, 75, 0] }} gl={{ antialias: false, stencil: true, toneMapping: THREE.NoToneMapping }}>
+      <Canvas key={quality} shadows={q.shadows ? "percentage" : false} dpr={q.dpr} camera={{ fov: 50, near: 0.1, far: q.viewDistance + 400, position: [150, 75, 0] }} gl={{ antialias: false, stencil: true, toneMapping: THREE.NoToneMapping }}>
         <Stepper game={game} />
         <VehicleFeel game={game} />
         <AudioRig game={game} />
-        <PhysSky distance={1000} sunPosition={[60, 40, 35]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />
-        {q.softShadows && <SoftShadows size={18} samples={8} focus={0.6} />}
-        <color attach="background" args={["#9cc6ea"]} />
-        <fog attach="fog" args={["#cfdbe4", q.viewDistance * 0.2, q.viewDistance]} />
-        <hemisphereLight args={["#dcebff", "#a48d6c", 0.6]} />
-        <Sun game={game} mapSize={q.shadowMapSize} shadows={q.shadows} />
+        <PhysSky distance={1000} sunPosition={[60, 55, 35]} turbidity={3.4} rayleigh={2.1} mieCoefficient={0.0025} mieDirectionalG={0.8} />
+        <color attach="background" args={["#79a9d2"]} />
+        <fog attach="fog" args={["#b8ccdb", q.viewDistance * 0.24, q.viewDistance]} />
+        <hemisphereLight args={["#c9ddff", "#8b765b", 0.55]} />
+        <Sun game={game} mapSize={q.shadowMapSize} shadows={q.shadows} soft={q.softShadows} />
         <Environment resolution={64}>
-          <Lightformer intensity={2} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
+          <Lightformer intensity={1.6} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
           <Lightformer intensity={1.2} color="#ffe2b8" position={[-6, 2, -2]} rotation-y={Math.PI / 2} scale={[20, 2, 1]} />
           <Lightformer intensity={0.8} color="#bcd6ff" position={[6, 2, 2]} rotation-y={-Math.PI / 2} scale={[20, 2, 1]} />
         </Environment>
@@ -291,10 +292,12 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         <CameraRig game={game} />
         <EffectComposer multisampling={0} enableNormalPass={false}>
           {q.ambientOcclusion ? <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" /> : <></>}
-          {q.bloom ? <Bloom luminanceThreshold={1.05} intensity={0.25} mipmapBlur /> : <></>}
+          {q.bloom ? <Bloom luminanceThreshold={1.15} intensity={0.2} mipmapBlur /> : <></>}
+          <BrightnessContrast brightness={-0.01} contrast={0.09} />
+          <HueSaturation saturation={0.035} />
           <ToneMapping mode={ToneMappingMode.AGX} />
           <SMAA />
-          <Vignette offset={0.3} darkness={0.35} />
+          <Vignette offset={0.32} darkness={0.28} />
         </EffectComposer>
         <ReadySignal target={wrap} />
       </Canvas>
