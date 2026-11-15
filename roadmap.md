@@ -49,4 +49,4 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] F5a Barcelona Eixample + Gràcia (practice and free driving)
 - [x] F5b Madrid neighbourhood (Retiro/Salamanca) done; Valencia and exams outside Sant Cugat pending
 - [x] Piscinas exteriores registradas en OSM junto a las casas, con contornos reales en las tres ciudades
-- [ ] Acabado cinematográfico: carrocerías perfiladas, pintura y cristales PBR, llantas y luces detalladas, asfalto/pintura desgastados, vegetación y contraste mejorados
+- [x] Acabado cinematográfico: carrocerías perfiladas, pintura y cristales PBR, llantas y luces detalladas, asfalto/pintura desgastados, vegetación y contraste mejorados
