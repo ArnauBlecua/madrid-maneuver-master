@@ -272,7 +272,7 @@ export const AI = {
   /** Vertical distance beyond which another road user is on a different level (bridge / tunnel). */
   LEVEL: 3,
   /** Lane-change tuning: lane width, sideways speed (m/s), minimum seconds before moving back right. */
-  LANE: 3.4,
+  LANE: 3.9,
   LAT_SPEED: 1.3,
   LANE_HOLD: 4,
 };
@@ -461,7 +461,7 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     }
     if (f > 10 + extra || Math.abs(lat) > 6) continue;
     if (isPlayer) {
-      if (Math.abs(lat) < 3.4) target = Math.min(target, Math.max(0, (f - 4.5 - extra) * 0.8));
+      if (Math.abs(lat) < 3.9) target = Math.min(target, Math.max(0, (f - 4.5 - extra) * 0.8));
       continue;
     }
     if (hd < -0.6) continue; // oncoming traffic in the other lane

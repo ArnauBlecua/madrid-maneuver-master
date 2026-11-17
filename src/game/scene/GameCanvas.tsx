@@ -153,7 +153,7 @@ function CameraRig({ game }: { game: Game }) {
       camera.position.y += Math.sin(game.t * 37) * vib + Math.sin(game.t * 23.3) * vib * 0.6 - feel.pitch * 0.25;
       camera.lookAt(lookPt);
       camera.rotateZ(-feel.roll * 0.5);
-      if (camera.fov !== 66) { camera.fov = 66; camera.updateProjectionMatrix(); }
+      setSpeedFov(camera, 66, c.speed, 9);
       return;
     }
     // third person: drag orbits the camera around the car, springs back on release
@@ -183,7 +183,7 @@ function CameraRig({ game }: { game: Game }) {
     else look3.set(c.x + sy * 4, 1.1 + game.carY + game.carGrade * 4, c.z + cy * 4);
     lookAt.current.lerp(look3, snap || jump ? 1 : 1 - Math.exp(-8 * dt));
     camera.lookAt(lookAt.current);
-    if (camera.fov !== 58) { camera.fov = 58; camera.updateProjectionMatrix(); }
+    setSpeedFov(camera, 58, c.speed, 14);
   });
   return null;
 }
@@ -305,4 +305,12 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
       </Canvas>
     </div>
   );
+}
+
+/** Sense of speed: the view widens as the car goes faster (most of it already by town speeds). */
+function setSpeedFov(camera: THREE.Camera, base: number, speed: number, extra: number) {
+  const cam = camera as THREE.PerspectiveCamera;
+  const want = base + extra * Math.min(1, Math.sqrt(Math.abs(speed) / 40));
+  const next = cam.fov + (want - cam.fov) * 0.08;
+  if (Math.abs(next - cam.fov) > 0.01) { cam.fov = next; cam.updateProjectionMatrix(); }
 }

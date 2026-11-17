@@ -204,7 +204,7 @@ export function pointInPolygon(pts: Vec2[], x: number, z: number): boolean {
 export const NET = {
   CELL: 16,
   SIDEWALK: 3,
-  LANE_W: 1.7, // half-width per lane
+  LANE_W: 1.95, // half-width per lane
   EDGE_MARGIN: 0.6,
   LINE_BACK: 7, // stop line distance before a signalled junction node
   CORNER_INSET: 0.5, // junction disc radius = junction radius - inset (rounded kerbs)
@@ -810,7 +810,7 @@ export class RoadNetwork {
     if (r.roundabout || this.junctionAt(x, z, 14, y)) return 0;
     // two-way AI lane lines run near the centre line, so only one-way carriageways (avenues, motorways) qualify
     if (!r.oneway || r.lanes < 2) return 0;
-    return Math.min(3.4, (r.lanes - 1) * 2 * NET.LANE_W);
+    return Math.min(2 * NET.LANE_W, (r.lanes - 1) * 2 * NET.LANE_W);
   }
 
   speedLimitAt(x: number, z: number, y?: number): number {

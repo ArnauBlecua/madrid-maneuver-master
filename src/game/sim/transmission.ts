@@ -14,7 +14,7 @@ export const GEARBOX = {
   REVERSE_RATIO: 3.4,
   FINAL_DRIVE: 3.9,
   WHEEL_RADIUS: 0.31,
-  TORQUE_TO_ACCEL: 1.0, // m/s² per unit engine torque per unit gear ratio
+  TORQUE_TO_ACCEL: 1.3, // m/s² per unit engine torque per unit gear ratio
   CLUTCH_PRESS_RATE: 10, // pedal travel per second while Shift is held
   CLUTCH_RELEASE_RATE: 2.2, // pedal travel per second after Shift is released
   BITE_START: 0.75, // pedal position where the clutch starts to grab

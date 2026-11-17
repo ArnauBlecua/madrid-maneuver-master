@@ -1,13 +1,13 @@
 // Arcade bicycle-model car. Positive steer turns left (yaw increases).
 
 export const CAR = {
-  ACCEL: 3.4, // m/s² at low speed
+  ACCEL: 4.3, // m/s² at low speed
   BRAKE: 8.5, // m/s² service brake
   REVERSE_ACCEL: 2.2,
   MAX_REVERSE: 5, // m/s
-  MAX_SPEED: 38, // m/s
+  MAX_SPEED: 52, // m/s (~187 km/h)
   ROLL: 0.3, // rolling resistance m/s²
-  AIR: 0.0011, // aero drag coefficient (× v²)
+  AIR: 0.0007, // aero drag coefficient (× v²)
   COAST: 0.5, // engine braking when no pedal is pressed
   HANDBRAKE: 9,
   WHEELBASE: 2.6,
