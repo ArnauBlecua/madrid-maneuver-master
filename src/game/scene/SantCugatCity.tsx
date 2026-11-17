@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { santCugatNetwork } from "../sim/maps";
 import { BAY, NET, RoadNetwork } from "../sim/maps/network";
 import { CROSSING_HALF, mulberry32, type SignDef, type Vec2 } from "../sim/world";
+import { ShopSigns, shopBuildings } from "./Shops";
 import { facadePair, shopPair, housePair, officePair } from "./textures";
 import { asphaltBumpTex, asphaltRoughnessTex, asphaltTex, facadeTex, grassTex, houseTex, industrialTex, officeTex, roadPaintTex, roadTextTex, roofTex, shopTex, sidewalkTex, tileRoofTex } from "./textures";
 import { Signs, Trees, repeated } from "./City";
@@ -225,6 +226,7 @@ const HOUSES = ["#f4ede0", "#efe2c6", "#f6f1e7", "#e9d3b4", "#f1e6d0"];
 
 function NetBuildings({ net }: { net: RoadNetwork }) {
   const geo = useMemo(() => {
+    const withShop = shopBuildings(net); // a mapped shop always gets a shop-front ground floor
     const S = Array.from({ length: 7 }, () => ({ pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[] }));
     const c = new THREE.Color();
     const white = new THREE.Color("#ffffff");
@@ -267,7 +269,7 @@ function NetBuildings({ net }: { net: RoadNetwork }) {
       else c.set(FACADES[Math.floor(rnd * FACADES.length)]!);
       roofC.setHSL(0.08, 0.06, 0.55 + hash(bi * 13) * 0.2);
       shop.set(hash(bi * 5 + 1) > 0.5 ? "#e8e4dc" : "#c9c2b6");
-      const shopFloor = !house && (use === "c" || (use === "r" && floors >= 3 && hash(bi * 3) > 0.35));
+      const shopFloor = (!house && (use === "c" || (use === "r" && floors >= 3 && hash(bi * 3) > 0.35))) || withShop.has(bi);
       const flat = !house && b.k !== "church";
       const parapet = flat ? (use === "i" ? 0.6 : 1.0) : 0;
       const outSign = area > 0 ? 1 : -1;
@@ -514,6 +516,7 @@ export function SantCugatCity({ detail = true, network }: { detail?: boolean; ne
       {stage >= 1 && <Structures net={net} />}
       {stage >= 2 && <Trees points={trees} />}
       {stage >= 2 && <Signs list={signs} />}
+      {stage >= 2 && <ShopSigns net={net} />}
       {stage >= 3 && <Lamps net={net} />}
       {stage >= 3 && <Barriers net={net} />}
       {stage >= 3 && <BusStops net={net} />}
