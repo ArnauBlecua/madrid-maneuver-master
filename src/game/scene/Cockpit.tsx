@@ -100,7 +100,7 @@ interface MirrorDef {
 }
 
 const MIRRORS: MirrorDef[] = [
-  { eye: [0, 1.3, -0.3], aim: [0, 1.15, -20], fov: 22, aspect: 3.4 }, // interior rear-view
+  { eye: [0, 1.3, -0.3], aim: [0, 1.1, -20], fov: 26, aspect: 3.4 }, // interior rear-view
   { eye: [1.0, 1.02, 0.7], aim: [3.2, 0.9, -20], fov: 30, aspect: 1.6 }, // left (driver) wing
   { eye: [-1.0, 1.02, 0.7], aim: [-3.2, 0.9, -20], fov: 30, aspect: 1.6 }, // right wing
 ];
@@ -115,12 +115,12 @@ export function Cockpit({ game }: { game: Game }) {
   const frame = useRef(0);
   const lastDraw = useRef(-1);
 
-  const fboRear = useFBO(384, 112, { samples: 0 });
-  const fboL = useFBO(192, 120, { samples: 0 });
-  const fboR = useFBO(192, 120, { samples: 0 });
+  const fboRear = useFBO(512, 150, { samples: 0 });
+  const fboL = useFBO(256, 160, { samples: 0 });
+  const fboR = useFBO(256, 160, { samples: 0 });
   const fbos = [fboRear, fboL, fboR];
 
-  const cams = useMemo(() => MIRRORS.map((m) => new THREE.PerspectiveCamera(m.fov, m.aspect, 0.3, 300)), []);
+  const cams = useMemo(() => MIRRORS.map((m, i) => new THREE.PerspectiveCamera(m.fov, m.aspect, i === 0 ? 2.3 : 0.3, 300)), []);
 
   const cluster = useMemo(() => {
     const canvas = document.createElement("canvas");
@@ -133,6 +133,8 @@ export function Cockpit({ game }: { game: Game }) {
 
   const m = useMemo(
     () => ({
+      skin: new THREE.MeshStandardMaterial({ color: "#c99a7a", roughness: 0.7 }),
+      sleeve: new THREE.MeshStandardMaterial({ color: "#2b3a55", roughness: 0.9 }),
       dash: new THREE.MeshStandardMaterial({ color: "#23262b", roughness: 0.85 }),
       dashTop: new THREE.MeshStandardMaterial({ color: "#1a1c20", roughness: 0.95 }),
       trim: new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.6 }),
@@ -141,8 +143,8 @@ export function Cockpit({ game }: { game: Game }) {
       chrome: new THREE.MeshStandardMaterial({ color: "#9ba1a8", roughness: 0.3, metalness: 0.8 }),
       cluster: new THREE.MeshBasicMaterial({ map: cluster.tex, toneMapped: false }),
       mirrors: fbos.map((f) => new THREE.MeshBasicMaterial({ map: f.texture, toneMapped: false })),
-      geoRear: mirrorGeometry(0.27, 0.08),
-      geoSide: mirrorGeometry(0.17, 0.11),
+      geoRear: mirrorGeometry(0.32, 0.095),
+      geoSide: mirrorGeometry(0.2, 0.13),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cluster.tex, fboRear.texture, fboL.texture, fboR.texture],
@@ -170,7 +172,7 @@ export function Cockpit({ game }: { game: Game }) {
     const cam = cams[i]!;
     const sy = Math.sin(c.yaw);
     const cy = Math.cos(c.yaw);
-    const toWorld = (v: THREE.Vector3, p: [number, number, number]) => v.set(c.x + cy * p[0] + sy * p[2], p[1], c.z - sy * p[0] + cy * p[2]);
+    const toWorld = (v: THREE.Vector3, p: [number, number, number]) => v.set(c.x + cy * p[0] + sy * p[2], p[1] + game.carY, c.z - sy * p[0] + cy * p[2]);
     cam.position.copy(toWorld(tmpA, def.eye));
     cam.lookAt(toWorld(tmpB, def.aim));
     cam.updateMatrixWorld();
@@ -228,6 +230,23 @@ export function Cockpit({ game }: { game: Game }) {
         <mesh material={m.dash} position={[0, 0, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.06, 0.06, 0.03, 18]} />
         </mesh>
+        {/* driver's hands at "a quarter to three", gripping the rim (they turn with the wheel) */}
+        {[1, -1].map((sd) => (
+          <group key={sd} position={[sd * 0.15, 0.085, -0.025]} rotation={[0, 0, sd * -0.6]}>
+            <mesh material={m.skin} scale={[0.9, 1.25, 0.8]}>
+              <sphereGeometry args={[0.04, 12, 10]} />
+            </mesh>
+            <mesh material={m.skin} position={[-sd * 0.03, 0.015, 0.02]} rotation={[0, 0, sd * 1.2]}>
+              <capsuleGeometry args={[0.011, 0.035, 4, 8]} />
+            </mesh>
+            <mesh material={m.skin} position={[sd * 0.02, -0.03, -0.035]} rotation={[0.9, 0, 0]}>
+              <cylinderGeometry args={[0.028, 0.032, 0.08, 10]} />
+            </mesh>
+            <mesh material={m.sleeve} position={[sd * 0.035, -0.07, -0.16]} rotation={[1.05, 0, sd * 0.25]}>
+              <cylinderGeometry args={[0.045, 0.05, 0.2, 10]} />
+            </mesh>
+          </group>
+        ))}
       </group>
       {/* doors and window sills */}
       {[0.86, -0.86].map((x) => (
@@ -243,11 +262,11 @@ export function Cockpit({ game }: { game: Game }) {
         <boxGeometry args={[1.6, 0.05, 0.08]} />
       </mesh>
       {/* rear-view mirror */}
-      <mesh material={m.trim} position={[0, 1.39, 0.5]}>
+      <mesh material={m.trim} position={[0, 1.41, 0.5]}>
         <boxGeometry args={[0.03, 0.06, 0.03]} />
       </mesh>
-      <mesh material={m.trim} position={[0, 1.34, 0.5]}>
-        <boxGeometry args={[0.3, 0.1, 0.035]} />
+      <mesh material={m.trim} position={[0, 1.36, 0.5]} rotation-y={-0.25}>
+        <boxGeometry args={[0.335, 0.105, 0.03]} />
       </mesh>
       <mesh
         ref={(o) => {
@@ -255,7 +274,7 @@ export function Cockpit({ game }: { game: Game }) {
         }}
         geometry={m.geoRear}
         material={m.mirrors[0]!}
-        position={[0, 1.34, 0.48]}
+        position={[0, 1.36, 0.482]}
         rotation={[0, Math.PI - 0.25, 0]}
       />
       {/* wing mirrors */}
