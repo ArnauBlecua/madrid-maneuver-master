@@ -51,3 +51,5 @@ User brief: extend (never rebuild) the game in phases; finish one phase, report,
 - [x] Piscinas exteriores registradas en OSM junto a las casas, con contornos reales en las tres ciudades
 - [x] Acabado cinematográfico: carrocerías perfiladas, pintura y cristales PBR, llantas y luces detalladas, asfalto/pintura desgastados, vegetación y contraste mejorados
 - [x] Ferrocarril protegido: impedir circular por las vías, trenes circulando y mucho más tráfico en autopista
+- [x] Autopista: coches que se atravesaban en incorporaciones (separación y avance lento seguro)
+- [x] Rótulos reales de comercios (Mercadona, Telepizza, Domino's, bancos…) desde OpenStreetMap en las tres ciudades

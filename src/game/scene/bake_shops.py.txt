@@ -1,0 +1,55 @@
+import json, math
+out={}
+for c in ['santcugat','barcelona','madrid']:
+  d=json.load(open(f'/dev-server/src/game/sim/maps/{c}.json')); o=d['origin']
+  KX=math.cos(math.radians(o['lat']))*111320;KZ=110574
+  raw=json.load(open(f'raw_{c}.json'))['elements']
+  # bucket building edges
+  grid={}
+  for bi,b in enumerate(d['buildings']):
+    p=b['p']; n=len(p)//2
+    for i in range(n):
+      ax,az,bx,bz=p[2*i],p[2*i+1],p[2*((i+1)%n)],p[2*((i+1)%n)+1]
+      for gx in range(int(min(ax,bx)//20)-1,int(max(ax,bx)//20)+2):
+        for gz in range(int(min(az,bz)//20)-1,int(max(az,bz)//20)+2):
+          grid.setdefault((gx,gz),[]).append((bi,ax,az,bx,bz))
+  def inside(p,x,z):
+    n=len(p)//2;r=False;j=n-1
+    for i in range(n):
+      xi,zi,xj,zj=p[2*i],p[2*i+1],p[2*j],p[2*j+1]
+      if (zi>z)!=(zj>z) and x<(xj-xi)*(z-zi)/(zj-zi+1e-12)+xi: r=not r
+      j=i
+    return r
+  pois=[];used={}
+  for e in raw:
+    t=e.get('tags',{}); lat=e.get('lat') or e.get('center',{}).get('lat'); lon=e.get('lon') or e.get('center',{}).get('lon')
+    if lat is None or not t.get('name'): continue
+    if t.get('level') not in (None,'0','0;1'): continue
+    cat=t.get('shop') or t.get('amenity') or t.get('tourism')
+    if cat in ('vacant','yes') : continue
+    x=(lon-o['lon'])*KX; z=-(lat-o['lat'])*KZ
+    best=None
+    for (bi,ax,az,bx,bz) in grid.get((int(x//20),int(z//20)),[]):
+      dx,dz=bx-ax,bz-az; L=math.hypot(dx,dz)
+      if L<2.5: continue
+      u=max(0,min(1,((x-ax)*dx+(z-az)*dz)/(L*L))); px,pz=ax+u*dx,az+u*dz
+      dd=math.hypot(px-x,pz-z)
+      if dd<18 and (best is None or dd<best[0]): best=(dd,bi,ax,az,bx,bz,u,L)
+    if not best: continue
+    dd,bi,ax,az,bx,bz,u,L=best
+    dx,dz=(bx-ax)/L,(bz-az)/L; nx,nz=dz,-dx
+    mx,mz=ax+dx*L*u,az+dz*L*u
+    if inside(d['buildings'][bi]['p'],mx+nx*0.5,mz+nz*0.5): nx,nz=-nx,-nz
+    name=t.get('brand') or t['name']
+    if len(name)>26: name=t['name'] if len(t['name'])<=26 else name[:26]
+    w=min(L*0.92, max(2.2, 0.5*len(name)+1.0), 9.0)
+    u=max(w/2/L,min(1-w/2/L,u)) if L>w else 0.5
+    mx,mz=ax+dx*L*u,az+dz*L*u
+    # avoid two signs in the same spot
+    k=(bi,round(u*L/3))
+    if k in used: continue
+    used[k]=1
+    pois.append([round(mx+nx*0.12,2),round(mz+nz*0.12,2),round(math.atan2(nx,nz),3),round(w,2),name,cat,1 if t.get('brand') else 0,bi])
+  out[c]={'origin':o,'pois':pois}
+  print(c,len(pois),sum(p[6] for p in pois))
+json.dump({'attribution':'© OpenStreetMap contributors (ODbL)','fields':'x,z,yaw(facing),width,name,category,isBrand,buildingIndex','cities':out},open('/dev-server/src/game/scene/shops.json','w'),ensure_ascii=False,separators=(',',':'))

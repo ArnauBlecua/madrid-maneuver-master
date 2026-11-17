@@ -1,0 +1,27 @@
+import json, math, urllib.request, urllib.parse, sys
+cities={}
+import os
+for c in sys.argv[1:]:
+  d=json.load(open(f'/dev-server/src/game/sim/maps/{c}.json'))
+  o=d['origin'];b=d['bounds']
+  KX=math.cos(math.radians(o['lat']))*111320;KZ=110574
+  lon0=o['lon']+b['x0']/KX; lon1=o['lon']+b['x1']/KX; lat1=o['lat']-b['z0']/KZ; lat0=o['lat']-b['z1']/KZ
+  q=f"""[out:json][timeout:120];(nwr["name"]["shop"]({lat0},{lon0},{lat1},{lon1});nwr["name"]["amenity"~"^(restaurant|fast_food|cafe|bar|pub|bank|pharmacy|fuel|ice_cream|cinema|post_office)$"]({lat0},{lon0},{lat1},{lon1});nwr["name"]["tourism"="hotel"]({lat0},{lon0},{lat1},{lon1}););out center tags;"""
+  data=None
+  for url in ['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter']:
+    try:
+      req=urllib.request.Request(url,data=urllib.parse.urlencode({'data':q}).encode(),headers={'User-Agent':'autoescuela3d/1.0'})
+      data=json.load(urllib.request.urlopen(req,timeout=150));break
+    except Exception as e: print(c,url,e,file=sys.stderr)
+  json.dump(data,open(f'raw_{c}.json','w'))
+  out=[]
+  for e in data['elements']:
+    t=e.get('tags',{}); lat=e.get('lat') or e.get('center',{}).get('lat'); lon=e.get('lon') or e.get('center',{}).get('lon')
+    if lat is None: continue
+    if t.get('level') and t['level'] not in ('0',): continue
+    name=t.get('brand') if t.get('brand') and len(t.get('brand'))<=len(t['name']) else t['name']
+    cat=t.get('shop') or t.get('amenity') or t.get('tourism')
+    out.append({'x':round((lon-o['lon'])*KX,1),'z':round(-(lat-o['lat'])*KZ,1),'n':name[:28],'c':cat,'b':1 if t.get('brand') else 0})
+  cities[c]={'origin':o,'pois':out}; print(c,len(out),file=sys.stderr)
+pass
+if 0: json.dump({'attribution':'© OpenStreetMap contributors (ODbL)','cities':cities},open('pois.json','w'),ensure_ascii=False,separators=(',',':'))
