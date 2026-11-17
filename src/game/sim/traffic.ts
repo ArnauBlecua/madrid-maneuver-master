@@ -279,6 +279,37 @@ export function makeAI(id: number, path: Path, s: number, color: string, pref: n
   };
 }
 
+/** Pull apart AI vehicles that ended up nose-to-tail overlapping in the same lane (dense merges):
+ * the trailing one drops back along its own path and matches the leader's speed. */
+export function separateAI(cars: AICar[]) {
+  const cell = new Map<number, AICar[]>();
+  const key = (x: number, z: number) => Math.floor(x / 10) * 100003 + Math.floor(z / 10);
+  for (const c of cars) {
+    const k = key(c.x, c.z);
+    const list = cell.get(k);
+    if (list) list.push(c);
+    else cell.set(k, [c]);
+  }
+  for (const a of cars) {
+    const cx = Math.floor(a.x / 10), cz = Math.floor(a.z / 10);
+    for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+      for (const b of cell.get((cx + ix) * 100003 + cz + iz) ?? []) {
+        if (b === a || Math.abs(b.y - a.y) > AI.LEVEL || Math.cos(b.yaw - a.yaw) < 0.7) continue;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const f = dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw); // b ahead of a
+        const lat = -dx * Math.cos(a.yaw) + dz * Math.sin(a.yaw);
+        const need = VEHICLE[a.kind].half + VEHICLE[b.kind].half + 0.6;
+        if (Math.abs(lat) > 1.6 || f < 0 || f >= need) continue;
+        if (f === 0 && a.id < b.id) continue; // exact tie: the higher id drops back
+        a.s = (a.s - (need - f) + a.path.length) % a.path.length;
+        a.speed = Math.min(a.speed, b.speed);
+        const p = samplePath(a.path, a.s);
+        a.x = p.x; a.z = p.z; a.y = p.y; a.yaw = p.yaw; a.grade = p.grade;
+      }
+    }
+  }
+}
+
 export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, dt: number, env: AIEnv = circuitAIEnv) {
   const L = car.path.length;
   const me = VEHICLE[car.kind];
@@ -358,12 +389,20 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     const extra = me.half + (o.half ?? 2.1) - 4.2;
     // two AI cars merging onto the same lane can end up nose to tail-overlapping: the lower id drives
     // on so they separate (otherwise each would wait for the other forever)
-    if (!isPlayer && o.ref && f < 3 && Math.abs(lat) < 2 && hd > 0.5 && car.id < o.ref.id) continue;
+    if (!isPlayer && o.ref && f < 3 && Math.abs(lat) < 2 && hd > 0.5 && car.id < o.ref.id) {
+      // only when truly side by side (each sees the other ahead); a car really behind waits instead,
+      // otherwise both drive on locked together, drawn through each other
+      const back = dx * Math.sin(o.yaw!) + dz * Math.cos(o.yaw!);
+      if (back < 0.5) continue;
+    }
     // the car in front in our own lane (or the player anywhere right ahead): keep the gap
     if (Math.abs(lat) < 2 && (isPlayer || hd > 0.5)) {
       // A dense merge can form a circular queue with no right-of-way conflict. After a few
       // seconds, let AI cars creep out of it too; the player is always respected.
-      if (myLimit >= 80 && !isPlayer && car.ignoreConflicts > 0 && f > 1.5) continue;
+      if (myLimit >= 80 && !isPlayer && car.ignoreConflicts > 0 && f > 6 + extra) {
+        target = Math.min(target, 3); // creep, never drive into the car ahead
+        continue;
+      }
       const v = Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9);
       if (v < target) {
         target = v;

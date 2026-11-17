@@ -16,7 +16,7 @@ import {
   type Junction,
   type Vec2,
 } from "./world";
-import { AI, VEHICLE, makeAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
+import { AI, VEHICLE, makeAI, separateAI, makePed, pedOnRoad, placePed, stepAI, stepPed, vehicleCircles, type AICar, type Ped, type RoadUser, type VehicleKind } from "./traffic";
 import { ELEV } from "./maps/elevation";
 import { getMap, type MapId, type WorldMap } from "./maps";
 import { WALKER, isJaywalking, makeWalkers, stepWalker, type Walker } from "./walkers";
@@ -605,6 +605,7 @@ export class Game {
     // pedestrians crossing mid-block: AI drivers brake for them like for an obstacle right ahead
     for (const w of this.walkers) if (isJaywalking(w)) users.push({ x: w.x, z: w.z, y: this.map.network?.heightAt(w.x, w.z) ?? 0, half: 0.4 });
     for (const a of this.ai) stepAI(a, users, this.peds, this.t, dt, this.map.aiEnv);
+    separateAI(this.ai);
     for (const p of this.peds) stepPed(p, player, this.ai, this.rng, dt);
     const net = this.map.network;
     if (net && this.walkers.length) {
