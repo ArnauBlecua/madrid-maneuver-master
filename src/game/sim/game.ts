@@ -201,7 +201,7 @@ export function cueReminder(cue: Cue): string {
 }
 
 /** Pavement pedestrians kept around the player on real-street maps. */
-export const WALKERS_NEAR = 45;
+export const WALKERS_NEAR = 120;
 
 const NO_HW: HardwareInput = { steer: 0, throttle: 0, brake: 0, clutch: false, handbrake: false };
 
@@ -914,11 +914,15 @@ export class Game {
     }
     const c = this.car;
     this.carY = hm(c.x, c.z, this.carY);
+    // sample under both axles (wheelbase ~2.6 m) and ease the pitch so ramp starts/ends roll in smoothly
     const fx = Math.sin(c.yaw) * 1.3;
     const fz = Math.cos(c.yaw) * 1.3;
     const hf = hm(c.x + fx, c.z + fz, this.carY);
     const hb = hm(c.x - fx, c.z - fz, this.carY);
-    this.carGrade = Math.max(-0.15, Math.min(0.15, (hf - hb) / 2.6));
+    const target = Math.max(-0.15, Math.min(0.15, (hf - hb) / 2.6));
+    this.carGrade += (target - this.carGrade) * 0.25;
+    // keep the body resting on both axles instead of the centre point only
+    this.carY = Math.max(this.carY, (hf + hb) / 2 - 0.02);
   }
 
   // ---------- rule checks ----------

@@ -97,8 +97,8 @@ export function shopBuildings(net: RoadNetwork) {
   return new Set(cityPois(net).map((p) => p[7]));
 }
 
-const NEAR = 170;
-const MAX_SIGNS = 90;
+const NEAR = 320;
+const MAX_SIGNS = 420;
 
 export function ShopSigns({ net }: { net: RoadNetwork }) {
   const pois = useMemo(() => cityPois(net), [net]);

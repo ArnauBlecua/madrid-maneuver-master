@@ -34,13 +34,13 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, base: [number,
 
 /** Worn urban asphalt (512 px ≈ 8 m): aggregate grain, darker repair patches, sealed cracks, oil traces. */
 export function asphaltTex() {
-  return canvasTex("asphalt2", 512, 512, (g) => {
-    noise(g, 512, 512, [64, 66, 69], 24, 7);
+  return canvasTex("asphalt3", 512, 512, (g) => {
+    noise(g, 512, 512, [62, 64, 67], 30, 7);
     let s = 11;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     // light aggregate stones
-    for (let i = 0; i < 2200; i++) {
-      const v = 100 + rnd() * 60;
+    for (let i = 0; i < 5200; i++) {
+      const v = 95 + rnd() * 60;
       g.fillStyle = `rgba(${v},${v},${v - 4},${0.22 + rnd() * 0.34})`;
       g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 1.6, 1 + rnd() * 1.6);
     }
@@ -151,14 +151,39 @@ export function blobShadowTex() {
   });
 }
 
+/** Spanish "panot" paving: 4 × 4 slabs with raised pips, slight tone variation per slab and grime in the joints. */
 export function sidewalkTex() {
-  return canvasTex("sidewalk", 256, 256, (g) => {
-    noise(g, 256, 256, [206, 196, 178], 18, 3);
-    g.strokeStyle = "rgba(120,105,85,0.45)";
-    g.lineWidth = 2;
-    for (let i = 0; i <= 256; i += 32) {
-      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
-      g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+  return canvasTex("sidewalk2", 512, 512, (g) => {
+    noise(g, 512, 512, [200, 192, 178], 16, 3);
+    let s = 29;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const T = 128;
+    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 4; tx++) {
+      const x0 = tx * T, y0 = ty * T;
+      const v = (rnd() - 0.5) * 26;
+      g.fillStyle = v > 0 ? `rgba(235,228,214,${v / 90})` : `rgba(90,80,66,${-v / 90})`;
+      g.fillRect(x0, y0, T, T);
+      // 4 × 4 pips of the classic tile
+      for (let py = 0; py < 4; py++) for (let px = 0; px < 4; px++) {
+        const cx = x0 + 16 + px * 32, cy = y0 + 16 + py * 32;
+        g.fillStyle = "rgba(255,250,240,0.28)";
+        g.beginPath(); g.arc(cx - 1, cy - 1, 9, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(70,62,52,0.22)";
+        g.beginPath(); g.arc(cx + 1.5, cy + 1.5, 9, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(205,197,183,0.9)";
+        g.beginPath(); g.arc(cx, cy, 8, 0, Math.PI * 2); g.fill();
+      }
+      // stains
+      if (rnd() < 0.35) {
+        g.fillStyle = `rgba(60,55,48,${0.06 + rnd() * 0.1})`;
+        g.beginPath(); g.ellipse(x0 + rnd() * T, y0 + rnd() * T, 8 + rnd() * 20, 6 + rnd() * 14, rnd() * 3, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.strokeStyle = "rgba(85,74,60,0.6)";
+    g.lineWidth = 2.5;
+    for (let i = 0; i <= 512; i += T) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
     }
   }, true);
 }

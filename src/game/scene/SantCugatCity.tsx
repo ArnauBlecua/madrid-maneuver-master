@@ -28,7 +28,7 @@ function Ground({ net }: { net: RoadNetwork }) {
   const b = net.raw.bounds;
   const w = b.x1 - b.x0 + 120;
   const d = b.z1 - b.z0 + 120;
-  const side = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(sidewalkTex(), w / 4, d / 4), roughness: 0.95, ...GROUND_STENCIL }), [w, d]);
+  const side = useMemo(() => new THREE.MeshStandardMaterial({ map: repeated(sidewalkTex(), w / 2, d / 2), roughness: 0.95, ...GROUND_STENCIL }), [w, d]);
   const far = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b7a27f", roughness: 1, ...GROUND_STENCIL }), []);
   return (
     <>
