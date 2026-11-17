@@ -802,6 +802,17 @@ export class RoadNetwork {
     return n.lat > 0 ? { x: s.tx, z: s.tz } : { x: -s.tx, z: -s.tz };
   }
 
+  /** Width of a same-direction lane left of a vehicle's lane line (0 on narrow roads, roundabouts, near junctions). */
+  passRoom(x: number, z: number, yaw: number, y?: number): number {
+    const n = this.nearest(x, z, y);
+    if (!n || n.d > n.seg.road.hw) return 0;
+    const r = n.seg.road;
+    if (r.roundabout || this.junctionAt(x, z, 14, y)) return 0;
+    // two-way AI lane lines run near the centre line, so only one-way carriageways (avenues, motorways) qualify
+    if (!r.oneway || r.lanes < 2) return 0;
+    return Math.min(3.4, (r.lanes - 1) * 2 * NET.LANE_W);
+  }
+
   speedLimitAt(x: number, z: number, y?: number): number {
     const n = this.nearest(x, z, y);
     return n && n.d < n.seg.road.hw + 12 ? n.seg.road.limit : 30;

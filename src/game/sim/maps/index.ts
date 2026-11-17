@@ -217,7 +217,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
       });
       return out;
     },
-    aiEnv: { limitAt: (x, z, y) => net.speedLimitAt(x, z, y), ringAt },
+    aiEnv: { limitAt: (x, z, y) => net.speedLimitAt(x, z, y), ringAt, passRoom: (x, z, yaw, y) => net.passRoom(x, z, yaw, y) },
     stopLines: net.stopLines,
     junctionAt: (x, z, y) => net.junctionAt(x, z, 0, y),
     examRoute: (variant = 0) => {

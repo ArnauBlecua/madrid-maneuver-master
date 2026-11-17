@@ -224,6 +224,10 @@ export interface AICar {
   /** Buses: seconds halted at a bus stop, and the stop already served. */
   busWait: number;
   busDone: number;
+  /** Lane change: current offset to the left of the path (m), goal offset, seconds in the overtaking lane. */
+  lat: number;
+  latGoal: number;
+  laneT: number;
 }
 
 /** Another road user an AI driver looks at. The player has no yaw: always treated as an obstacle. */
@@ -243,6 +247,8 @@ export interface RoadUser {
 export interface AIEnv {
   limitAt: (x: number, z: number, y?: number) => number;
   ringAt: (x: number, z: number, y?: number) => boolean;
+  /** Free width (m) of a same-direction lane to the left, away from junctions; 0 = no overtaking lane. */
+  passRoom?: (x: number, z: number, yaw: number, y?: number) => number;
 }
 
 export const circuitAIEnv: AIEnv = {
@@ -265,7 +271,21 @@ export const AI = {
   BUS_DWELL: 7,
   /** Vertical distance beyond which another road user is on a different level (bridge / tunnel). */
   LEVEL: 3,
+  /** Lane-change tuning: lane width, sideways speed (m/s), minimum seconds before moving back right. */
+  LANE: 3.4,
+  LAT_SPEED: 1.3,
+  LANE_HOLD: 4,
 };
+
+/** Puts an AI vehicle at distance s along its path, shifted `lat` metres to the left (lane change). */
+function placeAI(car: AICar, latVel = 0) {
+  const p = samplePath(car.path, car.s);
+  car.x = p.x + Math.cos(p.yaw) * car.lat;
+  car.z = p.z - Math.sin(p.yaw) * car.lat;
+  car.y = p.y;
+  car.grade = p.grade;
+  car.yaw = p.yaw + Math.atan2(latVel, Math.max(car.speed, 2));
+}
 
 function stopCurve(ds: number) {
   return ds < 0.6 ? 0 : Math.sqrt(2 * AI.STOP_DECEL * (ds - 0.6));
@@ -275,7 +295,7 @@ export function makeAI(id: number, path: Path, s: number, color: string, pref: n
   const p = samplePath(path, s);
   return {
     id, path, s, speed: 0, x: p.x, z: p.z, y: p.y, grade: p.grade, yaw: p.yaw, vx: 0, vz: 0, color, pref, braking: false,
-    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1, kind, busWait: 0, busDone: -1,
+    waitT: 0, ignoreConflicts: 0, signWait: 0, signDone: -1, kind, busWait: 0, busDone: -1, lat: 0, latGoal: 0, laneT: 0,
   };
 }
 
@@ -303,8 +323,7 @@ export function separateAI(cars: AICar[]) {
         if (f === 0 && a.id < b.id) continue; // exact tie: the higher id drops back
         a.s = (a.s - (need - f) + a.path.length) % a.path.length;
         a.speed = Math.min(a.speed, b.speed);
-        const p = samplePath(a.path, a.s);
-        a.x = p.x; a.z = p.z; a.y = p.y; a.yaw = p.yaw; a.grade = p.grade;
+        placeAI(a);
       }
     }
   }
@@ -374,6 +393,8 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
   const meRing = env.ringAt(car.x, car.z, car.y);
   car.ignoreConflicts = Math.max(0, car.ignoreConflicts - dt);
   let conflict = false;
+  const freeTarget = target;
+  let laneBlocked = false; // a slower vehicle ahead in our own lane holds us back
   // long vehicles look further and keep a gap measured bumper to bumper
   const look = AI.LOOK + me.half - 2.1 + 4;
   for (const o of others) {
@@ -404,6 +425,7 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
         continue;
       }
       const v = Math.max(0, (f - AI.FOLLOW_GAP - extra) * 0.9);
+      if (v < freeTarget * 0.8 && f < 30) laneBlocked = true;
       if (v < target) {
         target = v;
         if (myLimit >= 80 && !isPlayer && f > 1.5) conflict = true;
@@ -471,14 +493,48 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
   if (car.speed < target) car.speed = Math.min(target, car.speed + AI.ACCEL * me.accel * dt);
   else car.speed = Math.max(target, car.speed - AI.DECEL * dt);
   car.s = (car.s + car.speed * dt) % L;
-  const p = samplePath(car.path, car.s);
-  car.x = p.x;
-  car.z = p.z;
-  car.y = p.y;
-  car.grade = p.grade;
-  car.yaw = p.yaw;
-  car.vx = Math.sin(p.yaw) * car.speed;
-  car.vz = Math.cos(p.yaw) * car.speed;
+  const latVel = laneChange(car, others, laneBlocked, freeTarget, dt, env);
+  placeAI(car, latVel);
+  car.vx = Math.sin(car.yaw) * car.speed;
+  car.vz = Math.cos(car.yaw) * car.speed;
+}
+
+/** Is the lane `goal` metres left of the path free from `back` m behind to `front` m ahead? */
+function laneFree(car: AICar, others: RoadUser[], goal: number, back: number, front: number) {
+  const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
+  const want = -(goal - car.lat); // lateral position of that lane centre (> 0 right), relative to us
+  for (const o of others) {
+    if (o.ref === car || Math.abs(o.x - car.x) > 40 || Math.abs(o.z - car.z) > 40) continue;
+    if (Math.abs((o.y ?? 0) - car.y) > AI.LEVEL) continue;
+    if (o.yaw !== undefined && Math.cos(o.yaw - car.yaw) < 0.5) continue; // oncoming / crossing
+    const dx = o.x - car.x, dz = o.z - car.z;
+    const f = dx * sy + dz * cy;
+    const lat = -dx * cy + dz * sy;
+    if (Math.abs(lat - want) < 2.2 && f > -back && f < front) return false;
+  }
+  return true;
+}
+
+/** Overtaking on wide roads: pull into the free lane on the left behind a slower vehicle, move back
+ * right once the right lane is clear, and always before junctions / where the extra lane ends.
+ * Returns the sideways speed (m/s, + = left). */
+export function laneChange(car: AICar, others: RoadUser[], blocked: boolean, freeTarget: number, dt: number, env: AIEnv): number {
+  const room = env.passRoom ? env.passRoom(car.x - Math.cos(car.yaw) * car.lat, car.z + Math.sin(car.yaw) * car.lat, car.yaw, car.y) : 0;
+  if (room < 2.6) car.latGoal = 0;
+  else if (car.latGoal === 0) {
+    if (blocked && car.kind !== "bus" && freeTarget > 6 && car.lat < 0.3 && laneFree(car, others, Math.min(AI.LANE, room), 9, 22)) {
+      car.latGoal = Math.min(AI.LANE, room);
+      car.laneT = 0;
+    }
+  } else {
+    car.laneT += dt;
+    if (car.laneT > AI.LANE_HOLD && !blocked && laneFree(car, others, 0, 8, 16)) car.latGoal = 0;
+  }
+  const d = car.latGoal - car.lat;
+  if (Math.abs(d) < 1e-3) return 0;
+  const step = Math.sign(d) * Math.min(Math.abs(d), AI.LAT_SPEED * dt);
+  car.lat += step;
+  return dt > 0 ? step / dt : 0;
 }
 
 /** Collision circles along a vehicle (centre offset along its length, radius). */
