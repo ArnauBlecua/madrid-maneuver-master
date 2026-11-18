@@ -174,7 +174,16 @@ export function Cockpit({ game }: { game: Game }) {
     const cy = Math.cos(c.yaw);
     const toWorld = (v: THREE.Vector3, p: [number, number, number]) => v.set(c.x + cy * p[0] + sy * p[2], p[1] + game.carY, c.z - sy * p[0] + cy * p[2]);
     cam.position.copy(toWorld(tmpA, def.eye));
-    cam.lookAt(toWorld(tmpB, def.aim));
+    // mirrors pan towards the inside of the turn automatically with the steering
+    const pan = Math.max(-0.35, Math.min(0.35, c.steer * 0.9));
+    const dx = def.aim[0] - def.eye[0];
+    const dz = def.aim[2] - def.eye[2];
+    const aim: [number, number, number] = [
+      def.eye[0] + dx * Math.cos(pan) - dz * Math.sin(pan),
+      def.aim[1],
+      def.eye[2] + dx * Math.sin(pan) + dz * Math.cos(pan),
+    ];
+    cam.lookAt(toWorld(tmpB, aim));
     cam.updateMatrixWorld();
     const gl = state.gl;
     const prevAuto = gl.shadowMap.autoUpdate;

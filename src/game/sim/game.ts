@@ -917,8 +917,11 @@ export class Game {
     // sample under both axles (wheelbase ~2.6 m) and ease the pitch so ramp starts/ends roll in smoothly
     const fx = Math.sin(c.yaw) * 1.3;
     const fz = Math.cos(c.yaw) * 1.3;
-    const hf = hm(c.x + fx, c.z + fz, this.carY);
-    const hb = hm(c.x - fx, c.z - fz, this.carY);
+    let hf = hm(c.x + fx, c.z + fz, this.carY);
+    let hb = hm(c.x - fx, c.z - fz, this.carY);
+    // an axle sample that jumped to another level (bridge edge, tunnel mouth, road below) is ignored
+    if (Math.abs(hf - this.carY) > 0.6) hf = this.carY;
+    if (Math.abs(hb - this.carY) > 0.6) hb = this.carY;
     const target = Math.max(-0.15, Math.min(0.15, (hf - hb) / 2.6));
     this.carGrade += (target - this.carGrade) * 0.25;
     // keep the body resting on both axles instead of the centre point only
