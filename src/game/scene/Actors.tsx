@@ -41,7 +41,8 @@ export function PlayerCar({ game }: { game: Game }) {
     for (const w of p.frontWheels) w.rotation.y = c.steer;
     const fp = game.cameraMode === "first" && game.mode !== "menu";
     if (p.roof) p.roof.visible = !fp;
-    if (p.cabin) p.cabin.visible = !fp; // tinted glass shell would grey out the view from inside
+    if (p.cabin) p.cabin.visible = !fp;
+    if (p.shell) for (const o of p.shell) o.visible = !fp; // tinted glass shell would grey out the view from inside
     const on = blinkOn(game.t);
     for (const o of p.indL) o.visible = (game.indicator === "left" || game.hazard) && on;
     for (const o of p.indR) o.visible = (game.indicator === "right" || game.hazard) && on;

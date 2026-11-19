@@ -141,6 +141,9 @@ function build(net: RoadNetwork) {
 
       if (w.tunnel) {
         const o = hw + 0.4;
+        // shallow stretch near a portal (the ramp is still above the vault's cover): open the ground so the
+        // entrance reads as a trench instead of the flat ground hiding the road
+        if (Math.max(ha, hb) > -(ELEV.TUNNEL_CLEAR + 1.2)) mask.ribbon([a, b], o + 0.3, [0.06, 0.06], -(o + 0.4), o + 0.4);
         for (let k = 0; k < n; k++) {
           const u0 = (len * k) / n, u1 = (len * (k + 1)) / n;
           const y0 = hAt(u0), y1 = hAt(u1);

@@ -138,7 +138,7 @@ export function Cockpit({ game }: { game: Game }) {
       dash: new THREE.MeshStandardMaterial({ color: "#3a3d42", roughness: 0.75 }),
       dashTop: new THREE.MeshStandardMaterial({ color: "#1a1c20", roughness: 0.95 }),
       trim: new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.6 }),
-      liner: new THREE.MeshStandardMaterial({ color: "#8d8c86", roughness: 0.95, side: THREE.DoubleSide }),
+      liner: new THREE.MeshStandardMaterial({ color: "#b9b6ae", emissive: "#3a3936", roughness: 0.95, side: THREE.DoubleSide }),
       door: new THREE.MeshStandardMaterial({ color: "#4a4c50", roughness: 0.8 }),
       fabric: new THREE.MeshStandardMaterial({ color: "#2c3038", roughness: 1 }),
       fabricLight: new THREE.MeshStandardMaterial({ color: "#5d6068", roughness: 1 }),
@@ -213,6 +213,13 @@ export function Cockpit({ game }: { game: Game }) {
       <mesh material={m.dashTop} position={[0, 0.975, 1.0]} rotation={[0.12, 0, 0]}>
         <boxGeometry args={[1.62, 0.03, 0.42]} />
       </mesh>
+      {/* lower dashboard, footwell and floor (the painted body shell is hidden from inside) */}
+      <mesh material={m.dash} position={[0, 0.6, 1.0]}>
+        <boxGeometry args={[1.62, 0.4, 0.3]} />
+      </mesh>
+      <mesh material={m.door} position={[0, 0.32, 0]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[1.62, 2.6]} />
+      </mesh>
       {/* instrument binnacle + live cluster */}
       <mesh material={m.dashTop} position={[0.36, 1.05, 0.75]}>
         <boxGeometry args={[0.5, 0.025, 0.16]} />
@@ -271,11 +278,11 @@ export function Cockpit({ game }: { game: Game }) {
         </mesh>
       ))}
       {/* roof liner + windscreen header */}
-      <mesh material={m.liner} position={[0, 1.44, -0.35]} rotation-x={Math.PI / 2}>
-        <planeGeometry args={[1.6, 1.7]} />
+      <mesh material={m.liner} position={[0, 1.47, -0.39]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[1.6, 1.72]} />
       </mesh>
-      <mesh material={m.trim} position={[0, 1.42, 0.5]}>
-        <boxGeometry args={[1.6, 0.05, 0.08]} />
+      <mesh material={m.liner} position={[0, 1.435, 0.5]}>
+        <boxGeometry args={[1.6, 0.07, 0.1]} />
       </mesh>
       {/* rear-view mirror */}
       <mesh material={m.trim} position={[0, 1.41, 0.5]}>

@@ -13,6 +13,8 @@ export interface CarParts {
   interior: THREE.Group | null;
   roof: THREE.Mesh | null;
   cabin?: THREE.Mesh | null;
+  /** painted body panels, hidden in first person (seen from inside they cover the view) */
+  shell?: THREE.Object3D[];
 }
 
 export function emptyParts(): CarParts {
@@ -105,9 +107,15 @@ export function CarModel({ color, lite, player, parts, variant = "car" }: Props)
     />
   );
 
+  const shellRef = (o: THREE.Object3D | null) => {
+    if (!o || !parts?.current) return;
+    const list = (parts.current.shell ??= []);
+    if (!list.includes(o)) list.push(o);
+  };
+
   return (
     <group>
-      <mesh geometry={g.body} material={body} castShadow receiveShadow />
+      <mesh geometry={g.body} material={body} castShadow receiveShadow ref={shellRef} />
       <mesh geometry={g.cabin} material={m.glass} castShadow ref={(o) => { if (o && parts?.current) parts.current.cabin = o; }} />
       <mesh
         geometry={g.roof}
@@ -117,8 +125,8 @@ export function CarModel({ color, lite, player, parts, variant = "car" }: Props)
           if (o && parts?.current) parts.current.roof = o;
         }}
       />
-      <mesh geometry={g.paintTrim} material={body} castShadow />
-      <mesh geometry={g.darkTrim} material={m.trim} castShadow />
+      <mesh geometry={g.paintTrim} material={body} castShadow ref={shellRef} />
+      <mesh geometry={g.darkTrim} material={m.trim} castShadow ref={shellRef} />
       <mesh geometry={g.head} material={playerHead ?? m.head} />
       <mesh geometry={g.brake} material={brake} />
       {!lite && (

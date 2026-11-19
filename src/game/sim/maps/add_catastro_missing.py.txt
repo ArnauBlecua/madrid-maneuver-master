@@ -1,0 +1,82 @@
+import xml.etree.ElementTree as ET, json, math, collections, sys
+LAT0,LON0=41.47357,2.08580
+KX=math.cos(math.radians(LAT0))*111320; KZ=110574
+def inv(E,N,zone=31):
+    a=6378137.0;f=1/298.257222101;e2=f*(2-f);k0=0.9996
+    x=E-500000;y=N;ep2=e2/(1-e2)
+    M=y/k0;mu=M/(a*(1-e2/4-3*e2**2/64-5*e2**3/256))
+    e1=(1-math.sqrt(1-e2))/(1+math.sqrt(1-e2))
+    p=mu+(3*e1/2-27*e1**3/32)*math.sin(2*mu)+(21*e1**2/16-55*e1**4/32)*math.sin(4*mu)+(151*e1**3/96)*math.sin(6*mu)
+    C=ep2*math.cos(p)**2;T=math.tan(p)**2;Nn=a/math.sqrt(1-e2*math.sin(p)**2);R=a*(1-e2)/(1-e2*math.sin(p)**2)**1.5;D=x/(Nn*k0)
+    lat=p-(Nn*math.tan(p)/R)*(D*D/2-(5+3*T+10*C-4*C*C-9*ep2)*D**4/24+(61+90*T+298*C+45*T*T-252*ep2-3*C*C)*D**6/720)
+    lon=(D-(1+2*T+C)*D**3/6+(5-2*C+28*T-3*C*C+8*ep2+24*T*T)*D**5/120)/math.cos(p)
+    return math.degrees(lat), (zone-1)*6-180+3+math.degrees(lon)
+def loc(E,N):
+    la,lo=inv(E,N); return round((lo-LON0)*KX,1), round(-(la-LAT0)*KZ,1)
+G='{http://www.opengis.net/gml/3.2}'
+UMAP={'1_residential':'r','2_agriculture':'a','3_industrial':'i','4_1_office':'o','4_2_retail':'c','4_3_publicServices':'p'}
+blds={}; floors=collections.defaultdict(collections.Counter)
+for m in ('08204','08266'):
+  for ev,el in ET.iterparse(f'bu/A.ES.SDGC.BU.{m}.building.gml'):
+    if el.tag.endswith('}Building'):
+      gid=el.get(G+'id'); u=None; pl=None
+      for ch in el.iter():
+        if ch.tag.endswith('currentUse'): u=ch.text
+        elif ch.tag==G+'posList' and pl is None: pl=list(map(float,ch.text.split()))
+      if pl: blds[gid]=(pl,u)
+      el.clear()
+  for ev,el in ET.iterparse(f'bu/A.ES.SDGC.BU.{m}.buildingpart.gml'):
+    if el.tag.endswith('}BuildingPart'):
+      gid=el.get(G+'id'); fl=None; pl=None
+      for ch in el.iter():
+        if ch.tag.endswith('numberOfFloorsAboveGround') and ch.text: fl=int(ch.text)
+        elif ch.tag==G+'posList' and pl is None: pl=list(map(float,ch.text.split()))
+      if pl and fl:
+        ar=abs(sum(pl[i]*pl[i+3]-pl[i+2]*pl[i+1] for i in range(0,len(pl)-2,2)))/2
+        floors[gid.split('_part')[0]][fl]+=ar
+      el.clear()
+print(len(blds),'catastro buildings',file=sys.stderr)
+path='/dev-server/src/game/sim/maps/santcugat.json'
+D=json.load(open(path)); B=D['bounds']
+def inside(x,z,pp):
+    n=len(pp)//2;c=False;j=n-1
+    for i in range(n):
+        xi,zi,xj,zj=pp[i*2],pp[i*2+1],pp[j*2],pp[j*2+1]
+        if (zi>z)!=(zj>z) and x<(xj-xi)*(z-zi)/(zj-zi)+xi: c=not c
+        j=i
+    return c
+cell=collections.defaultdict(list)
+for b in D['buildings']:
+    pp=b['p'];xs=pp[0::2];zs=pp[1::2]
+    for cx in range(int(min(xs)//40),int(max(xs)//40)+1):
+        for cz in range(int(min(zs)//40),int(max(zs)//40)+1): cell[(cx,cz)].append(pp)
+added=0;uc=collections.Counter()
+for gid,(pl,u) in blds.items():
+    pts=[loc(pl[i],pl[i+1]) for i in range(0,len(pl),2)]
+    if pts[0]==pts[-1]: pts=pts[:-1]
+    if len(pts)<3: continue
+    ar=0;cx=cz=0
+    for i in range(len(pts)):
+        (x0,z0),(x1,z1)=pts[i],pts[(i+1)%len(pts)];cr=x0*z1-x1*z0;ar+=cr;cx+=(x0+x1)*cr;cz+=(z0+z1)*cr
+    if abs(ar)<2*30: continue
+    cx/=3*ar;cz/=3*ar
+    if not(B['x0']+20<cx<B['x1']-20 and B['z0']+20<cz<B['z1']-20): continue
+    fc=floors.get(gid)
+    if not fc: continue  # no above-ground part (ruins, underground)
+    flat=[v for p in pts for v in p]
+    # skip if overlaps an OSM building: centroid or any vertex inside, or OSM vertex inside it
+    hit=False
+    xs=flat[0::2];zs=flat[1::2]
+    cands=[pp for gx in range(int(min(xs)//40),int(max(xs)//40)+1) for gz in range(int(min(zs)//40),int(max(zs)//40)+1) for pp in cell.get((gx,gz),())]
+    for pp in cands:
+        if inside(cx,cz,pp) or any(inside(pts[i][0],pts[i][1],pp) for i in range(len(pts))) or any(inside(pp[i],pp[i+1],flat) for i in range(0,len(pp),2)):
+            hit=True;break
+    if hit: continue
+    if len(pts)>40: pts=pts[::max(1,len(pts)//40)]
+    fl=max(fc,key=fc.get)
+    b={'p':[v for p in pts for v in p],'l':fl,'k':'','n':''}
+    uu=UMAP.get(u)
+    if uu: b['u']=uu; uc[uu]+=1
+    D['buildings'].append(b); added+=1
+print('added',added,uc,file=sys.stderr)
+if '--write' in sys.argv: open(path,'w').write(json.dumps(D,separators=(',',':'),ensure_ascii=False))
