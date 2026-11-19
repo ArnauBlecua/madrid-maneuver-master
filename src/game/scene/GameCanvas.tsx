@@ -137,11 +137,11 @@ function CameraRig({ game }: { game: Game }) {
         look.yaw -= look.yaw * k;
         look.pitch -= look.pitch * k;
       }
-      const lx = 0.36, ly = 1.29 + game.carY, lz = -0.1;
+      const lx = 0.36, ly = 1.33 + game.carY, lz = -0.1;
       camera.position.set(c.x + cy * lx + sy * lz, ly, c.z - sy * lx + cy * lz);
       const yaw = c.yaw + look.yaw;
       // the head tilts with the road slope (climbing a ramp looks up the ramp)
-      const pitch = -0.06 + look.pitch + Math.atan(game.carGrade);
+      const pitch = -0.04 + look.pitch + Math.atan(game.carGrade);
       lookPt.set(
         camera.position.x + Math.sin(yaw) * Math.cos(pitch) * 10,
         ly + Math.sin(pitch) * 10,

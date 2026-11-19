@@ -120,7 +120,7 @@ export function Cockpit({ game }: { game: Game }) {
   const fboR = useFBO(256, 160, { samples: 0 });
   const fbos = [fboRear, fboL, fboR];
 
-  const cams = useMemo(() => MIRRORS.map((m, i) => new THREE.PerspectiveCamera(m.fov, m.aspect, i === 0 ? 2.3 : 0.3, 300)), []);
+  const cams = useMemo(() => MIRRORS.map((m, i) => new THREE.PerspectiveCamera(m.fov, m.aspect, i === 0 ? 0.5 : 0.1, 300)), []);
 
   const cluster = useMemo(() => {
     const canvas = document.createElement("canvas");
@@ -135,11 +135,16 @@ export function Cockpit({ game }: { game: Game }) {
     () => ({
       skin: new THREE.MeshStandardMaterial({ color: "#c99a7a", roughness: 0.7 }),
       sleeve: new THREE.MeshStandardMaterial({ color: "#2b3a55", roughness: 0.9 }),
-      dash: new THREE.MeshStandardMaterial({ color: "#23262b", roughness: 0.85 }),
+      dash: new THREE.MeshStandardMaterial({ color: "#3a3d42", roughness: 0.75 }),
       dashTop: new THREE.MeshStandardMaterial({ color: "#1a1c20", roughness: 0.95 }),
       trim: new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.6 }),
       liner: new THREE.MeshStandardMaterial({ color: "#8d8c86", roughness: 0.95, side: THREE.DoubleSide }),
-      door: new THREE.MeshStandardMaterial({ color: "#2f3237", roughness: 0.8 }),
+      door: new THREE.MeshStandardMaterial({ color: "#4a4c50", roughness: 0.8 }),
+      fabric: new THREE.MeshStandardMaterial({ color: "#2c3038", roughness: 1 }),
+      fabricLight: new THREE.MeshStandardMaterial({ color: "#5d6068", roughness: 1 }),
+      accent: new THREE.MeshStandardMaterial({ color: "#8a8f96", roughness: 0.35, metalness: 0.6 }),
+      screen: new THREE.MeshStandardMaterial({ color: "#0b1622", roughness: 0.2, emissive: "#1f4f7a", emissiveIntensity: 0.6 }),
+      led: new THREE.MeshBasicMaterial({ color: "#5cff9a", toneMapped: false }),
       chrome: new THREE.MeshStandardMaterial({ color: "#9ba1a8", roughness: 0.3, metalness: 0.8 }),
       cluster: new THREE.MeshBasicMaterial({ map: cluster.tex, toneMapped: false }),
       mirrors: fbos.map((f) => new THREE.MeshBasicMaterial({ map: f.texture, toneMapped: false })),
@@ -188,13 +193,15 @@ export function Cockpit({ game }: { game: Game }) {
     const gl = state.gl;
     const prevAuto = gl.shadowMap.autoUpdate;
     const prevTarget = gl.getRenderTarget();
-    for (const mm of mirrorMeshes.current) if (mm) mm.visible = false;
+    // hide the whole player car (body shell + cockpit) so mirror cameras don't see its insides
+    const carGroup = root.current?.parent ?? null;
+    if (carGroup) carGroup.visible = false;
     gl.shadowMap.autoUpdate = false;
     gl.setRenderTarget(fbos[i]!);
     gl.render(state.scene, cam);
     gl.setRenderTarget(prevTarget);
     gl.shadowMap.autoUpdate = prevAuto;
-    for (const mm of mirrorMeshes.current) if (mm) mm.visible = true;
+    if (carGroup) carGroup.visible = true;
   });
 
   return (
@@ -286,6 +293,55 @@ export function Cockpit({ game }: { game: Game }) {
         position={[0, 1.36, 0.482]}
         rotation={[0, Math.PI - 0.25, 0]}
       />
+
+      {/* air vents (driver pair + centre pair) with chrome rims */}
+      {[0.62, 0.12, -0.12, -0.62].map((x) => (
+        <group key={"v" + x} position={[x, 0.92, 0.665]}>
+          <mesh material={m.accent}><boxGeometry args={[0.16, 0.07, 0.01]} /></mesh>
+          {[-0.02, 0, 0.02].map((y) => (
+            <mesh key={y} material={m.trim} position={[0, y, -0.006]}><boxGeometry args={[0.14, 0.008, 0.01]} /></mesh>
+          ))}
+        </group>
+      ))}
+      {/* central infotainment screen */}
+      <mesh material={m.trim} position={[0, 1.0, 0.7]} rotation-x={-0.2}><boxGeometry args={[0.26, 0.16, 0.02]} /></mesh>
+      <mesh material={m.screen} position={[0, 1.0, 0.688]} rotation={[-0.2, Math.PI, 0]}><planeGeometry args={[0.23, 0.13]} /></mesh>
+      {/* climate knobs */}
+      {[-0.08, 0, 0.08].map((x) => (
+        <mesh key={"k" + x} material={m.accent} position={[x, 0.82, 0.66]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.02, 0.02, 0.02, 16]} /></mesh>
+      ))}
+      {/* passenger-side dash panel with glovebox seam and trim strip */}
+      <mesh material={m.accent} position={[-0.4, 0.9, 0.669]}><boxGeometry args={[0.7, 0.012, 0.01]} /></mesh>
+      <mesh material={m.trim} position={[-0.4, 0.78, 0.669]}><boxGeometry args={[0.42, 0.006, 0.01]} /></mesh>
+      {/* centre console with gear lever and handbrake */}
+      <mesh material={m.dash} position={[0, 0.55, 0.0]}><boxGeometry args={[0.22, 0.12, 0.8]} /></mesh>
+      <mesh material={m.trim} position={[0, 0.62, 0.15]}><boxGeometry args={[0.12, 0.01, 0.14]} /></mesh>
+      <mesh material={m.accent} position={[0, 0.69, 0.15]}><cylinderGeometry args={[0.008, 0.008, 0.14, 8]} /></mesh>
+      <mesh material={m.trim} position={[0, 0.77, 0.15]}><sphereGeometry args={[0.03, 14, 10]} /></mesh>
+      <mesh material={m.trim} position={[0, 0.63, -0.15]} rotation-x={0.25}><boxGeometry args={[0.04, 0.03, 0.2]} /></mesh>
+      {/* seats: driver (left) and passenger (right) */}
+      {[0.36, -0.36].map((x) => (
+        <group key={"s" + x} position={[x, 0, -0.45]}>
+          <mesh material={m.fabric} position={[0, 0.5, 0.1]}><boxGeometry args={[0.5, 0.12, 0.5]} /></mesh>
+          <mesh material={m.fabric} position={[0, 0.85, -0.17]} rotation-x={-0.18}><boxGeometry args={[0.5, 0.65, 0.12]} /></mesh>
+          <mesh material={m.fabricLight} position={[0, 0.86, -0.1]} rotation-x={-0.18}><boxGeometry args={[0.26, 0.55, 0.01]} /></mesh>
+          <mesh material={m.fabric} position={[0, 1.27, -0.24]}><boxGeometry args={[0.26, 0.17, 0.1]} /></mesh>
+        </group>
+      ))}
+      {/* door panels: armrest, handle, speaker, window switch */}
+      {[0.84, -0.84].map((x) => (
+        <group key={"d" + x} position={[x - Math.sign(x) * 0.05, 0, 0]}>
+          <mesh material={m.fabricLight} position={[0, 0.88, 0.0]}><boxGeometry args={[0.01, 0.12, 0.9]} /></mesh>
+          <mesh material={m.trim} position={[-Math.sign(x) * 0.04, 0.72, -0.05]}><boxGeometry args={[0.08, 0.04, 0.5]} /></mesh>
+          <mesh material={m.accent} position={[-Math.sign(x) * 0.01, 0.86, 0.38]}><boxGeometry args={[0.02, 0.03, 0.12]} /></mesh>
+          <mesh material={m.trim} position={[-Math.sign(x) * 0.006, 0.6, 0.3]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.07, 0.07, 0.01, 18]} /></mesh>
+          <mesh material={m.led} position={[-Math.sign(x) * 0.08, 0.745, 0.05]}><boxGeometry args={[0.01, 0.004, 0.01]} /></mesh>
+        </group>
+      ))}
+      {/* thin A-pillars (slim so they don't hide the road) */}
+      {[0.8, -0.8].map((x) => (
+        <mesh key={"a" + x} material={m.trim} position={[x, 1.2, 0.85]} rotation={[0.55, 0, 0]}><boxGeometry args={[0.05, 0.5, 0.05]} /></mesh>
+      ))}
       {/* wing mirrors */}
       {([
         [1.0, 1, -2.6],

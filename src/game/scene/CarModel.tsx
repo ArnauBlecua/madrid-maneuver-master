@@ -12,6 +12,7 @@ export interface CarParts {
   steeringWheel: THREE.Group | null;
   interior: THREE.Group | null;
   roof: THREE.Mesh | null;
+  cabin?: THREE.Mesh | null;
 }
 
 export function emptyParts(): CarParts {
@@ -107,7 +108,7 @@ export function CarModel({ color, lite, player, parts, variant = "car" }: Props)
   return (
     <group>
       <mesh geometry={g.body} material={body} castShadow receiveShadow />
-      <mesh geometry={g.cabin} material={m.glass} castShadow />
+      <mesh geometry={g.cabin} material={m.glass} castShadow ref={(o) => { if (o && parts?.current) parts.current.cabin = o; }} />
       <mesh
         geometry={g.roof}
         material={body}
