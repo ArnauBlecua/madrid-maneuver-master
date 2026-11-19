@@ -138,7 +138,7 @@ export function Cockpit({ game }: { game: Game }) {
       dash: new THREE.MeshStandardMaterial({ color: "#3a3d42", roughness: 0.75 }),
       dashTop: new THREE.MeshStandardMaterial({ color: "#1a1c20", roughness: 0.95 }),
       trim: new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.6 }),
-      liner: new THREE.MeshStandardMaterial({ color: "#b9b6ae", emissive: "#3a3936", roughness: 0.95, side: THREE.DoubleSide }),
+      liner: new THREE.MeshStandardMaterial({ color: "#b9b6ae", emissive: "#1a1918", roughness: 0.95, side: THREE.DoubleSide }),
       door: new THREE.MeshStandardMaterial({ color: "#4a4c50", roughness: 0.8 }),
       fabric: new THREE.MeshStandardMaterial({ color: "#2c3038", roughness: 1 }),
       fabricLight: new THREE.MeshStandardMaterial({ color: "#5d6068", roughness: 1 }),
@@ -278,17 +278,17 @@ export function Cockpit({ game }: { game: Game }) {
         </mesh>
       ))}
       {/* roof liner + windscreen header */}
-      <mesh material={m.liner} position={[0, 1.47, -0.39]} rotation-x={Math.PI / 2}>
-        <planeGeometry args={[1.6, 1.72]} />
+      <mesh material={m.liner} position={[0, 1.6, -0.45]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[1.6, 1.6]} />
       </mesh>
-      <mesh material={m.liner} position={[0, 1.435, 0.5]}>
-        <boxGeometry args={[1.6, 0.07, 0.1]} />
+      <mesh material={m.liner} position={[0, 1.585, 0.38]}>
+        <boxGeometry args={[1.6, 0.03, 0.06]} />
       </mesh>
       {/* rear-view mirror */}
-      <mesh material={m.trim} position={[0, 1.41, 0.5]}>
-        <boxGeometry args={[0.03, 0.06, 0.03]} />
+      <mesh material={m.trim} position={[0, 1.53, 0.42]}>
+        <boxGeometry args={[0.03, 0.09, 0.03]} />
       </mesh>
-      <mesh material={m.trim} position={[0, 1.36, 0.5]} rotation-y={-0.25}>
+      <mesh material={m.trim} position={[0, 1.46, 0.42]} rotation-y={-0.25}>
         <boxGeometry args={[0.335, 0.105, 0.03]} />
       </mesh>
       <mesh
@@ -297,7 +297,7 @@ export function Cockpit({ game }: { game: Game }) {
         }}
         geometry={m.geoRear}
         material={m.mirrors[0]!}
-        position={[0, 1.36, 0.482]}
+        position={[0, 1.46, 0.402]}
         rotation={[0, Math.PI - 0.25, 0]}
       />
 

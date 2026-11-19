@@ -195,15 +195,15 @@ function Sun({ game, mapSize, shadows, soft }: { game: Game; mapSize: number; sh
     if (!l) return;
     const fx = game.mode === "menu" ? 0 : game.car.x;
     const fz = game.mode === "menu" ? 0 : game.car.z;
-    l.position.set(fx + 60, 90, fz + 35);
+    l.position.set(fx + 70, 55, fz + 40);
     l.target.position.set(fx, 0, fz);
     l.target.updateMatrixWorld();
   });
   return (
     <directionalLight
       ref={light}
-      color="#fff1d6"
-      intensity={1.8}
+      color="#ffd49a"
+      intensity={3.1}
       castShadow={shadows}
       shadow-mapSize={[mapSize, mapSize]}
       shadow-camera-left={-70}
@@ -271,10 +271,10 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         <Stepper game={game} />
         <VehicleFeel game={game} />
         <AudioRig game={game} />
-        <PhysSky distance={1000} sunPosition={[60, 55, 35]} turbidity={3.4} rayleigh={2.1} mieCoefficient={0.0025} mieDirectionalG={0.8} />
+        <PhysSky distance={1000} sunPosition={[70, 40, 40]} turbidity={5.5} rayleigh={1.4} mieCoefficient={0.004} mieDirectionalG={0.86} />
         <color attach="background" args={["#79a9d2"]} />
-        <fog attach="fog" args={["#b8ccdb", q.viewDistance * 0.24, q.viewDistance]} />
-        <hemisphereLight args={["#c9ddff", "#8b765b", 0.55]} />
+        <fog attach="fog" args={["#d6c9b4", q.viewDistance * 0.38, q.viewDistance * 1.05]} />
+        <hemisphereLight args={["#a9c8ff", "#9a7a55", 0.4]} />
         <Sun game={game} mapSize={q.shadowMapSize} shadows={q.shadows} soft={q.softShadows} />
         <Environment resolution={64}>
           <Lightformer intensity={1.6} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
@@ -294,12 +294,12 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         <CameraRig game={game} />
         <EffectComposer multisampling={0} enableNormalPass={false}>
           {q.ambientOcclusion ? <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" /> : <></>}
-          {q.bloom ? <Bloom luminanceThreshold={1.15} intensity={0.2} mipmapBlur /> : <></>}
-          <BrightnessContrast brightness={-0.01} contrast={0.09} />
-          <HueSaturation saturation={0.035} />
-          <ToneMapping mode={ToneMappingMode.AGX} />
+          {q.bloom ? <Bloom luminanceThreshold={0.85} intensity={0.45} radius={0.7} mipmapBlur /> : <></>}
+          <BrightnessContrast brightness={0.0} contrast={0.17} />
+          <HueSaturation saturation={0.2} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
           <SMAA />
-          <Vignette offset={0.32} darkness={0.28} />
+          <Vignette offset={0.3} darkness={0.42} />
         </EffectComposer>
         <ReadySignal target={wrap} />
       </Canvas>
