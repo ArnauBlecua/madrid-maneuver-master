@@ -469,6 +469,8 @@ export function stepAI(car: AICar, others: RoadUser[], peds: Ped[], t: number, d
     // right of way: traffic already on a roundabout first, then the faster road (motorway over its slip
     // roads), otherwise priority to the right
     const oRing = env.ringAt(o.x, o.z, o.y);
+    // on the ring itself nobody yields sideways (only following the car ahead, handled above)
+    if (oRing && meRing) continue;
     let yieldTo = oRing !== meRing ? oRing : lat > -1;
     if (oRing === meRing && myLimit >= 80) {
       const oLimit = env.limitAt(o.x, o.z, o.y);
