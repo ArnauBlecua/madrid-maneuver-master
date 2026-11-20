@@ -33,7 +33,7 @@ const CATEGORY: Record<string, [string, string]> = {
   supermarket: ["#1f6f43", "#ffffff"], convenience: ["#2c7a4b", "#ffffff"], bakery: ["#7a4a24", "#fbefd9"], butcher: ["#8f1d1d", "#ffffff"],
   restaurant: ["#3a2a20", "#f3e3c3"], fast_food: ["#c62828", "#ffffff"], cafe: ["#4e342e", "#f6e7d0"], bar: ["#263238", "#ffcc80"], pub: ["#1b3326", "#e7d39b"],
   bank: ["#0d3b66", "#ffffff"], pharmacy: ["#ffffff", "#119a3f"], fuel: ["#ef6c00", "#ffffff"], hotel: ["#1a2238", "#d9c48c"], clothes: ["#151515", "#ffffff"],
-  hairdresser: ["#1f1f1f", "#f0d7a1"], optician: ["#0f4c81", "#ffffff"], ice_cream: ["#f8bbd0", "#7b1f4b"],
+  shop: ["#5a3e2b", "#f4e6cc"], hairdresser: ["#1f1f1f", "#f0d7a1"], optician: ["#0f4c81", "#ffffff"], ice_cream: ["#f8bbd0", "#7b1f4b"],
 };
 function displayName(n: string) {
   if (n.startsWith("Loterías")) return "Loterías y Apuestas";

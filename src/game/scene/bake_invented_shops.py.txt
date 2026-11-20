@@ -1,0 +1,60 @@
+# Adds invented (fictional) shop signs to Sant Cugat ground floors on town streets where OSM has none.
+# Deterministic; entries have isBrand = 2. Run: python3 src/game/scene/bake_invented_shops.py.txt
+import json, math, random
+S='/dev-server/src/game/scene/shops.json'; M='/dev-server/src/game/sim/maps/santcugat.json'
+shops=json.load(open(S)); d=json.load(open(M)); N=d['nodes']
+city=shops['cities']['santcugat']; city['pois']=[p for p in city['pois'] if p[6]!=2]
+real=set(p[7] for p in city['pois'])
+TOWN={'residential','tertiary','secondary','living_street','pedestrian','unclassified','primary'}
+grid={}
+for r in d['roads']:
+  if r['h'] not in TOWN or not r.get('n') or r.get('y'): continue
+  for a,b in zip(r['p'],r['p'][1:]):
+    (ax,az),(bx,bz)=N[a],N[b]
+    for gx in range(int(min(ax,bx)//25)-1,int(max(ax,bx)//25)+2):
+      for gz in range(int(min(az,bz)//25)-1,int(max(az,bz)//25)+2):
+        grid.setdefault((gx,gz),[]).append((ax,az,bx,bz,r['n']))
+def near(x,z):
+  best=None
+  for ax,az,bx,bz,n in grid.get((int(x//25),int(z//25)),[]):
+    dx,dz=bx-ax,bz-az;L=dx*dx+dz*dz or 1;t=max(0,min(1,((x-ax)*dx+(z-az)*dz)/L))
+    dd=math.hypot(ax+t*dx-x,az+t*dz-z)
+    if best is None or dd<best[0]: best=(dd,ax+t*dx,az+t*dz,n)
+  return best
+SUR=['Puig','Vidal','Soler','Ferrer','Roca','Serra','Pujol','Mas','Font','Riera','Casals','Sala','Vila','Costa','Bosch','Camps','Martí','Prat','Torras','Valls','Coll','Planas','Badia','Rovira']
+FIRST=['Marta','Jordi','Laia','Pere','Núria','Albert','Carla','Toni','Rosa','Marc','Anna','Pau','Elena','Joan','Sílvia','Xavi']
+WORD=['del Vallès','Sant Cugat','La Rambla','El Monestir','Can Mates','Collserola','La Plaça','El Racó','Central','Nova']
+KINDS=[('bakery',lambda r:f"Forn {r.choice(SUR)}"),('cafe',lambda r:f"Cafè {r.choice(WORD)}"),('bar',lambda r:f"Bar {r.choice(FIRST)}"),
+ ('restaurant',lambda r:f"Restaurant {r.choice(['Can','Cal'])} {r.choice(SUR)}"),('hairdresser',lambda r:f"Perruqueria {r.choice(FIRST)}"),
+ ('clothes',lambda r:f"Moda {r.choice(FIRST)}"),('convenience',lambda r:f"Fruites {r.choice(SUR)}"),('butcher',lambda r:f"Carnisseria {r.choice(SUR)}"),
+ ('optician',lambda r:f"Òptica {r.choice(WORD)}"),('pharmacy',lambda r:f"Farmàcia {r.choice(SUR)}"),('shop',lambda r:f"Ferreteria {r.choice(SUR)}"),
+ ('shop',lambda r:f"Llibreria {r.choice(WORD)}"),('shop',lambda r:f"Floristeria {r.choice(FIRST)}"),('shop',lambda r:f"Papereria {r.choice(SUR)}"),
+ ('fast_food',lambda r:f"Pizzeria {r.choice(['Napoli','Roma','Bella','Da Marco'])}"),('ice_cream',lambda r:f"Gelats {r.choice(FIRST)}")]
+def inside(p,x,z):
+  n=len(p)//2;r=False;j=n-1
+  for i in range(n):
+    xi,zi,xj,zj=p[2*i],p[2*i+1],p[2*j],p[2*j+1]
+    if (zi>z)!=(zj>z) and x<(xj-xi)*(z-zi)/(zj-zi+1e-12)+xi: r=not r
+    j=i
+  return r
+add=0
+for bi,b in enumerate(d['buildings']):
+  if bi in real or (b.get('l') or 0)<3 or b.get('u') in ('i','p'): continue
+  p=b['p'];n=len(p)//2;rng=random.Random(bi*7919)
+  for i in range(n):
+    ax,az,bx,bz=p[2*i],p[2*i+1],p[2*((i+1)%n)],p[2*((i+1)%n)+1]
+    L=math.hypot(bx-ax,bz-az)
+    if L<7: continue
+    for k in range(int(L//13)):
+      u=(k+0.5)/max(1,int(L//13)); mx,mz=ax+(bx-ax)*u,az+(bz-az)*u
+      dx,dz=(bx-ax)/L,(bz-az)/L;nx,nz=dz,-dx
+      if inside(p,mx+nx*0.5,mz+nz*0.5): nx,nz=-nx,-nz
+      q=near(mx+nx*3,mz+nz*3)
+      if not q or q[0]>14 or (q[1]-mx)*nx+(q[2]-mz)*nz<2: continue
+      if rng.random()>0.55: continue
+      cat,f=rng.choice(KINDS);name=f(rng)
+      w=min(L/max(1,int(L//13))*0.85,max(2.4,0.42*len(name)+1),8)
+      city['pois'].append([round(mx+nx*0.12,2),round(mz+nz*0.12,2),round(math.atan2(nx,nz),3),round(w,2),name,cat,2,bi]);add+=1
+shops['fields']='x,z,yaw(facing),width,name,category,isBrand(0 name,1 brand,2 invented),buildingIndex'
+json.dump(shops,open(S,'w'),ensure_ascii=False,separators=(',',':'))
+print('invented',add,'total',len(city['pois']))
