@@ -293,8 +293,8 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         <PlayerCar game={game} />
         <CameraRig game={game} />
         <EffectComposer multisampling={0} enableNormalPass={false}>
-          {q.ambientOcclusion ? <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" /> : <></>}
-          {q.bloom ? <Bloom luminanceThreshold={0.85} intensity={0.45} radius={0.7} mipmapBlur /> : <></>}
+          {q.ambientOcclusion ? <N8AO aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" /> : <></>}
+          {q.bloom ? <Bloom luminanceThreshold={0.85} intensity={0.25} radius={0.5} mipmapBlur /> : <></>}
           <BrightnessContrast brightness={0.0} contrast={0.17} />
           <HueSaturation saturation={0.2} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
