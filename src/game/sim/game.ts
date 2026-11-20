@@ -288,14 +288,18 @@ export class Game {
   teleportNear(x: number, z: number): boolean {
     const net = this.map.network;
     if (!net || this.mode === "exam") return false;
-    // the shop may sit deep inside a block or a mall: look around in growing rings for the closest street
+    // the shop may sit deep inside a block or a mall: look around in growing rings for the closest point
+    // that really is drivable carriageway (pedestrian squares and car parks don't count)
+    const isRoad = (m: { seg: { ax: number; az: number; bx: number; bz: number }; u: number }) =>
+      net.surfaceAt(m.seg.ax + (m.seg.bx - m.seg.ax) * m.u, m.seg.az + (m.seg.bz - m.seg.az) * m.u) === "road";
     let n = net.nearest(x, z);
-    for (let r = 20; !n && r <= 200; r += 20) {
+    if (n && !isRoad(n)) n = null;
+    for (let r = 15; !n && r <= 240; r += 15) {
       let bd = Infinity;
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
         const m = net.nearest(x + Math.cos(a) * r, z + Math.sin(a) * r);
-        if (!m) continue;
+        if (!m || !isRoad(m)) continue;
         const s0 = m.seg, d = Math.hypot(s0.ax + (s0.bx - s0.ax) * m.u - x, s0.az + (s0.bz - s0.az) * m.u - z);
         if (d < bd) { bd = d; n = m; }
       }

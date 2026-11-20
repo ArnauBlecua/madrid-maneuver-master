@@ -11,6 +11,13 @@ describe("shop map: Ir aquí", () => {
     expect(g.car.speed).toBe(0);
     expect(g.map.network!.surfaceAt(g.car.x, g.car.z, g.carY)).toBe("road");
   }, 30000);
+  it("never leaves the car on a pedestrian square (Rambla del Celler)", () => {
+    const g = new Game();
+    g.mapId = "santcugat";
+    g.start("free");
+    expect(g.teleportNear(-147, 250)).toBe(true);
+    expect(g.map.network!.surfaceAt(g.car.x, g.car.z, g.carY)).toBe("road");
+  }, 30000);
   it("is not allowed during an exam", () => {
     const g = new Game();
     g.mapId = "santcugat";
