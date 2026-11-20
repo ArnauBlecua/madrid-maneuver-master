@@ -1,3 +1,4 @@
+import { session } from "./session";
 // The whole simulation: player car, traffic, pedestrians, rule checks, exam route.
 import { CAR, carCircles, makeCar, stepCar, wrapAngle, type CarState, type DriveInput } from "./vehicle";
 import {
@@ -290,6 +291,7 @@ export class Game {
   }
 
   start(mode: Mode) {
+    session.n++;
     this.mode = mode;
     this.paused = false;
     this.examTime = 0;
