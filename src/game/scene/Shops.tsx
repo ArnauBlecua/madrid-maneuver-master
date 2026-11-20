@@ -3,7 +3,6 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { RoadNetwork } from "../sim/maps/network";
 import data from "./shops.json";
-import { session } from "../sim/session";
 
 /** Real shop / restaurant / bank fascia signs from OpenStreetMap (name or brand tag),
  * mounted on the ground-floor facade of the nearest building. Only the signs near the camera are drawn. */
@@ -93,27 +92,13 @@ function cityPois(net: RoadNetwork): Poi[] {
   const city = Object.values(data.cities).find((c) => c.origin.lat === net.raw.origin.lat && c.origin.lon === net.raw.origin.lon);
   return (city?.pois ?? []) as Poi[];
 }
+/** All shops of the map's city (for the shop map). */
+export function shopList(net: RoadNetwork) {
+  return cityPois(net);
+}
 /** Indices of buildings that carry at least one mapped shop / restaurant / bank. */
 export function shopBuildings(net: RoadNetwork) {
   return new Set(cityPois(net).map((p) => p[7]));
-}
-
-/** Same positions, names permuted within each category, deterministic per session number. */
-export function shuffleNames(pois: Poi[], seed: number): Poi[] {
-  let h = (seed * 2654435761) >>> 0 || 1;
-  const rnd = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const byCat = new Map<string, number[]>();
-  pois.forEach((p, i) => byCat.set(p[5], [...(byCat.get(p[5]) ?? []), i]));
-  const out = pois.map((p) => [...p] as Poi);
-  for (const ids of byCat.values()) {
-    const names = ids.map((i) => [pois[i]![4], pois[i]![6]] as const);
-    for (let k = names.length - 1; k > 0; k--) {
-      const j = Math.floor(rnd() * (k + 1));
-      [names[k], names[j]] = [names[j]!, names[k]!];
-    }
-    ids.forEach((i, k) => { out[i]![4] = names[k]![0]; out[i]![6] = names[k]![1]; });
-  }
-  return out;
 }
 
 const NEAR = 480;
@@ -121,11 +106,7 @@ const MAX_SIGNS = 600;
 
 export function ShopSigns({ net }: { net: RoadNetwork }) {
   const base = useMemo(() => cityPois(net), [net]);
-  const sc = data.cities.santcugat.origin;
-  const shuffles = net.raw.origin.lat === sc.lat && net.raw.origin.lon === sc.lon;
-  const [seed, setSeed] = useState(session.n);
-  // Sant Cugat: every session the real shop names swap places among signs of the same kind
-  const pois = useMemo(() => (shuffles ? shuffleNames(base, seed) : base), [base, seed, shuffles]);
+  const pois = base; // every shop stays at its real place (user choice)
   const camera = useThree((s) => s.camera);
   const [shown, setShown] = useState<number[]>([]);
   const timer = useRef(99);
@@ -134,7 +115,6 @@ export function ShopSigns({ net }: { net: RoadNetwork }) {
     timer.current += dt;
     if (timer.current < 0.6) return;
     timer.current = 0;
-    if (session.n !== seed) setSeed(session.n);
     const { x, z } = camera.position;
     const near: [number, number][] = [];
     for (let i = 0; i < pois.length; i++) {

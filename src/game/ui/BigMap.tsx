@@ -1,7 +1,8 @@
 // Full-screen street map: the whole driving area, where the player is, traffic and the exam route.
 // Opened by clicking the minimap; the drive is paused while it is open. Drag to move, wheel / buttons to zoom.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Crosshair, Maximize2, Minus, Plus, X } from "lucide-react";
+import { useCallback, useMemo, useEffect, useRef, useState } from "react";
+import { Crosshair, Maximize2, Minus, Plus, Search, Store, X } from "lucide-react";
+import { shopList } from "../scene/Shops";
 import type { Game } from "../sim/game";
 import { EXT, ROADS, RW, R_IN, R_OUT } from "../sim/world";
 import type { RoadNetwork } from "../sim/maps/network";
@@ -57,6 +58,21 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
     }
     return { cx: 0, cz: 0, s: (Math.min(w, h) / 340) * 0.95 };
   }, [net]);
+  const shops = useMemo(() => (net ? shopList(net) : []), [net]);
+  const [showShops, setShowShops] = useState(true);
+  const shopsOn = useRef(true);
+  shopsOn.current = showShops && shops.length > 0;
+  const [query, setQuery] = useState("");
+  const [sel, setSel] = useState<number | null>(null);
+  const selRef = useRef<number | null>(null);
+  selRef.current = sel;
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const found = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out: number[] = [];
+    shops.forEach((p, i) => { if (!q || p[4].toLowerCase().includes(q) || p[5].toLowerCase().includes(q)) out.push(i); });
+    return out.sort((a, b) => shops[a]![4].localeCompare(shops[b]![4], "es"));
+  }, [shops, query]);
   const view = useRef<View>({ cx: game.car.x, cz: game.car.z, s: 1.4 });
   const [, setTick] = useState(0);
   const staticLayer = useRef<{ key: string; cv: HTMLCanvasElement } | null>(null);
@@ -180,6 +196,36 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
       }
       g.globalAlpha = 1;
 
+      // ---- shops ----
+      if (shopsOn.current) {
+        const r = v.s > 1.5 ? 3 : 2;
+        g.fillStyle = T.primary;
+        for (const p of shops) {
+          const [sx, sy] = toS(p[0], p[1]);
+          if (sx < -5 || sy < -5 || sx > W + 5 || sy > H + 5) continue;
+          g.beginPath();
+          g.arc(sx, sy, r, 0, Math.PI * 2);
+          g.fill();
+        }
+        const si = selRef.current;
+        const sp = si !== null ? shops[si] : undefined;
+        if (sp) {
+          const [sx, sy] = toS(sp[0], sp[1]);
+          g.strokeStyle = T.primary;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.arc(sx, sy, 9, 0, Math.PI * 2);
+          g.stroke();
+          g.font = "700 14px Barlow, sans-serif";
+          g.textAlign = "center";
+          g.lineWidth = 4;
+          g.strokeStyle = T.road;
+          g.strokeText(sp[4], sx, sy - 15);
+          g.fillStyle = T.primary;
+          g.fillText(sp[4], sx, sy - 15);
+        }
+      }
+
       // ---- you are here ----
       const c = game.car;
       const [px, py] = toS(c.x, c.z);
@@ -215,8 +261,9 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [game, net]);
+  }, [game, net, shops]);
 
+  const selShop = sel !== null ? shops[sel] : undefined;
   const where = game.map.locationName(game.car.x, game.car.z, game.carY);
   const level = game.carY > 2 ? " · en un puente" : game.carY < -2 ? " · en un túnel o paso inferior" : "";
   return (
@@ -256,19 +303,54 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
           >
             <Maximize2 className="h-5 w-5" /> {game.map.id === "barcelona" || game.map.id === "madrid" ? "Toda la zona" : net ? "Todo Sant Cugat" : "Todo el circuito"}
           </button>
+          {shops.length > 0 && (
+            <button className={`btn px-3 py-2 ${showShops ? "btn-primary" : "btn-ghost"}`} onClick={() => setShowShops((v) => !v)} aria-pressed={showShops}>
+              <Store className="h-5 w-5" /> Tiendas
+            </button>
+          )}
           <button className="btn btn-primary px-3 py-2" onClick={onClose} aria-label="Cerrar mapa">
             <X className="h-5 w-5" /> Volver <span className="kbd ml-1">Esc</span>
           </button>
         </div>
       </div>
+      <div className="mx-4 mb-2 flex min-h-0 flex-1 gap-3">
+      {shops.length > 0 && showShops && (
+        <div className="flex w-64 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+          <label className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <input
+              className="w-full bg-transparent text-sm outline-none"
+              placeholder={`Buscar entre ${shops.length} tiendas`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          </label>
+          <div className="flex-1 overflow-y-auto">
+            {found.slice(0, 200).map((i) => {
+              const p = shops[i]!;
+              return (
+                <button key={i} className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-muted ${sel === i ? "bg-muted" : ""}`}
+                  onClick={() => { setSel(i); view.current = { cx: p[0], cz: p[1], s: Math.max(view.current.s, 2.5) }; setTick((t) => t + 1); }}>
+                  <div className="truncate font-semibold">{p[4]}</div>
+                  <div className="truncate text-xs text-muted-foreground">{catName(p[5])}</div>
+                </button>
+              );
+            })}
+            {found.length > 200 && <div className="px-3 py-2 text-xs text-muted-foreground">Escribe para ver más…</div>}
+            {found.length === 0 && <div className="px-3 py-2 text-xs text-muted-foreground">Ninguna tienda con ese nombre.</div>}
+          </div>
+        </div>
+      )}
       <div
         ref={wrap}
-        className="relative mx-4 mb-2 flex-1 cursor-grab overflow-hidden rounded-xl border border-border"
+        className="relative flex-1 cursor-grab overflow-hidden rounded-xl border border-border"
         onWheel={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           zoom(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top);
         }}
         onPointerDown={(e) => {
+          down.current = { x: e.clientX, y: e.clientY };
           drag.current = { x: e.clientX, y: e.clientY };
           e.currentTarget.setPointerCapture(e.pointerId);
           e.currentTarget.style.cursor = "grabbing";
@@ -281,10 +363,34 @@ export function BigMap({ game, onClose }: { game: Game; onClose: () => void }) {
         }}
         onPointerUp={(e) => {
           drag.current = null;
+          const d0 = down.current;
+          down.current = null;
+          if (d0 && shopsOn.current && Math.hypot(e.clientX - d0.x, e.clientY - d0.y) < 5) {
+            const r = e.currentTarget.getBoundingClientRect();
+            const v = view.current;
+            const wx = v.cx + (e.clientX - r.left - r.width / 2) / v.s, wz = v.cz + (e.clientY - r.top - r.height / 2) / v.s;
+            let best = -1, bd = 12 / v.s;
+            shops.forEach((p, i) => { const d = Math.hypot(p[0] - wx, p[1] - wz); if (d < bd) { bd = d; best = i; } });
+            setSel(best >= 0 ? best : null);
+          }
           e.currentTarget.style.cursor = "";
         }}
       >
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-label="Mapa grande con tu posición" />
+        {selShop && (
+          <div className="absolute bottom-3 left-3 max-w-xs rounded-lg border border-border bg-card p-3 shadow-lg" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+            <div className="font-display text-lg font-bold leading-tight">{selShop[4]}</div>
+            <div className="text-xs text-muted-foreground">{catName(selShop[5])} · {game.map.locationName(selShop[0], selShop[1])}</div>
+            <div className="mt-2 flex gap-2">
+              <button className="btn btn-primary px-3 py-1.5 text-sm" disabled={game.mode === "exam"} onClick={() => { if (game.teleportNear(selShop[0], selShop[1])) onClose(); }}>
+                Ir aquí
+              </button>
+              <button className="btn btn-ghost px-3 py-1.5 text-sm" onClick={() => setSel(null)}>Cerrar</button>
+            </div>
+            {game.mode === "exam" && <div className="mt-1 text-xs text-muted-foreground">En el examen no puedes saltar a otro sitio.</div>}
+          </div>
+        )}
+      </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 pb-3 text-xs text-muted-foreground">
         <span>Arrastra para moverte · rueda o + / − para acercar</span>
@@ -499,4 +605,13 @@ export function drawCircuit(s: CanvasRenderingContext2D, T: Tok, v: View, toS: T
   s.arc(cx, cy, ((R_OUT + R_IN) / 2) * v.s, 0, Math.PI * 2);
   s.lineWidth = (R_OUT - R_IN) * v.s;
   s.stroke();
+}
+
+const CATS: Record<string, string> = {
+  supermarket: "Supermercado", convenience: "Tienda de barrio", bakery: "Panadería", cafe: "Cafetería", bar: "Bar", pub: "Bar",
+  restaurant: "Restaurante", fast_food: "Comida rápida", ice_cream: "Heladería", pharmacy: "Farmacia", bank: "Banco", fuel: "Gasolinera",
+  hairdresser: "Peluquería", clothes: "Ropa", butcher: "Carnicería", optician: "Óptica", shop: "Tienda",
+};
+function catName(c: string) {
+  return CATS[c] ?? "Tienda";
 }

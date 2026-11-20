@@ -1,5 +1,5 @@
-import { session } from "./session";
 // The whole simulation: player car, traffic, pedestrians, rule checks, exam route.
+import { RoadNetwork } from "./maps/network";
 import { CAR, carCircles, makeCar, stepCar, wrapAngle, type CarState, type DriveInput } from "./vehicle";
 import {
   ARM_VEC,
@@ -283,6 +283,41 @@ export class Game {
   onFinish: ((r: ExamResult) => void) | null = null;
   onViolation: ((v: Violation) => void) | null = null;
   private nextId = 1;
+  /** Put the car, stopped, in the right-hand lane of the street nearest (x, z) with that point on its right
+   *  (shop map "Ir aquí"). Not allowed during an exam. Returns false when no street is near. */
+  teleportNear(x: number, z: number): boolean {
+    const net = this.map.network;
+    if (!net || this.mode === "exam") return false;
+    // the shop may sit deep inside a block or a mall: look around in growing rings for the closest street
+    let n = net.nearest(x, z);
+    for (let r = 20; !n && r <= 200; r += 20) {
+      let bd = Infinity;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const m = net.nearest(x + Math.cos(a) * r, z + Math.sin(a) * r);
+        if (!m) continue;
+        const s0 = m.seg, d = Math.hypot(s0.ax + (s0.bx - s0.ax) * m.u - x, s0.az + (s0.bz - s0.az) * m.u - z);
+        if (d < bd) { bd = d; n = m; }
+      }
+    }
+    if (!n) return false;
+    const s = n.seg;
+    const px = s.ax + (s.bx - s.ax) * n.u, pz = s.az + (s.bz - s.az) * n.u;
+    let tx = s.tx, tz = s.tz;
+    const ow = s.road.oneway;
+    if (ow === -1) { tx = -tx; tz = -tz; }
+    else if (ow === 0 && (x - px) * -tz + (z - pz) * tx < 0) { tx = -tx; tz = -tz; }
+    const off = ow === 0 ? s.road.hw * 0.5 : 0;
+    const cx = px - tz * off, cz = pz + tx * off;
+    this.car = makeCar(cx, cz, Math.atan2(tx, tz));
+    this.pt = makePowertrain(this.transmission, this.forwardGears);
+    this.carY = RoadNetwork.segH(s, n.u);
+    this.carGrade = 0;
+    this.updateLevel();
+    this.trail.push({ x: cx, z: cz });
+    return true;
+  }
+
   private rs: RuleState = freshRules(0);
   private rng = mulberry32(99);
 
@@ -291,7 +326,6 @@ export class Game {
   }
 
   start(mode: Mode) {
-    session.n++;
     this.mode = mode;
     this.paused = false;
     this.examTime = 0;
