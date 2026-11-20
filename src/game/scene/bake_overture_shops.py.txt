@@ -1,0 +1,72 @@
+# Adds real Sant Cugat shops from Overture Maps Places (CDLA-Permissive-2.0) that OSM lacks, and removes
+# the invented ones. Input: CSV exported with duckdb from release theme=places (name, cat, top, brand,
+# confidence, st, addr, lon, lat). Entries get isBrand = 3. Run: python3 bake_overture_shops.py.txt sc.csv
+import json, math, sys, csv, re, unicodedata
+S='/dev-server/src/game/scene/shops.json'; M='/dev-server/src/game/sim/maps/santcugat.json'
+shops=json.load(open(S)); d=json.load(open(M)); o=d['origin']
+KX=math.cos(math.radians(o['lat']))*111320;KZ=110574
+city=shops['cities']['santcugat']; city['pois']=[p for p in city['pois'] if p[6] not in (2,3)]
+TOPS={'shopping','food_and_drink','lifestyle_services','health_care','services_and_business'}
+CAT=[('pharm','pharmacy'),('bakery','bakery'),('bank','bank'),('cafe','cafe'),('coffee','cafe'),('bar','bar'),('pizza','fast_food'),('fast_food','fast_food'),
+ ('restaurant','restaurant'),('supermarket','supermarket'),('grocery','convenience'),('butcher','butcher'),('hair','hairdresser'),('beauty','hairdresser'),
+ ('optic','optician'),('eyewear','optician'),('ice_cream','ice_cream'),('clothing','clothes'),('fashion','clothes'),('hotel','hotel'),('gas_station','fuel')]
+def cat_of(c,top):
+  c=c or ''
+  for k,v in CAT:
+    if k in c: return v
+  if top=='health_care': return None
+  if top=='services_and_business': return 'bank' if 'bank' in c else None
+  return 'shop'
+def norm(s): return re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',s.lower()).encode('ascii','ignore').decode())
+grid={}
+for bi,b in enumerate(d['buildings']):
+  p=b['p'];n=len(p)//2
+  for i in range(n):
+    ax,az,bx,bz=p[2*i],p[2*i+1],p[2*((i+1)%n)],p[2*((i+1)%n)+1]
+    for gx in range(int(min(ax,bx)//20)-1,int(max(ax,bx)//20)+2):
+      for gz in range(int(min(az,bz)//20)-1,int(max(az,bz)//20)+2):
+        grid.setdefault((gx,gz),[]).append((bi,ax,az,bx,bz))
+def inside(p,x,z):
+  n=len(p)//2;r=False;j=n-1
+  for i in range(n):
+    xi,zi,xj,zj=p[2*i],p[2*i+1],p[2*j],p[2*j+1]
+    if (zi>z)!=(zj>z) and x<(xj-xi)*(z-zi)/(zj-zi+1e-12)+xi: r=not r
+    j=i
+  return r
+existing=[(p[0],p[1],norm(p[4])) for p in city['pois']]
+used={(p[7],round(0)) for p in []}
+taken={}
+for p in city['pois']: taken.setdefault(p[7],[]).append((p[0],p[1],p[3]))
+add=0
+for r in csv.DictReader(open(sys.argv[1])):
+  if r['st']=='permanently_closed' or float(r['confidence'] or 0)<0.75 or r['top'] not in TOPS: continue
+  cat=cat_of(r['cat'],r['top'])
+  if not cat: continue
+  name=(r['brand'] or r['name'] or '').split('|')[0].split(' - ')[0].strip()
+  name=re.sub(r'\s+Sant Cugat( del Vall[eè]s)?$','',name,flags=re.I).strip()
+  name=name.rstrip('. ')
+  if re.match(r'(dra?|sr|sra)\.? ',name,re.I) or re.search(r'\b(s\.?l\.?|s\.?a\.?)$',name,re.I): continue
+  if not name or len(name)>26 or name.isupper() and len(name)>18: continue
+  x=(float(r['lon'])-o['lon'])*KX; z=-(float(r['lat'])-o['lat'])*KZ
+  nn=norm(name)
+  if any(abs(ex-x)<60 and abs(ez-z)<60 and (en in nn or nn in en) for ex,ez,en in existing): continue
+  best=None
+  for (bi,ax,az,bx,bz) in grid.get((int(x//20),int(z//20)),[]):
+    dx,dz=bx-ax,bz-az;L=math.hypot(dx,dz)
+    if L<3: continue
+    u=max(0,min(1,((x-ax)*dx+(z-az)*dz)/(L*L)));dd=math.hypot(ax+u*dx-x,az+u*dz-z)
+    if dd<15 and (best is None or dd<best[0]): best=(dd,bi,ax,az,bx,bz,u,L)
+  if not best: continue
+  dd,bi,ax,az,bx,bz,u,L=best
+  dx,dz=(bx-ax)/L,(bz-az)/L;nx,nz=dz,-dx
+  w=min(L*0.92,max(2.2,0.42*len(name)+1),8)
+  u=max(w/2/L,min(1-w/2/L,u)) if L>w else 0.5
+  mx,mz=ax+dx*L*u,az+dz*L*u
+  if inside(d['buildings'][bi]['p'],mx+nx*0.5,mz+nz*0.5): nx,nz=-nx,-nz
+  if any(math.hypot(tx-mx,tz-mz)<(tw+w)/2+0.3 for tx,tz,tw in taken.get(bi,[])): continue
+  taken.setdefault(bi,[]).append((mx,mz,w)); existing.append((x,z,nn))
+  city['pois'].append([round(mx+nx*0.12,2),round(mz+nz*0.12,2),round(math.atan2(nx,nz),3),round(w,2),name,cat,3 if not r['brand'] else 1,bi]);add+=1
+shops['fields']='x,z,yaw(facing),width,name,category,isBrand(0 name,1 brand,3 Overture name),buildingIndex'
+shops['attribution']='© OpenStreetMap contributors (ODbL) · Overture Maps Foundation Places (CDLA-Permissive-2.0)'
+json.dump(shops,open(S,'w'),ensure_ascii=False,separators=(',',':'))
+print('added',add,'total',len(city['pois']))
