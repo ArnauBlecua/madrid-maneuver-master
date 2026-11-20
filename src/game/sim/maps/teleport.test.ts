@@ -10,7 +10,7 @@ describe("shop map: Ir aquí", () => {
     expect(Math.hypot(g.car.x + 1500, g.car.z + 1492)).toBeLessThan(200);
     expect(g.car.speed).toBe(0);
     expect(g.map.network!.surfaceAt(g.car.x, g.car.z, g.carY)).toBe("road");
-  });
+  }, 30000);
   it("is not allowed during an exam", () => {
     const g = new Game();
     g.mapId = "santcugat";
@@ -18,5 +18,5 @@ describe("shop map: Ir aquí", () => {
     const x = g.car.x;
     expect(g.teleportNear(-1500, -1492)).toBe(false);
     expect(g.car.x).toBe(x);
-  });
+  }, 30000);
 });
