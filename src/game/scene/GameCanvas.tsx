@@ -188,6 +188,13 @@ function CameraRig({ game }: { game: Game }) {
   return null;
 }
 
+/** One sun direction for light, sky and shadows (late-morning sun from the south-east). */
+const SUN_DIR: [number, number, number] = (() => {
+  const v = new THREE.Vector3(0.62, 0.52, 0.58).normalize();
+  return [v.x, v.y, v.z];
+})();
+const SHADOW_EXTENT = 70;
+
 function Sun({ game, mapSize, shadows, soft }: { game: Game; mapSize: number; shadows: boolean; soft: boolean }) {
   const light = useRef<THREE.DirectionalLight>(null);
   useFrame(() => {
@@ -195,26 +202,30 @@ function Sun({ game, mapSize, shadows, soft }: { game: Game; mapSize: number; sh
     if (!l) return;
     const fx = game.mode === "menu" ? 0 : game.car.x;
     const fz = game.mode === "menu" ? 0 : game.car.z;
-    l.position.set(fx + 70, 55, fz + 40);
-    l.target.position.set(fx, 0, fz);
+    // snap the shadow frustum to whole shadow-map texels so shadows don't shimmer while driving
+    const step = (SHADOW_EXTENT * 2) / mapSize;
+    const sx = Math.round(fx / step) * step;
+    const sz = Math.round(fz / step) * step;
+    l.position.set(sx + SUN_DIR[0] * 100, SUN_DIR[1] * 100, sz + SUN_DIR[2] * 100);
+    l.target.position.set(sx, 0, sz);
     l.target.updateMatrixWorld();
   });
   return (
     <directionalLight
       ref={light}
-      color="#ffd49a"
-      intensity={3.1}
+      color="#ffe1b8"
+      intensity={3.0}
       castShadow={shadows}
       shadow-mapSize={[mapSize, mapSize]}
-      shadow-camera-left={-70}
-      shadow-camera-right={70}
-      shadow-camera-top={70}
-      shadow-camera-bottom={-70}
-      shadow-camera-near={10}
-      shadow-camera-far={260}
+      shadow-camera-left={-SHADOW_EXTENT}
+      shadow-camera-right={SHADOW_EXTENT}
+      shadow-camera-top={SHADOW_EXTENT}
+      shadow-camera-bottom={-SHADOW_EXTENT}
+      shadow-camera-near={20}
+      shadow-camera-far={220}
       shadow-bias={-0.00025}
       shadow-normalBias={0.035}
-      shadow-radius={soft ? 3 : 1}
+      shadow-radius={soft ? 4 : 1.5}
     />
   );
 }
@@ -271,13 +282,15 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         <Stepper game={game} />
         <VehicleFeel game={game} />
         <AudioRig game={game} />
-        <PhysSky distance={1000} sunPosition={[70, 40, 40]} turbidity={5.5} rayleigh={1.4} mieCoefficient={0.004} mieDirectionalG={0.86} />
+        <PhysSky distance={1000} sunPosition={[SUN_DIR[0] * 100, SUN_DIR[1] * 100, SUN_DIR[2] * 100]} turbidity={4.2} rayleigh={1.1} mieCoefficient={0.0035} mieDirectionalG={0.84} />
         <color attach="background" args={["#79a9d2"]} />
-        <fog attach="fog" args={["#d6c9b4", q.viewDistance * 0.38, q.viewDistance * 1.05]} />
-        <hemisphereLight args={["#a9c8ff", "#9a7a55", 0.4]} />
+        <fog attach="fog" args={["#cdd6dc", q.viewDistance * 0.4, q.viewDistance * 1.05]} />
+        <hemisphereLight args={["#b8d2f0", "#8a7458", 0.45]} />
         <Sun game={game} mapSize={q.shadowMapSize} shadows={q.shadows} soft={q.softShadows} />
         <Environment resolution={64}>
-          <Lightformer intensity={1.6} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
+          <Lightformer intensity={1.4} color="#cfe2ff" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
+          <Lightformer intensity={2.2} color="#fff0d8" position={[5, 3, 4.5]} scale={[3, 3, 1]} form="circle" />
+          <Lightformer intensity={0.5} color="#6f6a62" position={[0, -2, 0]} rotation-x={-Math.PI / 2} scale={[20, 20, 1]} />
           <Lightformer intensity={1.2} color="#ffe2b8" position={[-6, 2, -2]} rotation-y={Math.PI / 2} scale={[20, 2, 1]} />
           <Lightformer intensity={0.8} color="#bcd6ff" position={[6, 2, 2]} rotation-y={-Math.PI / 2} scale={[20, 2, 1]} />
         </Environment>
@@ -293,13 +306,13 @@ export function GameCanvas({ game, mapId, quality }: { game: Game; mapId: MapId;
         <PlayerCar game={game} />
         <CameraRig game={game} />
         <EffectComposer multisampling={0} enableNormalPass={false} stencilBuffer>
-          {q.ambientOcclusion ? <N8AO aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" /> : <></>}
-          {q.bloom ? <Bloom luminanceThreshold={0.85} intensity={0.25} radius={0.5} mipmapBlur /> : <></>}
-          <BrightnessContrast brightness={0.0} contrast={0.17} />
-          <HueSaturation saturation={0.2} />
+          {q.ambientOcclusion ? <N8AO aoRadius={2.5} distanceFalloff={1} intensity={1.8} quality="performance" /> : <></>}
+          {q.bloom ? <Bloom luminanceThreshold={0.9} intensity={0.18} radius={0.45} mipmapBlur /> : <></>}
+          <BrightnessContrast brightness={0.0} contrast={0.1} />
+          <HueSaturation saturation={0.08} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
           <SMAA />
-          <Vignette offset={0.3} darkness={0.42} />
+          <Vignette offset={0.35} darkness={0.3} />
         </EffectComposer>
         <ReadySignal target={wrap} />
       </Canvas>

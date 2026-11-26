@@ -17,7 +17,7 @@ let shared: {
 
 function mats() {
   shared ??= {
-    glass: new THREE.MeshStandardMaterial({ color: "#2e3a46", roughness: 0.08, metalness: 0.6 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: "#2b3843", roughness: 0.06, metalness: 0.3, clearcoat: 0.8, envMapIntensity: 1.4 }),
     tyre: new THREE.MeshStandardMaterial({ color: "#141414", roughness: 0.9 }),
     rim: new THREE.MeshStandardMaterial({ color: "#b9bdc2", roughness: 0.35, metalness: 0.8 }),
     white: new THREE.MeshStandardMaterial({ color: "#f2f3f1", roughness: 0.4, metalness: 0.2 }),
@@ -100,7 +100,7 @@ export function BusModel({ color, parts }: { color: string; parts?: RefObject<Ca
 export function MotoModel({ color, parts }: { color: string; parts?: RefObject<CarParts> }) {
   const m = mats();
   const brake = useBrake(parts);
-  const paint = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.4 }), [color]);
+  const paint = useMemo(() => new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.15, envMapIntensity: 1.2 }), [color]);
   const wheel = useMemo(() => new THREE.CylinderGeometry(0.31, 0.31, 0.12, 16).rotateZ(Math.PI / 2), []);
   return (
     <group>
