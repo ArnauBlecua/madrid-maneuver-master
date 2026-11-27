@@ -140,6 +140,33 @@
     color: var(--primary-foreground);
     background: var(--primary);
   }
+
+  * {
+    scrollbar-color: oklch(0.76 0.19 150 / 0.48) oklch(1 0 0 / 0.045);
+    scrollbar-width: thin;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: oklch(1 0 0 / 0.045);
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: oklch(0.76 0.19 150 / 0.42);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: oklch(0.76 0.19 150 / 0.72);
+    background-clip: padding-box;
+  }
 }
 
 @layer components {
