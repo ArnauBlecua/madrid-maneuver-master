@@ -183,6 +183,12 @@
   .btn-primary:hover {
     background: oklch(0.82 0.19 150);
     box-shadow: 0 12px 44px -8px oklch(0.76 0.19 150 / 0.68);
+    transform: translateY(-2px);
+  }
+  .btn-primary:focus-visible {
+    outline: 2px solid oklch(0.92 0.12 150);
+    outline-offset: 4px;
+    box-shadow: 0 0 0 5px oklch(0.76 0.19 150 / 0.2), var(--shadow-glow);
   }
   .btn-ghost {
     background: oklch(1 0 0 / 0.06);
