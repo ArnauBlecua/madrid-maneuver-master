@@ -273,17 +273,18 @@ export function App() {
     };
   }, [game, setPause, toggleCamera, toMenu]);
 
-  // indicator tick sound
+  // indicator tick sound; no polling is needed while other screens are visible.
   useEffect(() => {
+    if (screen !== "playing") return;
     let last = false;
     const id = window.setInterval(() => {
-      if ((game.indicator === "none" && !game.hazard) || game.paused || screenRef.current !== "playing") return;
+      if ((game.indicator === "none" && !game.hazard) || game.paused) return;
       const on = game.t % 0.75 < 0.375;
       if (on !== last) tick(on);
       last = on;
     }, 40);
     return () => window.clearInterval(id);
-  }, [game]);
+  }, [game, screen]);
 
   const openSetup = (mode: PlayMode | null) => {
     setPending(mode);
