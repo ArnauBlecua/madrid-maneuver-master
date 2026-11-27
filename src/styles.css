@@ -157,6 +157,8 @@
   }
   .menu-backdrop {
     background: var(--gradient-menu);
+    background-size: 140% 140%;
+    animation: menu-ambient 24s ease-in-out infinite alternate;
   }
   .road-stripe {
     background: var(--gradient-stripe);
@@ -218,6 +220,15 @@
   }
   .sev-eliminatoria {
     color: var(--destructive);
+  }
+}
+
+@keyframes menu-ambient {
+  from {
+    background-position: 0% 35%;
+  }
+  to {
+    background-position: 100% 65%;
   }
 }
 
