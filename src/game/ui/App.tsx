@@ -42,7 +42,15 @@ export function App() {
   const [padToast, setPadToast] = useState<string | null>(null);
   const [padOk, setPadOk] = useState(false);
   const screenRef = useRef(screen);
+  const resultTimer = useRef<number | null>(null);
   screenRef.current = screen;
+
+  const clearResultTimer = useCallback(() => {
+    if (resultTimer.current !== null) {
+      window.clearTimeout(resultTimer.current);
+      resultTimer.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     setHistory(loadHistory());
@@ -55,18 +63,23 @@ export function App() {
     }
     game.onSpeak = (t) => speak(t);
     game.onFinish = (r) => {
+      clearResultTimer();
       // only exams go to the history (practice, free driving and parking just show their summary)
       const prev = r.kind === "exam" ? (loadHistory()[0] ?? null) : null;
       if (r.kind === "exam") setHistory(saveResult(r));
       setResult({ r, prev });
-      window.setTimeout(() => setScreen("results"), r.kind === "exam" || r.kind === "parking" ? 1200 : 0);
+      resultTimer.current = window.setTimeout(() => {
+        resultTimer.current = null;
+        setScreen("results");
+      }, r.kind === "exam" || r.kind === "parking" ? 1200 : 0);
     };
     if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
     return () => {
+      clearResultTimer();
       game.onSpeak = null;
       game.onFinish = null;
     };
-  }, [game]);
+  }, [game, clearResultTimer]);
 
   const updateSettings = useCallback(
     (s: Settings) => {
@@ -92,6 +105,7 @@ export function App() {
 
   const start = useCallback(
     (mode: PlayMode, s: Settings) => {
+      clearResultTimer();
       game.transmission = s.transmission;
       game.forwardGears = s.forwardGears;
       game.cameraMode = s.camera;
@@ -102,7 +116,7 @@ export function App() {
       setPause(false);
       setScreen("playing");
     },
-    [game, setPause],
+    [game, setPause, clearResultTimer],
   );
 
   const toggleCamera = useCallback(() => {
@@ -158,12 +172,13 @@ export function App() {
   useEffect(() => setPadOk(gamepadSupported()), []);
 
   const toMenu = useCallback(() => {
+    clearResultTimer();
     game.start("menu");
     setMapId(game.map.id);
     setPause(false);
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     setScreen("menu");
-  }, [game, setPause]);
+  }, [game, setPause, clearResultTimer]);
 
   // keyboard (bindings come from the player's saved controls)
   useEffect(() => {
