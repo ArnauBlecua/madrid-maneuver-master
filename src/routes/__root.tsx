@@ -8,16 +8,24 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center" aria-labelledby="not-found-title">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="text-7xl font-bold text-foreground">
+          404
+        </h1>
         <h2 id="not-found-title" className="mt-4 text-xl font-semibold text-foreground">
           Página no encontrada
         </h2>
@@ -39,14 +47,22 @@ function NotFoundComponent() {
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    titleRef.current?.focus();
   }, [error]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <section className="max-w-md text-center" role="alert" aria-labelledby="error-title" aria-describedby="error-description">
-        <h1 id="error-title" className="text-xl font-semibold tracking-tight text-foreground">
+        <h1
+          ref={titleRef}
+          id="error-title"
+          tabIndex={-1}
+          className="text-xl font-semibold tracking-tight text-foreground"
+        >
           No se ha podido cargar la página
         </h1>
         <p id="error-description" className="mt-2 text-sm text-muted-foreground">
@@ -63,12 +79,12 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           >
             Intentar de nuevo
           </button>
-          <a
-            href="/"
+          <Link
+            to="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Ir al inicio
-          </a>
+          </Link>
         </div>
       </section>
     </main>
