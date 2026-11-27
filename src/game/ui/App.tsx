@@ -43,6 +43,7 @@ export function App() {
   const [padOk, setPadOk] = useState(false);
   const screenRef = useRef(screen);
   const resultTimer = useRef<number | null>(null);
+  const padToastTimer = useRef<number | null>(null);
   screenRef.current = screen;
 
   const clearResultTimer = useCallback(() => {
@@ -76,6 +77,10 @@ export function App() {
     if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
     return () => {
       clearResultTimer();
+      if (padToastTimer.current !== null) {
+        window.clearTimeout(padToastTimer.current);
+        padToastTimer.current = null;
+      }
       game.onSpeak = null;
       game.onFinish = null;
     };
@@ -148,8 +153,12 @@ export function App() {
   );
 
   const showToast = useCallback((t: string) => {
+    if (padToastTimer.current !== null) window.clearTimeout(padToastTimer.current);
     setPadToast(t);
-    window.setTimeout(() => setPadToast((cur) => (cur === t ? null : cur)), 4000);
+    padToastTimer.current = window.setTimeout(() => {
+      padToastTimer.current = null;
+      setPadToast(null);
+    }, 4000);
   }, []);
 
   const pads = useGamepads({
