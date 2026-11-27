@@ -65,7 +65,7 @@
   /* full-screen street map (canvas) */
   --map-land: oklch(0.94 0.012 95);
   --map-building: oklch(0.82 0.025 65);
-  --map-park: oklch(0.87 0.08 145);
+  --map-park: oklch(0.82 0.09 145);
   --map-road: oklch(0.985 0.008 250);
   --map-casing: oklch(0.74 0.012 250);
   --map-major: oklch(0.9 0.11 88);
