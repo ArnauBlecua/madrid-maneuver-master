@@ -145,6 +145,7 @@ export function App() {
         if (game.paused === false) setPadWarning(null);
         return;
       }
+      if (game.paused) return;
       if (a === "shiftUp") game.shiftUp();
       else if (a === "shiftDown") game.shiftDown();
       else if (a === "camera") toggleCamera();
