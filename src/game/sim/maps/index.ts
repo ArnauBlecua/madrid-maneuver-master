@@ -247,4 +247,4 @@ export function getMap(id: MapId): WorldMap {
   return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : id === "madrid" ? madridMap() : circuitMap();
 }
 
-export const MAP_ATTRIBUTION = "Calles y edificios: © colaboradores de OpenStreetMap (ODbL)";
+export const MAP_ATTRIBUTION = "Calles y edificios: © colaboradores de OpenStreetMap (ODbL) · openstreetmap.org";
