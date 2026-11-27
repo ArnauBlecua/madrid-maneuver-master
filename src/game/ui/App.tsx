@@ -206,7 +206,13 @@ export function App() {
       applySteering(c);
     });
     const down = (e: KeyboardEvent) => {
-      if (screenRef.current !== "playing") return;
+      if (screenRef.current !== "playing") {
+        if (e.code === "Escape" && screenRef.current !== "menu") {
+          e.preventDefault();
+          toMenu();
+        }
+        return;
+      }
       const action = keyMap.get(e.code);
       if (!action) return;
       if (game.paused) {
@@ -265,7 +271,7 @@ export function App() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [game, setPause, toggleCamera]);
+  }, [game, setPause, toggleCamera, toMenu]);
 
   // indicator tick sound
   useEffect(() => {
