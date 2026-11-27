@@ -201,9 +201,17 @@ export function App() {
       applySteering(c);
     });
     const down = (e: KeyboardEvent) => {
-      if (screenRef.current !== "playing" || game.paused) return;
+      if (screenRef.current !== "playing") return;
       const action = keyMap.get(e.code);
       if (!action) return;
+      if (game.paused) {
+        if (action === "pause" && !e.repeat) {
+          e.preventDefault();
+          setPause(false);
+          setPadWarning(null);
+        }
+        return;
+      }
       e.preventDefault();
       if (action === "horn") {
         game.horn = true;
