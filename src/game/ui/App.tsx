@@ -261,6 +261,9 @@ export function App() {
     const blur = () => {
       game.horn = false;
       game.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
+      if (screenRef.current === "playing" && !game.paused && !game.finished) {
+        setPause(true);
+      }
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
