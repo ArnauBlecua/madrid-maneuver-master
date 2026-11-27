@@ -70,7 +70,7 @@
   --map-casing: oklch(0.74 0.012 250);
   --map-major: oklch(0.9 0.11 88);
   --map-motorway: oklch(0.8 0.14 55);
-  --map-rail: oklch(0.42 0.01 250);
+  --map-rail: oklch(0.32 0.015 250);
   --map-label: oklch(0.28 0.03 255);
   --map-lot: oklch(0.85 0.006 250);
   --sev-deficiente: oklch(0.75 0.17 50);
