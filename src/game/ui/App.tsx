@@ -201,7 +201,7 @@ export function App() {
       applySteering(c);
     });
     const down = (e: KeyboardEvent) => {
-      if (screenRef.current !== "playing") return;
+      if (screenRef.current !== "playing" || game.paused) return;
       const action = keyMap.get(e.code);
       if (!action) return;
       e.preventDefault();
