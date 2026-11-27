@@ -41,7 +41,7 @@ export interface ExamRouteInfo {
 }
 
 /** AI traffic density on real maps: metres between spawned vehicles along each loop. */
-export const TRAFFIC = { FAST_SPACING: 120, TOWN_SPACING: 380, LOOPS: 18 };
+export const TRAFFIC = { FAST_SPACING: 120, PRIMARY_SPACING: 220, SECONDARY_SPACING: 280, TOWN_SPACING: 380, LOOPS: 18 };
 
 export interface LightPostDef {
   junction: Junction;
@@ -198,7 +198,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
     lightPosts: net.lightPosts,
     loops: () => net.buildLoops(TRAFFIC.LOOPS),
     aiSpawns: () => {
-      // denser traffic on motorways / slip roads than in town (spacing along each loop)
+      // Traffic density follows the road hierarchy: faster, busier roads get shorter gaps.
       const loops = net.buildLoops(TRAFFIC.LOOPS);
       const out: [number, number, number, boolean][] = [];
       const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9, 0.97, 0.82];
@@ -209,10 +209,16 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
           if (s < next) continue;
           const p = samplePath(l, s);
           const kind = net.roadAt(p.x, p.z, p.y)?.kind;
-          // Dense traffic belongs on the motorway carriageway, not on its merge ramps.
           const fast = kind === "motorway" || kind === "trunk";
           out.push([i, s / l.length, prefs[(i + k++) % prefs.length]!, fast]);
-          next = s + (fast ? TRAFFIC.FAST_SPACING : TRAFFIC.TOWN_SPACING);
+          const spacing = fast
+            ? TRAFFIC.FAST_SPACING
+            : kind === "primary"
+              ? TRAFFIC.PRIMARY_SPACING
+              : kind === "secondary"
+                ? TRAFFIC.SECONDARY_SPACING
+                : TRAFFIC.TOWN_SPACING;
+          next = s + spacing;
         }
       });
       return out;
