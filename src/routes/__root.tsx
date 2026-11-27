@@ -17,7 +17,12 @@ function NotFoundComponent() {
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    const previousTitle = document.title;
+    document.title = "Página no encontrada · AUTOESCUELA 3D";
     titleRef.current?.focus();
+    return () => {
+      document.title = previousTitle;
+    };
   }, []);
 
   return (
@@ -50,8 +55,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    const previousTitle = document.title;
+    document.title = "Error al cargar la página · AUTOESCUELA 3D";
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
     titleRef.current?.focus();
+    return () => {
+      document.title = previousTitle;
+    };
   }, [error]);
 
   return (
