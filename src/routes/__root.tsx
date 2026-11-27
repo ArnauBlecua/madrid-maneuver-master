@@ -15,10 +15,12 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="max-w-md text-center" aria-labelledby="not-found-title">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Página no encontrada</h2>
+        <h2 id="not-found-title" className="mt-4 text-xl font-semibold text-foreground">
+          Página no encontrada
+        </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           La página que buscas no existe o se ha trasladado.
         </p>
@@ -31,7 +33,7 @@ function NotFoundComponent() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -43,16 +45,17 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <section className="max-w-md text-center" role="alert" aria-labelledby="error-title" aria-describedby="error-description">
+        <h1 id="error-title" className="text-xl font-semibold tracking-tight text-foreground">
           No se ha podido cargar la página
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p id="error-description" className="mt-2 text-sm text-muted-foreground">
           Ha ocurrido un error. Puedes intentarlo de nuevo o volver al inicio.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
+            type="button"
             onClick={() => {
               router.invalidate();
               reset();
@@ -68,8 +71,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             Ir al inicio
           </a>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 
