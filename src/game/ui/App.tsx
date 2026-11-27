@@ -102,6 +102,10 @@ export function App() {
 
   const setPause = useCallback(
     (p: boolean) => {
+      if (p) {
+        game.horn = false;
+        game.keys = { up: false, down: false, left: false, right: false, space: false, clutch: false };
+      }
       game.paused = p;
       setPaused(p);
     },
