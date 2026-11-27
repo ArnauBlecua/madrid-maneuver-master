@@ -265,14 +265,19 @@ export function App() {
         setPause(true);
       }
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") blur();
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       off();
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [game, setPause, toggleCamera, toMenu]);
 
