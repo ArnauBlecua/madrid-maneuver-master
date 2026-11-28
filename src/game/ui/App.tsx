@@ -7,6 +7,7 @@ import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
 import { CoachScreen } from "./CoachScreen";
 import { TheoryScreen } from "./TheoryScreen";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
+import { FaultSimulatorModal } from "./FaultSimulatorModal";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
 import { buildKeyMap, type ControlsConfig, type KeyAction } from "../input/controls";
@@ -55,6 +56,7 @@ export function App() {
   const [padWarning, setPadWarning] = useState<string | null>(null);
   const [padToast, setPadToast] = useState<string | null>(null);
   const [padOk, setPadOk] = useState(false);
+  const [isTestAuditOpen, setIsTestAuditOpen] = useState(false);
   const screenRef = useRef(screen);
   const resultTimer = useRef<number | null>(null);
   const padToastTimer = useRef<number | null>(null);
@@ -337,6 +339,25 @@ export function App() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38)_100%)]"
       />
+      {/* Botón flotante accesible de Auditoría y Pruebas DGT disponible para verificar el motor de autoescuela */}
+      <div className="absolute top-4 right-4 z-40">
+        <button
+          type="button"
+          onClick={() => setIsTestAuditOpen(true)}
+          className="hud-panel flex items-center gap-2 px-3.5 py-1.5 font-display text-xs font-bold uppercase tracking-wider text-primary border-primary/40 hover:bg-primary/20 transition shadow-lg cursor-pointer"
+          title="Abrir auditoría y pruebas de fallos de autoescuela"
+        >
+          <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+          Test DGT & Faltas
+        </button>
+      </div>
+
+      <FaultSimulatorModal
+        isOpen={isTestAuditOpen}
+        onClose={() => setIsTestAuditOpen(false)}
+        game={game}
+      />
+
       {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
         <PauseMenu
