@@ -300,18 +300,21 @@ export function App() {
     };
   }, [game, setPause, toggleCamera, toMenu]);
 
-  // indicator tick sound; no polling is needed while other screens are visible.
+  // Sonido de intermitentes: se activa solo durante la conducción no pausada para ahorrar timers y ciclos inútiles.
   useEffect(() => {
-    if (screen !== "playing") return;
+    if (screen !== "playing" || paused) return;
     let last = false;
     const id = window.setInterval(() => {
-      if ((game.indicator === "none" && !game.hazard) || game.paused) return;
+      if (game.indicator === "none" && !game.hazard) {
+        last = false;
+        return;
+      }
       const on = game.t % 0.75 < 0.375;
       if (on !== last) tick(on);
       last = on;
     }, 100);
     return () => window.clearInterval(id);
-  }, [game, screen]);
+  }, [game, screen, paused]);
 
   const openSetup = (mode: PlayMode | null) => {
     setPending(mode);
