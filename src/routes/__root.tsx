@@ -17,7 +17,9 @@ function RoadDecoration() {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="absolute left-1/2 top-1/2 h-[44rem] w-48 -translate-x-1/2 -translate-y-1/2 rotate-[24deg] rounded-[45%] border-x border-white/10 bg-white/[0.025] shadow-[0_0_100px_oklch(0.76_0.19_150_/_0.08)]" />
+      <div className="absolute left-1/2 top-1/2 h-[42rem] w-40 -translate-x-1/2 -translate-y-1/2 rotate-[24deg] border-x border-white/10" />
       <div className="absolute left-1/2 top-1/2 h-[42rem] -translate-x-1/2 -translate-y-1/2 rotate-[24deg] animate-pulse border-l-2 border-dashed border-white/15" />
+      <div className="absolute left-[calc(50%+0.75rem)] top-1/2 h-[42rem] -translate-y-1/2 rotate-[24deg] border-l border-dashed border-white/10" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,var(--background)_78%)]" />
     </div>
   );
