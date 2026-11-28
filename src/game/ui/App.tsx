@@ -216,8 +216,9 @@ export function App() {
       const action = keyMap.get(e.code);
       if (!action) return;
       if (game.paused) {
+        // Recognized driving keys must not scroll the page or trigger browser shortcuts while paused.
+        e.preventDefault();
         if (action === "pause" && !e.repeat) {
-          e.preventDefault();
           setPause(false);
           setPadWarning(null);
         }
