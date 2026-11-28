@@ -206,10 +206,9 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
       const out: [number, number, number, boolean][] = [];
       const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9, 0.97, 0.82];
       paths.forEach((l, i) => {
-        let next = (i * 37) % 90;
+        let s = Math.ceil(((i * 37) % 90) / 8) * 8;
         let k = 0;
-        for (let s = 0; s < l.length - 20; s += 8) {
-          if (s < next) continue;
+        while (s < l.length - 20) {
           const p = samplePath(l, s);
           const kind = net.roadAt(p.x, p.z, p.y)?.kind;
           const fast = kind === "motorway" || kind === "trunk";
@@ -221,7 +220,8 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
               : kind === "secondary"
                 ? TRAFFIC.SECONDARY_SPACING
                 : TRAFFIC.TOWN_SPACING;
-          next = s + spacing;
+          // Preserve the original 8 m sampling grid while skipping positions that cannot spawn a car.
+          s = Math.ceil((s + spacing) / 8) * 8;
         }
       });
       spawns = out;
