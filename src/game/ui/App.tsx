@@ -329,6 +329,11 @@ export function App() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
       <GameCanvas game={game} mapId={mapId} quality={settings.quality} />
+      {/* Cinematic subtle vignette overlay for depth and focus */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38)_100%)]"
+      />
       {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
         <PauseMenu
