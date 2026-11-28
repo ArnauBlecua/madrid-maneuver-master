@@ -250,6 +250,14 @@
   }
 }
 
+/* Fine, low-contrast grain gives the fullscreen driving backdrop a road-like finish. */
+.fixed.inset-0.overflow-hidden.bg-background {
+  background-image:
+    radial-gradient(ellipse at 50% 45%, oklch(0.29 0.055 258 / 0.5), transparent 68%),
+    repeating-linear-gradient(115deg, oklch(1 0 0 / 0.012) 0 1px, transparent 1px 4px);
+  background-color: var(--background);
+}
+
 @keyframes menu-ambient {
   from {
     background-position: 0% 35%, 0% 35%;
