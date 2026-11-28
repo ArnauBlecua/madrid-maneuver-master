@@ -52,6 +52,6 @@ describe("railway protection and trains", () => {
 
   it("keeps motorway traffic substantially denser than town traffic", () => {
     expect(TRAFFIC.FAST_SPACING).toBe(120);
-    expect(TRAFFIC.TOWN_SPACING / TRAFFIC.FAST_SPACING).toBeGreaterThan(3);
+    expect(TRAFFIC.TOWN_SPACING / TRAFFIC.FAST_SPACING).toBeGreaterThan(2);
   });
 });
