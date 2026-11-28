@@ -173,12 +173,6 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
   let loops: Path[] | null = null;
   const getLoops = () => (loops ??= net.buildLoops(TRAFFIC.LOOPS));
   let spawns: [number, number, number, boolean?][] | null = null;
-  const buildingBoxes: AABB[] = net.buildings.map((b) => ({
-    x0: b.bounds[0],
-    z0: b.bounds[1],
-    x1: b.bounds[2],
-    z1: b.bounds[3],
-  }));
 
   return {
     id,
@@ -197,7 +191,6 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
       ...net.streetTrees.map((t) => ({ x0: t.x - 0.3, x1: t.x + 0.3, z0: t.z - 0.3, z1: t.z + 0.3 })),
       ...net.busStops.map((b) => ({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.9, z1: b.z + 0.9 })),
       ...net.bins.map((b) => ({ x0: b.x - 0.45, x1: b.x + 0.45, z0: b.z - 0.45, z1: b.z + 0.45 })),
-      ...buildingBoxes,
     ],
     network: net,
     pushOut: (x, z, R, y) => net.pushOut(x, z, R, y),
