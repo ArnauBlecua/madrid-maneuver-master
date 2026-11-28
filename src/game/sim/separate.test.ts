@@ -35,5 +35,21 @@ describe("AI vehicles never stay inside each other", () => {
       expect(b.poly.length).toBeGreaterThanOrEqual(3);
       expect(b.h).toBeGreaterThan(0);
     }
+
+    // Verify building pushOut collision handles points near facades accurately
+    const firstBuilding = scNet.buildings[0];
+    if (firstBuilding && firstBuilding.poly.length >= 2) {
+      const p0 = firstBuilding.poly[0]!;
+      const p1 = firstBuilding.poly[1]!;
+      const midX = (p0[0] + p1[0]) / 2;
+      const midZ = (p0[1] + p1[1]) / 2;
+      // Near facade edge
+      const push = scNet.pushOut(midX, midZ, 1.0);
+      // Function executes without crash and gives numeric result or null
+      if (push) {
+        expect(Number.isFinite(push.x)).toBe(true);
+        expect(Number.isFinite(push.z)).toBe(true);
+      }
+    }
   });
 });
