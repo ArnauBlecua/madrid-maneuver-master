@@ -13,6 +13,16 @@ import { useEffect, useRef, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
+function RoadDecoration() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute left-1/2 top-1/2 h-[44rem] w-48 -translate-x-1/2 -translate-y-1/2 rotate-[24deg] rounded-[45%] border-x border-white/10 bg-white/[0.025] shadow-[0_0_100px_oklch(0.76_0.19_150_/_0.08)]" />
+      <div className="absolute left-1/2 top-1/2 h-[42rem] -translate-x-1/2 -translate-y-1/2 rotate-[24deg] border-l-2 border-dashed border-white/15" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,var(--background)_78%)]" />
+    </div>
+  );
+}
+
 function NotFoundComponent() {
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -26,8 +36,9 @@ function NotFoundComponent() {
   }, []);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center" aria-labelledby="not-found-title">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
+      <RoadDecoration />
+      <div className="relative z-10 max-w-md text-center" aria-labelledby="not-found-title">
         <h1 ref={titleRef} tabIndex={-1} className="text-7xl font-bold text-foreground">
           404
         </h1>
@@ -65,8 +76,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
-      <section className="max-w-md text-center" role="alert" aria-labelledby="error-title" aria-describedby="error-description">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
+      <RoadDecoration />
+      <section className="relative z-10 max-w-md text-center" role="alert" aria-labelledby="error-title" aria-describedby="error-description">
         <h1
           ref={titleRef}
           id="error-title"
