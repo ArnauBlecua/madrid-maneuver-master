@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildLoops, makeAI, separateAI, VEHICLE } from "./traffic";
+import { Game } from "./game";
 
 describe("AI vehicles never stay inside each other", () => {
   it("drops the trailing car back to a bumper-to-bumper gap and matches the leader's speed", () => {
@@ -13,5 +14,10 @@ describe("AI vehicles never stay inside each other", () => {
     expect(gap).toBeGreaterThanOrEqual(VEHICLE.car.half * 2 + 0.5);
     expect(tail.speed).toBe(5);
     expect(lead.s).toBe(50);
+  });
+
+  it("checks game camera modes", () => {
+    const g = new Game();
+    expect(["driver", "chase", "hood", "cockpit", "orbit"]).toContain(g.cameraMode);
   });
 });
