@@ -8,6 +8,7 @@ import { CoachScreen } from "./CoachScreen";
 import { TheoryScreen } from "./TheoryScreen";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { FaultSimulatorModal } from "./FaultSimulatorModal";
+import { PerfTelemetryBadge, updatePerfMetrics } from "./PerfTelemetry";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
 import { buildKeyMap, type ControlsConfig, type KeyAction } from "../input/controls";
@@ -57,6 +58,7 @@ export function App() {
   const [padToast, setPadToast] = useState<string | null>(null);
   const [padOk, setPadOk] = useState(false);
   const [isTestAuditOpen, setIsTestAuditOpen] = useState(false);
+  const [showTelemetry, setShowTelemetry] = useState(true);
   const screenRef = useRef(screen);
   const resultTimer = useRef<number | null>(null);
   const padToastTimer = useRef<number | null>(null);
@@ -65,6 +67,29 @@ export function App() {
   useEffect(() => {
     document.title = `${SCREEN_TITLES[screen]} · AUTOESCUELA 3D`;
   }, [screen]);
+
+  // Medición optimizada de FPS y latencia de ciclo para rendimiento constante
+  useEffect(() => {
+    let frameCount = 0;
+    let lastTime = performance.now();
+    let animId: number;
+
+    const measure = (now: number) => {
+      frameCount++;
+      const elapsed = now - lastTime;
+      if (elapsed >= 500) {
+        const fps = Math.round((frameCount * 1000) / elapsed);
+        const frameTimeMs = elapsed / frameCount;
+        updatePerfMetrics({ fps, frameTimeMs });
+        frameCount = 0;
+        lastTime = now;
+      }
+      animId = requestAnimationFrame(measure);
+    };
+
+    animId = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(animId);
+  }, []);
 
   const clearResultTimer = useCallback(() => {
     if (resultTimer.current !== null) {
@@ -339,8 +364,17 @@ export function App() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38)_100%)]"
       />
-      {/* Botón flotante accesible de Auditoría y Pruebas DGT disponible para verificar el motor de autoescuela */}
-      <div className="absolute top-4 right-4 z-40">
+      {/* Acciones flotantes superiores: Monitor de Telemetría y Test DGT */}
+      <div className="absolute top-4 right-4 z-40 flex items-center gap-2">
+        {showTelemetry && <PerfTelemetryBadge />}
+        <button
+          type="button"
+          onClick={() => setShowTelemetry((v) => !v)}
+          className="hud-panel p-1.5 text-xs text-muted-foreground hover:text-foreground transition cursor-pointer"
+          title="Alternar indicador de rendimiento"
+        >
+          {showTelemetry ? "FPS" : "⚡"}
+        </button>
         <button
           type="button"
           onClick={() => setIsTestAuditOpen(true)}
