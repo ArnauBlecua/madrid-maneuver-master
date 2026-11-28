@@ -41,7 +41,7 @@ export interface ExamRouteInfo {
 }
 
 /** AI traffic density on real maps: metres between spawned vehicles along each loop. */
-export const TRAFFIC = { FAST_SPACING: 120, PRIMARY_SPACING: 220, SECONDARY_SPACING: 280, TOWN_SPACING: 380, LOOPS: 18 };
+export const TRAFFIC = { FAST_SPACING: 120, PRIMARY_SPACING: 170, SECONDARY_SPACING: 210, TOWN_SPACING: 280, LOOPS: 18 };
 
 export interface LightPostDef {
   junction: Junction;
