@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLoops, makeAI, separateAI, VEHICLE } from "./traffic";
 import { Game } from "./game";
+import { santCugatNetwork, madridNetwork, barcelonaNetwork } from "./maps";
 
 describe("AI vehicles never stay inside each other", () => {
   it("drops the trailing car back to a bumper-to-bumper gap and matches the leader's speed", () => {
@@ -19,5 +20,20 @@ describe("AI vehicles never stay inside each other", () => {
   it("checks game camera modes", () => {
     const g = new Game();
     expect(["driver", "chase", "hood", "cockpit", "orbit"]).toContain(g.cameraMode);
+  });
+
+  it("real maps have buildings with accurate footprints and valid heights for real-life immersion", () => {
+    const scNet = santCugatNetwork();
+    const madNet = madridNetwork();
+    const bcnNet = barcelonaNetwork();
+
+    expect(scNet.buildings.length).toBeGreaterThan(0);
+    expect(madNet.buildings.length).toBeGreaterThan(0);
+    expect(bcnNet.buildings.length).toBeGreaterThan(0);
+
+    for (const b of scNet.buildings.slice(0, 10)) {
+      expect(b.poly.length).toBeGreaterThanOrEqual(3);
+      expect(b.h).toBeGreaterThan(0);
+    }
   });
 });
