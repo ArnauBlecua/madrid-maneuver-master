@@ -309,7 +309,7 @@ export function App() {
       const on = game.t % 0.75 < 0.375;
       if (on !== last) tick(on);
       last = on;
-    }, 40);
+    }, 100);
     return () => window.clearInterval(id);
   }, [game, screen]);
 
