@@ -170,6 +170,8 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
   // keep the default exam's pull-over spot free of parked cars (other itineraries clear theirs per session)
   const exam = hasExam ? santCugatExam(net) : null;
   const pull = exam?.legs.find((l) => l.pullOver)?.target;
+  let loops: Path[] | null = null;
+  let spawns: [number, number, number, boolean?][] | null = null;
   return {
     id,
     name,
@@ -196,13 +198,14 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
     parked: net.parkedCars(pull ? [pull] : []),
     crossings: net.pedCrossings,
     lightPosts: net.lightPosts,
-    loops: () => net.buildLoops(TRAFFIC.LOOPS),
+    loops: () => (loops ??= net.buildLoops(TRAFFIC.LOOPS)),
     aiSpawns: () => {
+      if (spawns) return spawns;
       // Traffic density follows the road hierarchy: faster, busier roads get shorter gaps.
-      const loops = net.buildLoops(TRAFFIC.LOOPS);
+      const paths = loops ??= net.buildLoops(TRAFFIC.LOOPS);
       const out: [number, number, number, boolean][] = [];
       const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9, 0.97, 0.82];
-      loops.forEach((l, i) => {
+      paths.forEach((l, i) => {
         let next = (i * 37) % 90;
         let k = 0;
         for (let s = 0; s < l.length - 20; s += 8) {
@@ -221,7 +224,8 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
           next = s + spacing;
         }
       });
-      return out;
+      spawns = out;
+      return spawns;
     },
     aiEnv: { limitAt: (x, z, y) => net.speedLimitAt(x, z, y), ringAt, passRoom: (x, z, yaw, y) => net.passRoom(x, z, yaw, y) },
     stopLines: net.stopLines,
