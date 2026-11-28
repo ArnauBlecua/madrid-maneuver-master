@@ -252,4 +252,4 @@ export function getMap(id: MapId): WorldMap {
   return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : id === "madrid" ? madridMap() : circuitMap();
 }
 
-export const MAP_ATTRIBUTION = "Calles y huellas de edificios: © colaboradores de OpenStreetMap (ODbL) · openstreetmap.org";
+export const MAP_ATTRIBUTION = "Calles y huellas de edificios: © colaboradores de OpenStreetMap (ODbL) · openstreetmap.org · Licencia: openstreetmap.org/copyright";
