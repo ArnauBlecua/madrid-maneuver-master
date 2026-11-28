@@ -258,6 +258,8 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
   };
 }
 
+const R_OUT_SQ = R_OUT * R_OUT;
+
 export function getMap(id: MapId): WorldMap {
   return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : id === "madrid" ? madridMap() : circuitMap();
 }
