@@ -189,6 +189,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
       ...net.lamps.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
       ...net.streetTrees.map((t) => ({ x0: t.x - 0.3, x1: t.x + 0.3, z0: t.z - 0.3, z1: t.z + 0.3 })),
       ...net.busStops.map((b) => ({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.9, z1: b.z + 0.9 })),
+      ...net.bins.map((b) => ({ x0: b.x - 0.45, x1: b.x + 0.45, z0: b.z - 0.45, z1: b.z + 0.45 })),
     ],
     network: net,
     pushOut: (x, z, R, y) => net.pushOut(x, z, R, y),
