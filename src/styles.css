@@ -64,7 +64,8 @@
   --radius: 0.75rem;
   /* full-screen street map (canvas) */
   --map-land: oklch(0.94 0.012 95);
-  --map-building: oklch(0.82 0.025 65);
+  /* Warm limestone and terracotta tint for the Madrid urban building blocks. */
+  --map-building: oklch(0.82 0.045 55);
   --map-park: oklch(0.82 0.09 145);
   --map-road: oklch(0.985 0.008 250);
   --map-casing: oklch(0.74 0.012 250);
