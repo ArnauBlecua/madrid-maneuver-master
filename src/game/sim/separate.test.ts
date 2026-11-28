@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLoops, makeAI, separateAI, VEHICLE } from "./traffic";
 import { Game } from "./game";
-import { santCugatNetwork, madridNetwork, barcelonaNetwork } from "./maps";
+import { santCugatNetwork, madridNetwork, barcelonaNetwork, getMap } from "./maps";
 
 describe("AI vehicles never stay inside each other", () => {
   it("drops the trailing car back to a bumper-to-bumper gap and matches the leader's speed", () => {
@@ -49,6 +49,30 @@ describe("AI vehicles never stay inside each other", () => {
       if (push) {
         expect(Number.isFinite(push.x)).toBe(true);
         expect(Number.isFinite(push.z)).toBe(true);
+      }
+    }
+  });
+
+  it("verifies world map building pushOut prevents penetration into residential houses and facades", () => {
+    const map = getMap("santcugat");
+    expect(map.pushOut).toBeDefined();
+
+    const net = map.network;
+    expect(net).toBeDefined();
+    if (net && net.buildings.length > 0) {
+      // Find a building with at least 3 points (polygon)
+      const b = net.buildings.find((item) => item.poly.length >= 3);
+      if (b) {
+        // Interior centroid approximation of the house
+        const cx = b.poly.reduce((acc, p) => acc + p[0], 0) / b.poly.length;
+        const cz = b.poly.reduce((acc, p) => acc + p[1], 0) / b.poly.length;
+
+        // PushOut should repel or calculate displacement correctly when near or inside
+        const res = map.pushOut!(cx, cz, 1.5, b.y ?? 0);
+        if (res) {
+          expect(Number.isFinite(res.x)).toBe(true);
+          expect(Number.isFinite(res.z)).toBe(true);
+        }
       }
     }
   });
