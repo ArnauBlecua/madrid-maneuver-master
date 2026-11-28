@@ -56,10 +56,10 @@ export function PadStatus({ pads, supported }: { pads: PadInfo[]; supported: boo
 
 export function MainMenu({ settings, onQuality, pads, padSupported, onExam, onPractice, onFree, onParking, onCar, onControls, onHardware, onDiagnostic, onHistory, onCoach, onSettings, onTheory }: { settings: Settings; onQuality: (q: Quality) => void; pads: PadInfo[]; padSupported: boolean; onExam: () => void; onPractice: () => void; onFree: () => void; onParking: () => void; onCar: () => void; onControls: () => void; onHardware: () => void; onDiagnostic: () => void; onHistory: () => void; onCoach: () => void; onSettings: () => void; onTheory: () => void }) {
   return (
-    <div className="menu-backdrop absolute inset-0 flex items-center">
-      <div className="ml-[6vw] max-w-xl">
+    <div className="menu-backdrop absolute inset-0 overflow-y-auto">
+      <div className="mx-5 max-w-xl py-8 sm:ml-[6vw] sm:mr-8">
         <div className="road-stripe mb-6 h-1.5 w-56 rounded-full" />
-        <h1 className="font-display text-7xl font-extrabold uppercase leading-none tracking-tight md:text-8xl">
+        <h1 className="font-display text-5xl font-extrabold uppercase leading-none sm:text-7xl md:text-8xl">
           Autoescuela <span className="text-primary">3D</span>
         </h1>
         <p className="mt-4 font-display text-xl font-semibold uppercase tracking-[0.18em] text-muted-foreground">
