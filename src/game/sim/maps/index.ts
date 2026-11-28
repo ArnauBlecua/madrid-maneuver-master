@@ -171,6 +171,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
   const exam = hasExam ? santCugatExam(net) : null;
   const pull = exam?.legs.find((l) => l.pullOver)?.target;
   let loops: Path[] | null = null;
+  const getLoops = () => (loops ??= net.buildLoops(TRAFFIC.LOOPS));
   let spawns: [number, number, number, boolean?][] | null = null;
   return {
     id,
@@ -198,11 +199,11 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
     parked: net.parkedCars(pull ? [pull] : []),
     crossings: net.pedCrossings,
     lightPosts: net.lightPosts,
-    loops: () => (loops ??= net.buildLoops(TRAFFIC.LOOPS)),
+    loops: getLoops,
     aiSpawns: () => {
       if (spawns) return spawns;
       // Traffic density follows the road hierarchy: faster, busier roads get shorter gaps.
-      const paths = loops ??= net.buildLoops(TRAFFIC.LOOPS);
+      const paths = getLoops();
       const out: [number, number, number, boolean][] = [];
       const prefs = [0.86, 0.92, 0.88, 0.95, 0.84, 0.9, 0.97, 0.82];
       paths.forEach((l, i) => {
