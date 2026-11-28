@@ -17,6 +17,20 @@ import { DEFAULT_SETTINGS, loadHistory, loadSettings, saveResult, saveSettings, 
 type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach" | "settings" | "theory";
 type PlayMode = "exam" | "practice" | "free" | "parking";
 
+const SCREEN_TITLES: Record<Screen, string> = {
+  menu: "Menú principal",
+  setup: "Preparar partida",
+  controls: "Controles",
+  history: "Historial de exámenes",
+  playing: "Conducción en curso",
+  results: "Resultados",
+  hardware: "Volante y dispositivos",
+  diagnostic: "Diagnóstico de dispositivos",
+  coach: "Plan de práctica",
+  settings: "Configuración de controles",
+  theory: "Examen teórico",
+};
+
 const HELD_KEYS: Partial<Record<KeyAction, "up" | "down" | "left" | "right" | "space" | "clutch">> = {
   throttle: "up",
   brake: "down",
@@ -45,6 +59,10 @@ export function App() {
   const resultTimer = useRef<number | null>(null);
   const padToastTimer = useRef<number | null>(null);
   screenRef.current = screen;
+
+  useEffect(() => {
+    document.title = `${SCREEN_TITLES[screen]} · AUTOESCUELA 3D`;
+  }, [screen]);
 
   const clearResultTimer = useCallback(() => {
     if (resultTimer.current !== null) {
