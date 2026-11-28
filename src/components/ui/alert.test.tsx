@@ -2,7 +2,7 @@ import { createRef } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { AlertTitle } from "./alert";
+import { AlertDescription, AlertTitle } from "./alert";
 
 afterEach(cleanup);
 
@@ -14,5 +14,16 @@ describe("AlertTitle", () => {
 
     expect(heading.tagName).toBe("H5");
     expect(ref.current).toBe(heading);
+  });
+});
+
+describe("AlertDescription", () => {
+  it("renders a div and forwards its ref to that div", () => {
+    const ref = createRef<HTMLDivElement>();
+    const { getByText } = render(<AlertDescription ref={ref}>Detalles</AlertDescription>);
+    const description = getByText("Detalles");
+
+    expect(description.tagName).toBe("DIV");
+    expect(ref.current).toBe(description);
   });
 });
