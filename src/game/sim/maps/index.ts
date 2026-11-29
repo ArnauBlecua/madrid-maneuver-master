@@ -162,7 +162,7 @@ export function barcelonaMap(): WorldMap {
 }
 let madrid: WorldMap | null = null;
 export function madridMap(): WorldMap {
-  return (madrid ??= realMap("madrid", "Madrid · Retiro y Salamanca", madridNetwork(), false));
+  return (madrid ??= realMap("madrid", "Madrid · Puerta de Alcalá, Retiro y Salamanca", madridNetwork(), false));
 }
 
 function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): WorldMap {
