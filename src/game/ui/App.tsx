@@ -9,6 +9,16 @@ import { TheoryScreen } from "./TheoryScreen";
 import { ControlsScreen, HistoryScreen, MainMenu, PauseMenu, ResultsScreen, SetupScreen } from "./Screens";
 import { FaultSimulatorModal } from "./FaultSimulatorModal";
 import { PerfTelemetryBadge, updatePerfMetrics } from "./PerfTelemetry";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { gamepadSupported, useGamepads, type PadInfo } from "./useGamepads";
 import type { PadAction } from "../input/gamepad";
 import { buildKeyMap, type ControlsConfig, type KeyAction } from "../input/controls";
@@ -59,6 +69,8 @@ export function App() {
   const [padOk, setPadOk] = useState(false);
   const [isTestAuditOpen, setIsTestAuditOpen] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(true);
+  const [showQuickHelp, setShowQuickHelp] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const screenRef = useRef(screen);
   const resultTimer = useRef<number | null>(null);
   const padToastTimer = useRef<number | null>(null);
@@ -364,7 +376,7 @@ export function App() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38)_100%)]"
       />
-      {/* Acciones flotantes superiores: Monitor de Telemetría y Test DGT */}
+      {/* Acciones flotantes superiores: Monitor de Telemetría, Ayuda Rápida y Test DGT */}
       <div className="absolute top-4 right-4 z-40 flex items-center gap-2">
         {showTelemetry && <PerfTelemetryBadge />}
         <button
@@ -377,6 +389,14 @@ export function App() {
         </button>
         <button
           type="button"
+          onClick={() => setShowQuickHelp((v) => !v)}
+          className="hud-panel p-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
+          title="Guía rápida de mandos y atajos"
+        >
+          ⌨
+        </button>
+        <button
+          type="button"
           onClick={() => setIsTestAuditOpen(true)}
           className="hud-panel flex items-center gap-2 px-3.5 py-1.5 font-display text-xs font-bold uppercase tracking-wider text-primary border-primary/40 hover:bg-primary/20 transition shadow-lg cursor-pointer"
           title="Abrir auditoría y pruebas de fallos de autoescuela"
@@ -386,11 +406,64 @@ export function App() {
         </button>
       </div>
 
+      {showQuickHelp && (
+        <aside
+          role="dialog"
+          aria-label="Atajos de teclado y conducción"
+          className="hud-panel absolute top-16 right-4 z-40 w-72 p-4 text-xs animate-slide-in shadow-2xl border border-white/20"
+        >
+          <div className="flex items-center justify-between pb-2 border-b border-border">
+            <span className="font-display font-bold uppercase tracking-wider text-primary">Atajos de conducción</span>
+            <button
+              type="button"
+              onClick={() => setShowQuickHelp(false)}
+              className="text-muted-foreground hover:text-foreground font-mono"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="mt-3 space-y-1.5 font-mono text-[11px]">
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Acelerar / Frenar</span><span className="kbd text-[10px]">W / S · ↑ / ↓</span></div>
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Dirección</span><span className="kbd text-[10px]">A / D · ← / →</span></div>
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Freno de mano</span><span className="kbd text-[10px]">Espacio</span></div>
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Intermitentes</span><span className="kbd text-[10px]">Q / E</span></div>
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Cámara</span><span className="kbd text-[10px]">C</span></div>
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Claxon / Luces</span><span className="kbd text-[10px]">H / L</span></div>
+            <div className="flex justify-between items-center"><span className="text-muted-foreground">Pausar</span><span className="kbd text-[10px]">P / Esc</span></div>
+          </div>
+        </aside>
+      )}
+
       <FaultSimulatorModal
         isOpen={isTestAuditOpen}
         onClose={() => setIsTestAuditOpen(false)}
         game={game}
       />
+
+      <AlertDialog open={confirmExitOpen} onOpenChange={setConfirmExitOpen}>
+        <AlertDialogContent className="hud-panel border-primary/30">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-xl uppercase tracking-wider text-destructive">
+              ¿Abandonar sesión actual?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground text-sm">
+              Si sales ahora al menú principal se perderá el progreso de la prueba o maniobra en curso.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="mt-4">
+            <AlertDialogCancel className="btn-ghost">Continuar conduciendo</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmExitOpen(false);
+                toMenu();
+              }}
+              className="btn-primary bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Salir al menú
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {screen === "playing" && <HUD game={game} onPause={() => setPause(true)} onToggleCamera={toggleCamera} />}
       {screen === "playing" && paused && (
@@ -411,7 +484,7 @@ export function App() {
             else if (game.mode === "parking") game.finishParking();
             else game.endSession();
           }}
-          onMenu={toMenu}
+          onMenu={() => setConfirmExitOpen(true)}
           onSettings={() => openControlSettings("playing")}
           quality={settings.quality}
           onQuality={(quality) => updateSettings({ ...settings, quality })}
