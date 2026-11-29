@@ -305,4 +305,11 @@ export function getMap(id: MapId): WorldMap {
   return id === "santcugat" ? santCugatMap() : id === "barcelona" ? barcelonaMap() : id === "madrid" ? madridMap() : circuitMap();
 }
 
+export const MAP_BADGES: Record<MapId, { tag: string; icon: string; bg: string }> = {
+  circuito: { tag: "EXAMEN DGT", icon: "🏁", bg: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" },
+  santcugat: { tag: "DESNIVEL Y AUTOVÍA", icon: "🛣️", bg: "border-sky-500/30 bg-sky-500/10 text-sky-400" },
+  barcelona: { tag: "CHAFLANES Y CRUCES", icon: "🏛️", bg: "border-amber-500/30 bg-amber-500/10 text-amber-400" },
+  madrid: { tag: "ROTONDA Y PARQUE", icon: "👑", bg: "border-rose-500/30 bg-rose-500/10 text-rose-400" },
+};
+
 export const MAP_ATTRIBUTION = "Calles y huellas de edificios: © colaboradores de OpenStreetMap (ODbL) · openstreetmap.org · Licencia: openstreetmap.org/copyright";

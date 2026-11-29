@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
-import { MAP_DESCRIPTIONS, MAP_LANDMARKS, MAPS, type MapId, type MapLandmark } from "../sim/maps";
+import { MAP_BADGES, MAP_DESCRIPTIONS, MAP_LANDMARKS, MAPS, type MapId, type MapLandmark } from "../sim/maps";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
@@ -407,7 +407,7 @@ export function App() {
           className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
           title="Cambiar escenario de conducción o explorar hitos"
         >
-          <span className="text-primary text-sm">📍</span>
+          <span className="text-primary text-sm">{MAP_BADGES[settings.map]?.icon ?? "📍"}</span>
           <span>{MAPS.find((m) => m.id === settings.map)?.name.split(" · ")[0] ?? "Mapa"}</span>
         </button>
         <button
@@ -497,6 +497,7 @@ export function App() {
               const active = settings.map === m.id;
               const desc = MAP_DESCRIPTIONS[m.id];
               const landmarks = MAP_LANDMARKS[m.id];
+              const badge = MAP_BADGES[m.id];
               return (
                 <div
                   key={m.id}
@@ -512,14 +513,21 @@ export function App() {
                     className="w-full text-left cursor-pointer flex flex-col gap-1"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-display font-bold tracking-wide text-sm text-foreground">
-                        {m.name}
-                      </span>
-                      {active && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-base">{badge?.icon ?? "📍"}</span>
+                        <span className="font-display font-bold tracking-wide text-sm text-foreground">
+                          {m.name}
+                        </span>
+                      </div>
+                      {active ? (
                         <span className="text-[10px] bg-primary text-primary-foreground font-bold px-1.5 py-0.5 rounded">
                           ACTIVO
                         </span>
-                      )}
+                      ) : badge?.tag ? (
+                        <span className={`text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded border ${badge.bg}`}>
+                          {badge.tag}
+                        </span>
+                      ) : null}
                     </div>
                     <span className="text-[11px] leading-snug">
                       {desc}
