@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
-import { MAP_DESCRIPTIONS, MAP_LANDMARKS, MAPS, type MapId } from "../sim/maps";
+import { MAP_DESCRIPTIONS, MAP_LANDMARKS, MAPS, type MapId, type MapLandmark } from "../sim/maps";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
@@ -371,7 +371,15 @@ export function App() {
 
   const handleSelectMap = (id: MapId) => {
     updateSettings({ ...settings, map: id });
-    setShowMapSelector(false);
+  };
+
+  const handleTeleportToLandmark = (landmark: MapLandmark) => {
+    if (game.mode === "free" || game.mode === "practice") {
+      const surfaceY = game.map.heightAt ? game.map.heightAt(landmark.x, landmark.z, 0) : 0;
+      game.teleport(landmark.x, landmark.z, 0, surfaceY);
+      showToast(`Teletransportado a: ${landmark.name}`);
+      setShowMapSelector(false);
+    }
   };
 
   return (
@@ -393,17 +401,15 @@ export function App() {
         >
           {showTelemetry ? "FPS" : "⚡"}
         </button>
-        {screen === "menu" && (
-          <button
-            type="button"
-            onClick={() => setShowMapSelector((v) => !v)}
-            className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
-            title="Cambiar escenario de conducción"
-          >
-            <span className="text-primary text-sm">📍</span>
-            <span>{MAPS.find((m) => m.id === settings.map)?.name.split(" · ")[0] ?? "Mapa"}</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowMapSelector((v) => !v)}
+          className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
+          title="Cambiar escenario de conducción o explorar hitos"
+        >
+          <span className="text-primary text-sm">📍</span>
+          <span>{MAPS.find((m) => m.id === settings.map)?.name.split(" · ")[0] ?? "Mapa"}</span>
+        </button>
         <button
           type="button"
           onClick={() => setShowQuickHelp((v) => !v)}
@@ -434,7 +440,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowQuickHelp(false)}
-              className="text-muted-foreground hover:text-foreground font-mono"
+              className="text-muted-foreground hover:text-foreground font-mono cursor-pointer"
             >
               ✕
             </button>
@@ -465,7 +471,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowMapSelector(false)}
-              className="text-muted-foreground hover:text-foreground font-mono"
+              className="text-muted-foreground hover:text-foreground font-mono cursor-pointer"
             >
               ✕
             </button>
@@ -510,17 +516,36 @@ export function App() {
                   {/* Puntos destacados / Hitos del mapa para el carnet */}
                   {landmarks && landmarks.length > 0 && (
                     <div className="mt-1 pt-1.5 border-t border-border/50">
-                      <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-primary/90">
-                        Puntos de interés:
-                      </span>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-primary/90">
+                          Puntos de interés:
+                        </span>
+                        {active && (screen === "playing" && (game.mode === "free" || game.mode === "practice")) && (
+                          <span className="text-[9px] text-muted-foreground">Clic para viajar</span>
+                        )}
+                      </div>
                       <ul className="mt-1 space-y-1">
-                        {landmarks.slice(0, 3).map((lm) => (
-                          <li key={lm.name} className="flex items-start gap-1 text-[10px]">
-                            <span className="text-primary font-mono">•</span>
-                            <span className="font-medium text-foreground">{lm.name}:</span>
-                            <span className="text-muted-foreground line-clamp-1">{lm.description}</span>
-                          </li>
-                        ))}
+                        {landmarks.slice(0, 3).map((lm) => {
+                          const canTeleport = active && screen === "playing" && (game.mode === "free" || game.mode === "practice");
+                          return (
+                            <li key={lm.name} className="flex items-start justify-between gap-1 text-[10px]">
+                              <div className="flex items-start gap-1 flex-1">
+                                <span className="text-primary font-mono">•</span>
+                                <span className="font-medium text-foreground">{lm.name}:</span>
+                                <span className="text-muted-foreground line-clamp-1">{lm.description}</span>
+                              </div>
+                              {canTeleport && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTeleportToLandmark(lm)}
+                                  className="text-[9px] text-primary hover:underline font-mono ml-1 whitespace-nowrap cursor-pointer"
+                                >
+                                  [Ir]
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )}
