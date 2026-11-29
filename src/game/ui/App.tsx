@@ -433,7 +433,7 @@ export function App() {
         <aside
           role="dialog"
           aria-label="Atajos de teclado y conducción"
-          className="hud-panel absolute top-16 right-4 z-40 w-72 p-4 text-xs animate-slide-in shadow-2xl border border-white/20"
+          className="hud-panel absolute top-16 right-4 z-40 w-80 p-4 text-xs animate-slide-in shadow-2xl border border-white/20"
         >
           <div className="flex items-center justify-between pb-2 border-b border-border">
             <span className="font-display font-bold uppercase tracking-wider text-primary">Atajos de conducción</span>
@@ -453,6 +453,19 @@ export function App() {
             <div className="flex justify-between items-center"><span className="text-muted-foreground">Cámara</span><span className="kbd text-[10px]">C</span></div>
             <div className="flex justify-between items-center"><span className="text-muted-foreground">Claxon / Luces</span><span className="kbd text-[10px]">H / L</span></div>
             <div className="flex justify-between items-center"><span className="text-muted-foreground">Pausar</span><span className="kbd text-[10px]">P / Esc</span></div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between">
+            <span className="text-[10px] text-muted-foreground">¿Quieres reasignar teclas?</span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuickHelp(false);
+                openControlSettings(screen);
+              }}
+              className="text-xs font-display font-bold uppercase tracking-wider text-primary hover:underline cursor-pointer"
+            >
+              Configurar →
+            </button>
           </div>
         </aside>
       )}
