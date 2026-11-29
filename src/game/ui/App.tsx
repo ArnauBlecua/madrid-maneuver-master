@@ -390,44 +390,78 @@ export function App() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38)_100%)]"
       />
-      {/* Acciones flotantes superiores: Telemetría, Selector de Ciudad, Ayuda Rápida y Test DGT */}
-      <div className="absolute top-4 right-4 z-40 flex items-center gap-2">
-        {showTelemetry && <PerfTelemetryBadge />}
-        <button
-          type="button"
-          onClick={() => setShowTelemetry((v) => !v)}
-          className="hud-panel p-1.5 text-xs text-muted-foreground hover:text-foreground transition cursor-pointer"
-          title="Alternar indicador de rendimiento"
-        >
-          {showTelemetry ? "FPS" : "⚡"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowMapSelector((v) => !v)}
-          className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
-          title="Cambiar escenario de conducción o explorar hitos"
-        >
-          <span className="text-primary text-sm">{MAP_BADGES[settings.map]?.icon ?? "📍"}</span>
-          <span>{MAPS.find((m) => m.id === settings.map)?.name.split(" · ")[0] ?? "Mapa"}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowQuickHelp((v) => !v)}
-          className="hud-panel p-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
-          title="Guía rápida de mandos y atajos"
-        >
-          ⌨
-        </button>
-        <button
-          type="button"
-          onClick={() => setIsTestAuditOpen(true)}
-          className="hud-panel flex items-center gap-2 px-3.5 py-1.5 font-display text-xs font-bold uppercase tracking-wider text-primary border-primary/40 hover:bg-primary/20 transition shadow-lg cursor-pointer"
-          title="Abrir auditoría y pruebas de fallos de autoescuela"
-        >
-          <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
-          Test DGT & Faltas
-        </button>
-      </div>
+      {/* Barra superior de navegación unificada */}
+      <header
+        aria-label="Barra de herramientas y accesos del simulador"
+        className="absolute top-3 inset-x-3 z-40 flex items-center justify-between pointer-events-none"
+      >
+        <div className="flex items-center gap-2 pointer-events-auto">
+          {screen !== "menu" && (
+            <button
+              type="button"
+              onClick={() => {
+                if (screen === "playing") setConfirmExitOpen(true);
+                else toMenu();
+              }}
+              className="hud-panel flex items-center gap-2 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 hover:text-primary transition cursor-pointer"
+              title="Volver al menú principal"
+            >
+              <span>‹</span>
+              <span>Menú</span>
+            </button>
+          )}
+          {screen === "playing" && (
+            <div className="hud-panel px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-muted-foreground uppercase font-semibold">
+                {game.mode === "exam" ? "Modo Examen" : game.mode === "practice" ? "Práctica" : game.mode === "parking" ? "Estacionamiento" : "Conducción libre"}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <nav aria-label="Accesos rápidos" className="flex items-center gap-2 pointer-events-auto">
+          {showTelemetry && <PerfTelemetryBadge />}
+          <button
+            type="button"
+            onClick={() => setShowTelemetry((v) => !v)}
+            className="hud-panel p-2 text-xs text-muted-foreground hover:text-foreground transition cursor-pointer"
+            title="Alternar indicador de rendimiento"
+            aria-label="Alternar telemetría de rendimiento"
+          >
+            {showTelemetry ? "FPS" : "⚡"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMapSelector((v) => !v)}
+            className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
+            title="Cambiar escenario de conducción o explorar hitos"
+            aria-expanded={showMapSelector}
+          >
+            <span className="text-primary text-sm">{MAP_BADGES[settings.map]?.icon ?? "📍"}</span>
+            <span>{MAPS.find((m) => m.id === settings.map)?.name.split(" · ")[0] ?? "Mapa"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowQuickHelp((v) => !v)}
+            className="hud-panel p-2 text-xs font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
+            title="Guía rápida de mandos y atajos"
+            aria-label="Guía rápida de controles"
+            aria-expanded={showQuickHelp}
+          >
+            ⌨
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsTestAuditOpen(true)}
+            className="hud-panel flex items-center gap-2 px-3.5 py-1.5 font-display text-xs font-bold uppercase tracking-wider text-primary border-primary/40 hover:bg-primary/20 transition shadow-lg cursor-pointer"
+            title="Abrir auditoría y pruebas de fallos de autoescuela"
+          >
+            <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+            Test DGT & Faltas
+          </button>
+        </nav>
+      </header>
 
       {showQuickHelp && (
         <aside
