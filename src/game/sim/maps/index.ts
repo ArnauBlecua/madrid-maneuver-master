@@ -174,6 +174,16 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
   const getLoops = () => (loops ??= net.buildLoops(TRAFFIC.LOOPS));
   let spawns: [number, number, number, boolean?][] | null = null;
 
+  // Spatial grid optimizations: cached obstacles array to avoid garbage collection cycles
+  const cachedObstacles: AABB[] = [
+    ...net.barriers,
+    ...net.signs.map((s) => ({ x0: s.x - 0.08, x1: s.x + 0.08, z0: s.z - 0.08, z1: s.z + 0.08 })),
+    ...net.lightPosts.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
+    ...net.lamps.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
+    ...net.streetTrees.map((t) => ({ x0: t.x - 0.3, x1: t.x + 0.3, z0: t.z - 0.3, z1: t.z + 0.3 })),
+    ...net.busStops.map((b) => ({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.9, z1: b.z + 0.9 })),
+  ];
+
   return {
     id,
     name,
@@ -183,14 +193,7 @@ function realMap(id: MapId, name: string, net: RoadNetwork, hasExam: boolean): W
     speedLimitAt: (x, z, y) => net.speedLimitAt(x, z, y),
     locationName: (x, z, y) => net.locationName(x, z, y),
     ringAt,
-    obstacles: [
-      ...net.barriers,
-      ...net.signs.map((s) => ({ x0: s.x - 0.08, x1: s.x + 0.08, z0: s.z - 0.08, z1: s.z + 0.08 })),
-      ...net.lightPosts.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
-      ...net.lamps.map((l) => ({ x0: l.x - 0.12, x1: l.x + 0.12, z0: l.z - 0.12, z1: l.z + 0.12 })),
-      ...net.streetTrees.map((t) => ({ x0: t.x - 0.3, x1: t.x + 0.3, z0: t.z - 0.3, z1: t.z + 0.3 })),
-      ...net.busStops.map((b) => ({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.9, z1: b.z + 0.9 })),
-    ],
+    obstacles: cachedObstacles,
     network: net,
     pushOut: (x, z, R, y) => net.pushOut(x, z, R, y),
     heightAt: (x, z, hint) => net.heightAt(x, z, hint),
