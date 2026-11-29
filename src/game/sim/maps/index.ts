@@ -33,6 +33,20 @@ export type MapId = "circuito" | "santcugat" | "barcelona" | "madrid";
 export const REAL_MAPS = ["santcugat", "barcelona", "madrid"] as const;
 export const isRealMap = (id: MapId) => id !== "circuito";
 
+export const MAPS: { id: MapId; name: string }[] = [
+  { id: "circuito", name: "Circuito de examen" },
+  { id: "santcugat", name: "Sant Cugat del Vallès" },
+  { id: "barcelona", name: "Barcelona · Eixample" },
+  { id: "madrid", name: "Madrid · Retiro / Alcalá" },
+];
+
+export const MAP_DESCRIPTIONS: Record<MapId, string> = {
+  circuito: "Circuito cerrado de prácticas con rotonda, cruces semafóricos y zona de estacionamiento regulado.",
+  santcugat: "Calles reales con enlaces de autovía, glorietas con tráfico y desnivel natural.",
+  barcelona: "Cuadrícula típica del Eixample con cruces con chaflán, giros continuos y densidad semafórica.",
+  madrid: "Avenidas históricas, Puerta de Alcalá, parque del Retiro y zonas residenciales de Salamanca.",
+};
+
 export interface ExamRouteInfo {
   legs: Leg[];
   start: { x: number; z: number; yaw: number };

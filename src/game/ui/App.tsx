@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
-import type { MapId } from "../sim/maps";
+import { MAP_DESCRIPTIONS, MAPS, type MapId } from "../sim/maps";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
@@ -70,6 +70,7 @@ export function App() {
   const [isTestAuditOpen, setIsTestAuditOpen] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(true);
   const [showQuickHelp, setShowQuickHelp] = useState(false);
+  const [showMapSelector, setShowMapSelector] = useState(false);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const screenRef = useRef(screen);
   const resultTimer = useRef<number | null>(null);
@@ -368,6 +369,11 @@ export function App() {
     setScreen("coach");
   };
 
+  const handleSelectMap = (id: MapId) => {
+    updateSettings({ ...settings, map: id });
+    setShowMapSelector(false);
+  };
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
       <GameCanvas game={game} mapId={mapId} quality={settings.quality} />
@@ -376,7 +382,7 @@ export function App() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.38)_100%)]"
       />
-      {/* Acciones flotantes superiores: Monitor de Telemetría, Ayuda Rápida y Test DGT */}
+      {/* Acciones flotantes superiores: Telemetría, Selector de Ciudad, Ayuda Rápida y Test DGT */}
       <div className="absolute top-4 right-4 z-40 flex items-center gap-2">
         {showTelemetry && <PerfTelemetryBadge />}
         <button
@@ -387,6 +393,17 @@ export function App() {
         >
           {showTelemetry ? "FPS" : "⚡"}
         </button>
+        {screen === "menu" && (
+          <button
+            type="button"
+            onClick={() => setShowMapSelector((v) => !v)}
+            className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
+            title="Cambiar escenario de conducción"
+          >
+            <span className="text-primary text-sm">📍</span>
+            <span>{MAPS.find((m) => m.id === settings.map)?.name.split(" · ")[0] ?? "Mapa"}</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShowQuickHelp((v) => !v)}
@@ -430,6 +447,63 @@ export function App() {
             <div className="flex justify-between items-center"><span className="text-muted-foreground">Cámara</span><span className="kbd text-[10px]">C</span></div>
             <div className="flex justify-between items-center"><span className="text-muted-foreground">Claxon / Luces</span><span className="kbd text-[10px]">H / L</span></div>
             <div className="flex justify-between items-center"><span className="text-muted-foreground">Pausar</span><span className="kbd text-[10px]">P / Esc</span></div>
+          </div>
+        </aside>
+      )}
+
+      {/* Panel flotante Selector de Mapas y Ciudades */}
+      {showMapSelector && (
+        <aside
+          role="dialog"
+          aria-label="Seleccionar mapa de conducción"
+          className="hud-panel absolute top-16 right-4 z-40 w-80 p-4 animate-slide-in shadow-2xl border border-primary/30"
+        >
+          <div className="flex items-center justify-between pb-2 border-b border-border">
+            <span className="font-display font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+              <span>📍</span> Escenario de conducción
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowMapSelector(false)}
+              className="text-muted-foreground hover:text-foreground font-mono"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+            Elige la ciudad o circuito para el modo libre, examen y prácticas.
+          </p>
+          <div className="mt-3 space-y-2">
+            {MAPS.map((m) => {
+              const active = settings.map === m.id;
+              const desc = MAP_DESCRIPTIONS[m.id];
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleSelectMap(m.id)}
+                  className={`w-full text-left p-2.5 rounded-md transition-all flex flex-col gap-1 border cursor-pointer ${
+                    active
+                      ? "bg-primary/20 border-primary text-foreground shadow-sm"
+                      : "bg-muted/30 border-transparent hover:border-white/20 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-display font-bold tracking-wide text-sm text-foreground">
+                      {m.name}
+                    </span>
+                    {active && (
+                      <span className="text-[10px] bg-primary text-primary-foreground font-bold px-1.5 py-0.5 rounded">
+                        ACTIVO
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] leading-snug line-clamp-2">
+                    {desc}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </aside>
       )}
