@@ -251,6 +251,26 @@
   }
 }
 
+/* Efectos atmosféricos dinámicos: lluvia procedural sobre parabrisas y asfalto */
+.weather-rain-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background-image: 
+    repeating-linear-gradient(105deg, rgba(255, 255, 255, 0.08) 0px, rgba(255, 255, 255, 0.08) 1px, transparent 1px, transparent 32px),
+    repeating-linear-gradient(112deg, rgba(200, 225, 255, 0.12) 0px, rgba(200, 225, 255, 0.12) 1.5px, transparent 1.5px, transparent 48px);
+  animation: rain-fall 0.42s linear infinite;
+}
+
+@keyframes rain-fall {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: -40px 180px, -60px 240px;
+  }
+}
+
 /* Fine, low-contrast grain gives the fullscreen driving backdrop a road-like finish. */
 .fixed.inset-0.overflow-hidden.bg-background {
   background-image:

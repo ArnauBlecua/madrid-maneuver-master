@@ -29,6 +29,26 @@ import { DEFAULT_SETTINGS, loadHistory, loadSettings, saveResult, saveSettings, 
 type Screen = "menu" | "setup" | "controls" | "history" | "playing" | "results" | "hardware" | "diagnostic" | "coach" | "settings" | "theory";
 type PlayMode = "exam" | "practice" | "free" | "parking";
 
+type WeatherPreset = "clear" | "overcast" | "sunset" | "night" | "rain";
+
+interface WeatherOption {
+  id: WeatherPreset;
+  name: string;
+  icon: string;
+  desc: string;
+  timeOfDay: number; // 0..24
+  filterStyle: string;
+  wetness: number; // 0..1
+}
+
+const WEATHER_PRESETS: WeatherOption[] = [
+  { id: "clear", name: "Día despejado", icon: "☀️", desc: "Visibilidad óptima con sol directo y contrastes nítidos", timeOfDay: 12, filterStyle: "none", wetness: 0 },
+  { id: "overcast", name: "Nublado", icon: "☁️", desc: "Luz suave y difusa sin sombras marcadas", timeOfDay: 15, filterStyle: "saturate(0.85) contrast(0.95)", wetness: 0 },
+  { id: "sunset", name: "Atardecer", icon: "🌅", desc: "Rasante dorado cálido y baja visibilidad solar", timeOfDay: 19.5, filterStyle: "sepia(0.2) saturate(1.2) hue-rotate(-10deg)", wetness: 0 },
+  { id: "night", name: "Noche urbana", icon: "🌙", desc: "Conducción con alumbrado de cruce y farolas encendidas", timeOfDay: 22.5, filterStyle: "brightness(0.72) contrast(1.2) hue-rotate(185deg) saturate(1.1)", wetness: 0.1 },
+  { id: "rain", name: "Lluvia & Asfalto mojado", icon: "🌧️", desc: "Reflejos de calzada húmeda, adherencia comprometida", timeOfDay: 16, filterStyle: "brightness(0.82) contrast(1.1) saturate(0.75)", wetness: 0.8 },
+];
+
 const SCREEN_TITLES: Record<Screen, string> = {
   menu: "Menú principal",
   setup: "Preparar partida",
@@ -71,6 +91,8 @@ export function App() {
   const [showTelemetry, setShowTelemetry] = useState(true);
   const [showQuickHelp, setShowQuickHelp] = useState(false);
   const [showMapSelector, setShowMapSelector] = useState(false);
+  const [showWeatherSelector, setShowWeatherSelector] = useState(false);
+  const [currentWeather, setCurrentWeather] = useState<WeatherPreset>("clear");
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const screenRef = useRef(screen);
   const resultTimer = useRef<number | null>(null);
@@ -382,9 +404,22 @@ export function App() {
     }
   };
 
+  const activeWeather = WEATHER_PRESETS.find((w) => w.id === currentWeather) ?? WEATHER_PRESETS[0];
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
-      <GameCanvas game={game} mapId={mapId} quality={settings.quality} />
+      <div
+        className="w-full h-full transition-all duration-700 ease-in-out"
+        style={{ filter: activeWeather.filterStyle }}
+      >
+        <GameCanvas game={game} mapId={mapId} quality={settings.quality} />
+      </div>
+
+      {/* Efecto de lluvia y atmósfera climática */}
+      {currentWeather === "rain" && (
+        <div aria-hidden="true" className="weather-rain-layer pointer-events-none" />
+      )}
+
       {/* Cinematic subtle vignette overlay for depth and focus */}
       <div
         aria-hidden="true"
@@ -433,6 +468,16 @@ export function App() {
           </button>
           <button
             type="button"
+            onClick={() => setShowWeatherSelector((v) => !v)}
+            className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
+            title="Cambiar condiciones meteorológicas e iluminación de la calzada"
+            aria-expanded={showWeatherSelector}
+          >
+            <span className="text-sm">{activeWeather.icon}</span>
+            <span className="hidden sm:inline">{activeWeather.name}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowMapSelector((v) => !v)}
             className="hud-panel flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold uppercase tracking-wider text-foreground hover:border-primary/50 transition cursor-pointer"
             title="Cambiar escenario de conducción o explorar hitos"
@@ -462,6 +507,71 @@ export function App() {
           </button>
         </nav>
       </header>
+
+      {/* Selector de Clima e Iluminación */}
+      {showWeatherSelector && (
+        <aside
+          role="dialog"
+          aria-label="Condiciones climáticas y ambientales"
+          className="hud-panel absolute top-16 right-4 z-40 w-80 p-4 animate-slide-in shadow-2xl border border-primary/30"
+        >
+          <div className="flex items-center justify-between pb-2 border-b border-border">
+            <span className="font-display font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+              <span>🌦️</span> Clima & Iluminación
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowWeatherSelector(false)}
+              className="text-muted-foreground hover:text-foreground font-mono cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+            Ajusta la visibilidad y el ambiente para simular examen práctico en diferentes horas y condiciones.
+          </p>
+          <div className="mt-3 space-y-2">
+            {WEATHER_PRESETS.map((w) => {
+              const active = currentWeather === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => {
+                    setCurrentWeather(w.id);
+                    if (w.id === "night" && !game.headlights) {
+                      game.toggleHeadlights();
+                    }
+                    showToast(`Clima cambiado: ${w.name}`);
+                  }}
+                  className={`w-full text-left p-2.5 rounded border transition-all flex items-start gap-2.5 cursor-pointer ${
+                    active
+                      ? "bg-primary/20 border-primary text-foreground shadow-sm"
+                      : "bg-muted/30 border-transparent hover:border-white/20 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span className="text-xl shrink-0 mt-0.5">{w.icon}</span>
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display font-bold uppercase tracking-wide text-xs text-foreground">
+                        {w.name}
+                      </span>
+                      {active && (
+                        <span className="text-[9px] bg-primary text-primary-foreground font-bold px-1.5 py-0.2 rounded">
+                          ACTIVO
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                      {w.desc}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      )}
 
       {showQuickHelp && (
         <aside
