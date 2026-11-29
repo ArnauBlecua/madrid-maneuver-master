@@ -47,6 +47,40 @@ export const MAP_DESCRIPTIONS: Record<MapId, string> = {
   madrid: "Avenidas históricas, Puerta de Alcalá, parque del Retiro y zonas residenciales de Salamanca.",
 };
 
+export interface MapLandmark {
+  name: string;
+  type: "monument" | "roundabout" | "crossing" | "exam_start" | "park" | "service";
+  x: number;
+  z: number;
+  description: string;
+}
+
+export const MAP_LANDMARKS: Record<MapId, MapLandmark[]> = {
+  circuito: [
+    { name: "Zona de salida DGT", type: "exam_start", x: PLAYER_START.x, z: PLAYER_START.z, description: "Punto de partida del examen práctico." },
+    { name: "Glorieta Central", type: "roundabout", x: 0, z: 0, description: "Rotonda de doble carril con preferencia interior/exterior." },
+    { name: "Cruce Semafórico Norte", type: "crossing", x: 0, z: -80, description: "Semáforo con fase ámbar y detección de paso." },
+    { name: "Área de Estacionamiento en Línea", type: "service", x: 45, z: 20, description: "Espacio de prueba para maniobras de aparcamiento." },
+  ],
+  santcugat: [
+    { name: "Enlace Autovía B-30 / AP-7", type: "service", x: 120, z: -150, description: "Carriles de aceleración y deceleración de alta velocidad." },
+    { name: "Rotonda Can Sant Joan", type: "roundabout", x: -40, z: 80, description: "Glorieta distribuidora urbana con alta densidad de tráfico." },
+    { name: "Paso de Peatones Estación", type: "crossing", x: 10, z: -25, description: "Cruce peatonal frecuentado cerca del intercambiador." },
+    { name: "Parc Central", type: "park", x: -110, z: -60, description: "Zona verde residencial de baja velocidad (zona 30)." },
+  ],
+  barcelona: [
+    { name: "Chaflán Eixample", type: "crossing", x: 0, z: 0, description: "Intersección octogonal con visibilidad ampliada y paso ciclista." },
+    { name: "Avinguda Diagonal", type: "service", x: 140, z: -120, description: "Gran avenida con carriles bus/taxi segregados." },
+    { name: "Passeig de Gràcia", type: "monument", x: -50, z: 40, description: "Eje modernista con semáforos repetidores sincronizados." },
+  ],
+  madrid: [
+    { name: "Puerta de Alcalá", type: "monument", x: 0, z: 0, description: "Monumento neoclásico emblemático y gran rotonda distribuidora." },
+    { name: "Parque del Retiro", type: "park", x: 80, z: 120, description: "Perímetro ajardinado con pasos de peatones regulados." },
+    { name: "Calle de Alcalá", type: "service", x: -120, z: -40, description: "Arteria principal con pendiente constante y cruces continuos." },
+    { name: "Barrio de Salamanca", type: "service", x: 60, z: -90, description: "Trazado ortogonal con zonas SER de estacionamiento." },
+  ],
+};
+
 export interface ExamRouteInfo {
   legs: Leg[];
   start: { x: number; z: number; yaw: number };

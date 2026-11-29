@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Game, type ExamResult } from "../sim/game";
-import { MAP_DESCRIPTIONS, MAPS, type MapId } from "../sim/maps";
+import { MAP_DESCRIPTIONS, MAP_LANDMARKS, MAPS, type MapId } from "../sim/maps";
 import { GameCanvas } from "../scene/GameCanvas";
 import { HUD } from "./HUD";
 import { DiagnosticScreen, HardwareScreen } from "./HardwareScreens";
@@ -451,12 +451,12 @@ export function App() {
         </aside>
       )}
 
-      {/* Panel flotante Selector de Mapas y Ciudades */}
+      {/* Panel flotante Selector de Mapas y Ciudades con Puntos de Interés */}
       {showMapSelector && (
         <aside
           role="dialog"
           aria-label="Seleccionar mapa de conducción"
-          className="hud-panel absolute top-16 right-4 z-40 w-80 p-4 animate-slide-in shadow-2xl border border-primary/30"
+          className="hud-panel absolute top-16 right-4 z-40 w-84 max-h-[82vh] overflow-y-auto p-4 animate-slide-in shadow-2xl border border-primary/30"
         >
           <div className="flex items-center justify-between pb-2 border-b border-border">
             <span className="font-display font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
@@ -471,37 +471,60 @@ export function App() {
             </button>
           </div>
           <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-            Elige la ciudad o circuito para el modo libre, examen y prácticas.
+            Elige la ciudad o circuito para el modo libre, examen y prácticas con sus puntos de interés reales.
           </p>
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-2.5">
             {MAPS.map((m) => {
               const active = settings.map === m.id;
               const desc = MAP_DESCRIPTIONS[m.id];
+              const landmarks = MAP_LANDMARKS[m.id];
               return (
-                <button
+                <div
                   key={m.id}
-                  type="button"
-                  onClick={() => handleSelectMap(m.id)}
-                  className={`w-full text-left p-2.5 rounded-md transition-all flex flex-col gap-1 border cursor-pointer ${
+                  className={`rounded-md transition-all flex flex-col gap-1.5 border p-2.5 ${
                     active
                       ? "bg-primary/20 border-primary text-foreground shadow-sm"
                       : "bg-muted/30 border-transparent hover:border-white/20 text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-display font-bold tracking-wide text-sm text-foreground">
-                      {m.name}
-                    </span>
-                    {active && (
-                      <span className="text-[10px] bg-primary text-primary-foreground font-bold px-1.5 py-0.5 rounded">
-                        ACTIVO
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMap(m.id)}
+                    className="w-full text-left cursor-pointer flex flex-col gap-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display font-bold tracking-wide text-sm text-foreground">
+                        {m.name}
                       </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] leading-snug line-clamp-2">
-                    {desc}
-                  </span>
-                </button>
+                      {active && (
+                        <span className="text-[10px] bg-primary text-primary-foreground font-bold px-1.5 py-0.5 rounded">
+                          ACTIVO
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] leading-snug">
+                      {desc}
+                    </span>
+                  </button>
+
+                  {/* Puntos destacados / Hitos del mapa para el carnet */}
+                  {landmarks && landmarks.length > 0 && (
+                    <div className="mt-1 pt-1.5 border-t border-border/50">
+                      <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-primary/90">
+                        Puntos de interés:
+                      </span>
+                      <ul className="mt-1 space-y-1">
+                        {landmarks.slice(0, 3).map((lm) => (
+                          <li key={lm.name} className="flex items-start gap-1 text-[10px]">
+                            <span className="text-primary font-mono">•</span>
+                            <span className="font-medium text-foreground">{lm.name}:</span>
+                            <span className="text-muted-foreground line-clamp-1">{lm.description}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
